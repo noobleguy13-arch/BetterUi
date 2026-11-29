@@ -313,7 +313,9 @@ fun getHotseatBackgroundColor(context: Context, themed: Boolean, themedBackgroun
     return if (themed) {
         themedBackgroundColor ?: Themes.getColorBackgroundFloating(context)
     } else {
-        Themes.getAttrColor(context, R.attr.qsbFillColor)
+        // BetterUi: One UI's Home search bar is a white tint over the wallpaper (alpha set by
+        // pref_searchHotseatTranparency, 21% by default; measured on the HOMEPAGE capture).
+        android.graphics.Color.WHITE
     }
 }
 

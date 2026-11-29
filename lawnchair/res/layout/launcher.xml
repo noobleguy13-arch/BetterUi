@@ -164,7 +164,7 @@
                     android:maxLines="2"
                     android:text="@string/oneui_edit_wallpaper_and_style"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="14sp" />
+                    android:textSize="12.5sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -194,7 +194,7 @@
                     android:maxLines="2"
                     android:text="@string/oneui_edit_themes"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="14sp" />
+                    android:textSize="12.5sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -224,7 +224,7 @@
                     android:maxLines="2"
                     android:text="@string/oneui_edit_widgets"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="14sp" />
+                    android:textSize="12.5sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -254,7 +254,7 @@
                     android:maxLines="2"
                     android:text="@string/oneui_edit_settings"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="14sp" />
+                    android:textSize="12.5sp" />
             </LinearLayout>
         </app.lawnchair.views.OneUiEditBottomBar>
 
