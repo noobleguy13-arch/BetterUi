@@ -76,49 +76,18 @@ class FontCache @Inject constructor(
                 .toList()
         }
 
-    val uiRegular = ResourceFont(
-        context,
-        R.font.googlesansflex_variable,
-        "Google Sans Flex " + context.getString(R.string.font_weight_medium),
-        mapOf(
-            FontAxes.WEIGHT to FontWeight.Normal.weight.toFloat(),
-            FontAxes.ROUNDNESS to 100f,
-            FontAxes.GRADE to 100f,
-        ),
-    )
+    // BetterUi: One UI uses the phone's own system font (SamsungOne on Galaxy phones, or
+    // whatever Font style the user picked). We never bundle it; DeviceFont reads it at runtime.
+    val uiRegular: Font = DeviceFont(400)
 
-    val uiMedium = ResourceFont(
-        context,
-        R.font.googlesansflex_variable,
-        "Google Sans Flex " + context.getString(R.string.font_weight_medium),
-        mapOf(
-            FontAxes.WEIGHT to FontWeight.Medium.weight.toFloat(),
-            FontAxes.ROUNDNESS to 100f,
-            FontAxes.GRADE to 0f,
-        ),
-    )
+    val uiMedium: Font = DeviceFont(500)
 
-    val uiText = ResourceFont(
-        context,
-        R.font.googlesansflex_variable,
-        "Google Sans Flex " + context.getString(R.string.font_weight_medium),
-        mapOf(
-            FontAxes.WEIGHT to FontWeight.Normal.weight.toFloat(),
-            FontAxes.ROUNDNESS to 100f,
-            FontAxes.GRADE to 0f,
-        ),
-    )
+    val uiText: Font = DeviceFont(400)
 
-    val uiTextMedium = ResourceFont(
-        context,
-        R.font.googlesansflex_variable,
-        "Google Sans Flex " + context.getString(R.string.font_weight_medium),
-        mapOf(
-            FontAxes.WEIGHT to FontWeight.Medium.weight.toFloat(),
-            FontAxes.ROUNDNESS to 100f,
-            FontAxes.GRADE to 100f,
-        ),
-    )
+    val uiTextMedium: Font = DeviceFont(500)
+
+    /** BetterUi: app labels on Home and in Apps are semi-bold in One UI. */
+    val uiLabel: Font = DeviceFont(600)
 
     /**
      * A Google Sans Flex [ResourceFont] with the given variation [axes]. Used to back the AOSP
@@ -251,6 +220,56 @@ class FontCache @Inject constructor(
 
         override fun hashCode(): Int {
             return fullDisplayName.hashCode()
+        }
+    }
+
+    /**
+     * BetterUi: the device's default system font at a given weight. On a Galaxy phone this is
+     * SamsungOne (or the Font style chosen in Settings), so text matches One UI without
+     * shipping Samsung's font.
+     */
+    class DeviceFont(val weight: Int) : TypefaceFont(createTypeface(weight)) {
+
+        private val hashCode = "DeviceFont|$weight".hashCode()
+
+        override val fullDisplayName = "System default"
+        override val composeFontFamily = FontFamily(typeface!!)
+
+        override fun saveToJson(obj: JSONObject) {
+            super.saveToJson(obj)
+            obj.put(KEY_WEIGHT, weight)
+        }
+
+        override fun equals(other: Any?): Boolean {
+            return other is DeviceFont && weight == other.weight
+        }
+
+        override fun hashCode(): Int {
+            return hashCode
+        }
+
+        override fun createWithWeight(weight: Int): Font {
+            // FontManager passes -1 for "no weight set" (most text). Keep this font's weight then.
+            if (weight <= 0 || weight == this.weight) return this
+            return DeviceFont(weight)
+        }
+
+        companion object {
+            private const val KEY_WEIGHT = "deviceFontWeight"
+
+            fun createTypeface(weight: Int): Typeface =
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                    // Typeface.create throws outside 1..1000.
+                    Typeface.create(Typeface.DEFAULT, weight.coerceIn(1, 1000), false)
+                } else {
+                    Typeface.create(Typeface.DEFAULT, if (weight >= 600) Typeface.BOLD else Typeface.NORMAL)
+                }
+
+            @Keep
+            @JvmStatic
+            fun fromJson(context: Context, obj: JSONObject): Font {
+                return DeviceFont(obj.optInt(KEY_WEIGHT, 400))
+            }
         }
     }
 

@@ -169,7 +169,7 @@
     <!-- BetterUi: One UI shows the Apps screen search as a floating pill at the bottom -->
     <bool name="config_default_drawer_search_at_bottom">true</bool>
     <!-- BetterUi: strength of the One UI style icon depth finish (0 = off) -->
-    <item name="config_default_icon_depth" type="dimen" format="float">0.6</item>
+    <item name="config_default_icon_depth" type="dimen" format="float">1.0</item>
     <dimen name="drawer_search_bottom_margin">12dp</dimen>
     <dimen name="drawer_search_bottom_side_margin">56dp</dimen>
     <!-- BetterUi: One UI folder grid is 3 columns x 4 rows -->
@@ -181,7 +181,8 @@
     <!-- BetterUi: One UI "App size" at its largest step. Measured from a 1080x2340 capture:
          Home icons ~71% of the cell width, drawer icons ~68%. -->
     <item name="config_default_home_icon_size_factor" type="dimen" format="float">1.15</item>
-    <item name="config_default_folder_preview_background_opacity" type="dimen" format="float">1.0</item>
+    <!-- BetterUi: One UI closed folder tint -->
+    <item name="config_default_folder_preview_background_opacity" type="dimen" format="float">0.5</item>
     <item name="config_default_folder_background_opacity" type="dimen" format="float">1.0</item>
     <item name="config_default_drawer_icon_size_factor" type="dimen" format="float">1.1</item>
     <item name="config_default_home_icon_label_size_factor" type="dimen" format="float">1.0</item>

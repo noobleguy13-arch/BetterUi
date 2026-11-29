@@ -482,7 +482,7 @@ class PreferenceManager2 @Inject constructor(
         onSet = { newValue ->
             if (!newValue) {
                 val fontCache = FontCache.INSTANCE.get(context)
-                LawnchairPreferenceManager.getInstance(context).fontWorkspace.set(newValue = fontCache.uiText)
+                LawnchairPreferenceManager.getInstance(context).fontWorkspace.set(newValue = fontCache.uiLabel)
             }
         },
     )
