@@ -143,7 +143,9 @@ object ColorTokens {
 
     @JvmField val FolderPaginationColor = DayNightColorToken(Accent1_600, Accent1_200)
 
-    @JvmField val FolderPreviewColor = DayNightColorToken(Accent2_200, Neutral1_900.setLStar(12.0))
+    // BetterUi: One UI closed folders are a see-through tint of the wallpaper (black ~50% on a
+    // dark wallpaper in the APP_DRAWER capture). Opacity comes from the folder preview opacity pref.
+    @JvmField val FolderPreviewColor = DayNightColorToken(StaticColorToken(0xFFFFFFFF), StaticColorToken(0xFF000000))
 
     @JvmField val PopupColorPrimary = DayNightColorToken(Accent2_50, Neutral2_800)
 

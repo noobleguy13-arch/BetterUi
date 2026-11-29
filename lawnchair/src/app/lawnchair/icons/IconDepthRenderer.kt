@@ -5,6 +5,8 @@
 
 package app.lawnchair.icons
 
+import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -15,66 +17,72 @@ import android.graphics.Shader
 import com.android.launcher3.graphics.ShapeDelegate
 
 /**
- * BetterUi: draws a soft "depth" finish over an app icon, in the spirit of One UI 9's icons. The
- * finish is a lit top rim, a shaded bottom rim and a faint vertical sheen, all clipped to the
- * icon shape. It's drawn in code and uses no Samsung assets.
+ * BetterUi: the One UI 9 icon edge, drawn in code (no Samsung assets).
  *
- * Main thread only: views call it from onDraw, and it caches its path and shaders between calls.
+ * Measured on the HOMEPAGE capture: the icon face stays flat; only a thin band along the edge
+ * changes. The top edge is lit (about +10% brightness over ~2% of the icon height) and the bottom
+ * edge falls into shade (about -20% over ~3%); the sides shade slightly. This draws that band as a
+ * soft, blurred inner rim, clipped to the icon shape.
+ *
+ * The rim is rendered once per size/shape/strength into a bitmap and reused, so onDraw only blits.
+ * Main thread only.
  */
 object IconDepthRenderer {
 
-    private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val path = Path()
-    private var cachedSize = -1
+    private val blitPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /** One rim per icon size (Home, Apps and folders use different sizes). */
+    private val cache = HashMap<Int, Bitmap>()
     private var cachedShape: ShapeDelegate? = null
+    private var cachedIntensity = -1f
 
     /**
      * @param bounds the visible icon area (the shape's bounding box) in canvas coordinates
-     * @param intensity 0 turns the effect off and 1 is the strongest
+     * @param intensity 0 turns the effect off and 1 is the full One UI strength
      */
     @JvmStatic
     fun draw(canvas: Canvas, bounds: Rect, shape: ShapeDelegate, intensity: Float) {
         if (intensity <= 0f || bounds.isEmpty) return
         val size = bounds.width()
-        if (size != cachedSize || shape !== cachedShape) {
-            rebuild(size, shape)
+        val strength = intensity.coerceIn(0f, 1f)
+        if (shape !== cachedShape || strength != cachedIntensity) {
+            cache.clear()
+            cachedShape = shape
+            cachedIntensity = strength
         }
-        val alpha = (255 * intensity.coerceIn(0f, 1f)).toInt()
-        sheenPaint.alpha = alpha
-        rimPaint.alpha = alpha
-
-        val save = canvas.save()
-        canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
-        canvas.clipPath(path)
-        canvas.drawPath(path, sheenPaint)
-        // The stroke is centred on the edge, so after clipping only its inner half shows: an inset rim.
-        canvas.drawPath(path, rimPaint)
-        canvas.restoreToCount(save)
+        val bitmap = cache.getOrPut(size) { render(size, shape, strength) }
+        canvas.drawBitmap(bitmap, bounds.left.toFloat(), bounds.top.toFloat(), blitPaint)
     }
 
-    private fun rebuild(size: Int, shape: ShapeDelegate) {
+    private fun render(size: Int, shape: ShapeDelegate, strength: Float): Bitmap {
         val s = size.toFloat()
-        path.reset()
-        shape.addToPath(path, 0f, 0f, s / 2f)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val path = Path().also { shape.addToPath(it, 0f, 0f, s / 2f) }
+        canvas.clipPath(path)
 
-        sheenPaint.shader = LinearGradient(
-            0f, 0f, 0f, s,
-            intArrayOf(argb(0.16f, Color.WHITE), argb(0f, Color.WHITE), argb(0f, Color.BLACK), argb(0.12f, Color.BLACK)),
-            floatArrayOf(0f, 0.45f, 0.6f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        rimPaint.strokeWidth = s * 0.07f
-        rimPaint.shader = LinearGradient(
-            0f, 0f, 0f, s,
-            intArrayOf(argb(0.5f, Color.WHITE), argb(0f, Color.WHITE), argb(0f, Color.BLACK), argb(0.32f, Color.BLACK)),
-            floatArrayOf(0f, 0.3f, 0.7f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        cachedSize = size
-        cachedShape = shape
+        // A stroke centred on the edge: after the clip only its inner half shows, i.e. an inset
+        // rim. The blur softens its inner side into the flat face.
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = s * 0.07f
+            maskFilter = BlurMaskFilter(s * 0.02f, BlurMaskFilter.Blur.NORMAL)
+            shader = LinearGradient(
+                0f, 0f, 0f, s,
+                intArrayOf(
+                    argb(0.42f * strength, Color.WHITE),
+                    argb(0f, Color.WHITE),
+                    argb(0.10f * strength, Color.BLACK),
+                    argb(0.48f * strength, Color.BLACK),
+                ),
+                floatArrayOf(0f, 0.22f, 0.5f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawPath(path, rim)
+        return bitmap
     }
 
     private fun argb(alpha: Float, color: Int): Int =
-        Color.argb((alpha * 255).toInt(), Color.red(color), Color.green(color), Color.blue(color))
+        Color.argb((alpha.coerceIn(0f, 1f) * 255).toInt(), Color.red(color), Color.green(color), Color.blue(color))
 }

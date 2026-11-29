@@ -187,14 +187,18 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
                     showLens = lensIntent != null,
                 )
 
-                val backgroundColor = if (supportBlur) {
-                    ColorTokens.SearchboxHighlightBlur.resolveColor(context)
-                } else {
-                    ColorTokens.SearchboxHighlight.resolveColor(context)
+                // BetterUi: One UI's bottom search pill is a near-black, slightly see-through
+                // capsule (measured ~#0C0C0A at ~90% on the APP_DRAWER capture) that stays
+                // visible while typing.
+                val searchAtBottom by prefs2.drawerSearchAtBottom.asState()
+                val backgroundColor = when {
+                    searchAtBottom -> ONE_UI_SEARCH_PILL_COLOR
+                    supportBlur -> ColorTokens.SearchboxHighlightBlur.resolveColor(context)
+                    else -> ColorTokens.SearchboxHighlight.resolveColor(context)
                 }
 
                 val backgroundAlpha by animateIntAsState(
-                    if (isFocused || !queryEmpty) 0 else 100,
+                    if (!searchAtBottom && (isFocused || !queryEmpty)) 0 else 100,
                 )
 
                 // Ignore other theme attributes to preserve existing behavior
@@ -616,3 +620,6 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
         requestLayout()
     }
 }
+
+/** BetterUi: One UI Apps screen search pill colour. */
+private const val ONE_UI_SEARCH_PILL_COLOR = 0xE60C0C0A.toInt()
