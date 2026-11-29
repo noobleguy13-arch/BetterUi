@@ -180,7 +180,8 @@ public class AllAppsState extends LauncherState {
     }
 
     private static boolean isWorkspaceVisible(DeviceProfile deviceProfile) {
-        return deviceProfile.getDeviceProperties().isTablet() || (Flags.allAppsSheetForHandheld() && Flags.allAppsBlur());
+        // BetterUi: One UI hides Home behind Apps on phones (no blurred icons showing through).
+        return deviceProfile.getDeviceProperties().isTablet();
     }
 
     @Override

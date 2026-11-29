@@ -119,7 +119,7 @@
     <bool name="config_default_always_reload_icons">true</bool>
     <bool name="config_default_dark_status_bar">false</bool>
     <bool name="config_default_show_notification_count">false</bool>
-    <bool name="config_default_themed_hotseat_qsb">true</bool>
+    <bool name="config_default_themed_hotseat_qsb">false</bool>
     <bool name="config_default_dock_search_bar_force_website">false</bool>
     <bool name="config_default_rounded_widgets">true</bool>
     <bool name="config_default_allow_widget_overlap">false</bool>
@@ -188,7 +188,7 @@
     <item name="config_default_home_icon_label_size_factor" type="dimen" format="float">1.0</item>
     <item name="config_default_home_icon_label_folder_size_factor" type="dimen" format="float">1.0</item>
     <item name="page_indicator_height_factor" type="dimen" format="float">1.0</item>
-    <item name="config_default_drawer_icon_label_size_factor" type="dimen" format="float">1.0</item>
+    <item name="config_default_drawer_icon_label_size_factor" type="dimen" format="float">0.88</item>
     <item name="config_default_drawer_cell_height_factor" type="dimen" format="float">1.0</item>
     <item name="config_default_drawer_left_right_factor" type="dimen" format="float">0.1</item>
     <item name="config_default_search_max_result_count" type="dimen" format="integer">5</item>

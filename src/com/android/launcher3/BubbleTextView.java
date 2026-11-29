@@ -951,7 +951,10 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         final int scrollY = getScrollY();
         canvas.translate(scrollX, scrollY);
         IconDepthRenderer.draw(canvas, mDepthBounds,
-                ThemeManager.INSTANCE.get(getContext()).getIconShape(), depth);
+                ThemeManager.INSTANCE.get(getContext()).getIconShape(), depth,
+                (getResources().getConfiguration().uiMode
+                        & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                        == android.content.res.Configuration.UI_MODE_NIGHT_YES);
         canvas.translate(-scrollX, -scrollY);
     }
 

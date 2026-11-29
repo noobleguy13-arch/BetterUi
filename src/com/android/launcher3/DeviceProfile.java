@@ -1471,7 +1471,8 @@ public class DeviceProfile {
 
     /** Whether All Apps should be presented on a bottom sheet. */
     public boolean shouldShowAllAppsOnSheet() {
-        return mDeviceProperties.isTablet() || Flags.allAppsSheetForHandheld();
+        // BetterUi: One UI phones show Apps full screen, not on a sheet.
+        return mDeviceProperties.isTablet();
     }
 
     private void setupAllAppsStyle(Context context) {
