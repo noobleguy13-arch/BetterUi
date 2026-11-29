@@ -56,7 +56,6 @@ import app.lawnchair.util.kotlinxJson
 import app.lawnchair.views.overlay.FullScreenOverlayMode
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.InvariantDeviceProfile
-import com.android.launcher3.InvariantDeviceProfile.INDEX_DEFAULT
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherPrefs.Companion.ENABLE_TWOLINE_ALLAPPS_TOGGLE
@@ -727,7 +726,7 @@ class PreferenceManager2 @Inject constructor(
 
     val folderColumns = idpPreference(
         key = intPreferencesKey(name = "folder_columns"),
-        defaultSelector = { numFolderColumns[INDEX_DEFAULT] },
+        defaultSelector = { context.resources.getInteger(R.integer.config_default_folder_columns) },
         onSet = { reloadHelper.reloadGrid() },
     )
 
@@ -829,6 +828,12 @@ class PreferenceManager2 @Inject constructor(
     val enableLabelInDock = preference(
         key = booleanPreferencesKey(name = "enable_label_dock"),
         defaultValue = false,
+    )
+
+    val searchBarAboveDock = preference(
+        key = booleanPreferencesKey(name = "search_bar_above_dock"),
+        defaultValue = context.resources.getBoolean(R.bool.config_default_search_bar_above_dock),
+        onSet = { reloadHelper.recreate() },
     )
 
     val doubleTapGestureHandler = serializablePreference<GestureHandlerConfig>(

@@ -811,6 +811,8 @@
     <string name="search_bar_label">Search bar</string>
     <string name="search_bar_settings">Search bar settings</string>
     <string name="hotseat_mode_label">Search bar widget</string>
+    <string name="search_bar_position">Search bar position</string>
+    <string name="search_bar_above_dock">Show search bar above the dock</string>
     <string name="hotseat_mode_disabled">Disabled</string>
     <string name="hotseat_mode_lawnchair" translatable="false">Lawnchair</string>
     <string name="hotseat_mode_google_search">Google search bar</string>
