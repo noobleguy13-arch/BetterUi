@@ -830,6 +830,12 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = false,
     )
 
+    val drawerSearchAtBottom = preference(
+        key = booleanPreferencesKey(name = "drawer_search_at_bottom"),
+        defaultValue = context.resources.getBoolean(R.bool.config_default_drawer_search_at_bottom),
+        onSet = { reloadHelper.recreate() },
+    )
+
     val searchBarAboveDock = preference(
         key = booleanPreferencesKey(name = "search_bar_above_dock"),
         defaultValue = context.resources.getBoolean(R.bool.config_default_search_bar_above_dock),

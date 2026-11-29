@@ -51,6 +51,10 @@ fun DrawerSearchPreference(
                 HiddenAppsInSearchPreference()
             }
             SwitchPreference(
+                adapter = prefs2.drawerSearchAtBottom.getAdapter(),
+                label = stringResource(id = R.string.drawer_search_at_bottom),
+            )
+            SwitchPreference(
                 adapter = prefs2.autoShowKeyboardInDrawer.getAdapter(),
                 label = stringResource(id = R.string.pref_search_auto_show_keyboard),
             )
