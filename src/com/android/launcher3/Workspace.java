@@ -1600,6 +1600,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     @Override
     protected void notifyPageSwitchListener(int prevPage) {
         super.notifyPageSwitchListener(prevPage);
+        if (mLauncher.isInState(EDIT_MODE)) {
+            mLauncher.onEditModePageChanged();
+        }
         if (prevPage != mCurrentPage) {
             StatsLogManager.EventEnum event = (prevPage < mCurrentPage)
                     ? LAUNCHER_SWIPERIGHT : LAUNCHER_SWIPELEFT;
@@ -3617,6 +3620,67 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     private void onWorkspaceScreenRemapFinished() {
         mDeferStripEmptyScreensForScreenRemap = false;
+    }
+
+    // BetterUi: One UI edit mode page actions -------------------------------------------------
+
+    /** Result codes for {@link #removeEmptyPageForEditMode(int)}. */
+    public static final int EDIT_PAGE_REMOVED = 0;
+    public static final int EDIT_PAGE_NOT_EMPTY = 1;
+    public static final int EDIT_PAGE_CANNOT_REMOVE = 2;
+
+    /**
+     * BetterUi: adds an empty page at the end and keeps it (One UI keeps empty pages), then
+     * scrolls to it. Returns the new page index, or -1 if a page can't be added right now.
+     */
+    public int addPageForEditMode() {
+        if (mLauncher.isWorkspaceLoading() || isTwoPanelEnabled()) {
+            return -1;
+        }
+        if (!hasExtraEmptyScreens()) {
+            addExtraEmptyScreens();
+        }
+        commitExtraEmptyScreens();
+        int newPage = getChildCount() - 1;
+        snapToPage(newPage);
+        return newPage;
+    }
+
+    /**
+     * BetterUi: removes the page at {@code pageIndex} if it holds no items. One UI asks before
+     * deleting a page together with its apps; until that dialog exists we only remove empty pages,
+     * so nothing on the Home screen can be lost by a stray tap.
+     */
+    public int removeEmptyPageForEditMode(int pageIndex) {
+        if (mLauncher.isWorkspaceLoading() || isTwoPanelEnabled() || getChildCount() <= 1) {
+            return EDIT_PAGE_CANNOT_REMOVE;
+        }
+        if (!(getChildAt(pageIndex) instanceof CellLayout cl)) {
+            return EDIT_PAGE_CANNOT_REMOVE;
+        }
+        if (cl.getShortcutsAndWidgets().getChildCount() > 0) {
+            return EDIT_PAGE_NOT_EMPTY;
+        }
+        int screenId = getCellLayoutId(cl);
+        if (screenId < 0) {
+            return EDIT_PAGE_CANNOT_REMOVE;
+        }
+        int currentPage = getNextPage();
+        int defaultPage = getDefaultPage();
+        mWorkspaceScreens.remove(screenId);
+        mScreenOrder.removeValue(screenId);
+        removeView(cl);
+        persistCurrentScreenOrderSync();
+
+        if (defaultPage > pageIndex) {
+            setDefaultPage(defaultPage - 1);
+        } else if (defaultPage == pageIndex) {
+            setDefaultPage(Math.max(0, pageIndex - 1));
+        }
+        int newPage = currentPage >= pageIndex ? currentPage - 1 : currentPage;
+        setCurrentPage(Math.max(0, Math.min(newPage, getChildCount() - 1)));
+        showPageIndicatorAtCurrentScroll();
+        return EDIT_PAGE_REMOVED;
     }
 
     private void persistCurrentScreenOrderSync() {

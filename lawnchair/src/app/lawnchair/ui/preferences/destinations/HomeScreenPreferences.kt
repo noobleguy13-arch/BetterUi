@@ -105,6 +105,11 @@ fun HomeScreenPreferences(
                     enabled = lockHomeScreenAdapter.state.value.not(),
                 )
             }
+            SwitchPreference(
+                adapter = prefs2.longPressEditMode.getAdapter(),
+                label = stringResource(id = R.string.long_press_edit_mode_label),
+                description = stringResource(id = R.string.long_press_edit_mode_description),
+            )
             GestureHandlerPreference(
                 adapter = prefs2.doubleTapGestureHandler.getAdapter(),
                 label = stringResource(id = R.string.gesture_double_tap),

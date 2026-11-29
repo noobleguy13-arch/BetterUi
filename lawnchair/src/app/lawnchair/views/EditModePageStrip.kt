@@ -147,6 +147,17 @@ class EditModePageStrip @JvmOverloads constructor(
         translationY = 0f
     }
 
+    /** BetterUi: highlights the dot of the page in the middle, like One UI. */
+    fun setCurrentPage(pageIndex: Int) {
+        val ws = workspace ?: return
+        val starts = ws.reorderablePageGroupStarts
+        var group = -1
+        for (i in 0 until starts.size()) {
+            if (starts[i] <= pageIndex) group = i
+        }
+        pageStripAdapter.setCurrent(group)
+    }
+
     fun refreshItems() {
         val ws = workspace
         if (ws == null) {
@@ -258,6 +269,16 @@ class EditModePageStrip @JvmOverloads constructor(
             notifyItemRangeChanged(start, maxOf(from, to) - start + 1)
         }
 
+        private var current = -1
+
+        fun setCurrent(index: Int) {
+            if (index == current) return
+            val old = current
+            current = index
+            if (old in items.indices) notifyItemChanged(old)
+            if (index in items.indices) notifyItemChanged(index)
+        }
+
         fun indexOfDefault(): Int = items.indexOfFirst { it.isDefault }
 
         fun updateDefaultHome(oldIndex: Int, newIndex: Int) {
@@ -285,18 +306,24 @@ class EditModePageStrip @JvmOverloads constructor(
             } else {
                 resources.getString(R.string.edit_mode_page_strip_page, position + 1)
             }
+            // BetterUi: One UI page dots. The main Home page shows a small house; the page in
+            // the middle is bright, the rest are dimmed. The main page is set from the house
+            // above the card, so a tap on a dot only scrolls to that page.
             holder.homeButton.isSelected = item.isDefault
-            holder.homeButton.contentDescription = if (item.isDefault) {
-                resources.getString(R.string.edit_mode_page_strip_home_selected)
-            } else {
-                resources.getString(R.string.edit_mode_page_strip_set_home)
-            }
-            holder.homeButton.setOnClickListener {
+            holder.homeButton.setImageResource(
+                if (item.isDefault) R.drawable.ic_oneui_home_filled else R.drawable.ic_oneui_page_dot,
+            )
+            holder.homeButton.alpha = if (position == current) 1f else 0.45f
+            holder.homeButton.contentDescription = holder.title.text
+            val scrollToPage = View.OnClickListener {
+                val ws = workspace ?: return@OnClickListener
+                val starts = ws.reorderablePageGroupStarts
                 val index = holder.bindingAdapterPosition
-                if (index != NO_POSITION) {
-                    setHomeGroup(index)
+                if (index in 0 until starts.size()) {
+                    ws.snapToPage(starts[index])
                 }
             }
+            holder.homeButton.setOnClickListener(scrollToPage)
             holder.itemView.setOnClickListener {
                 val ws = workspace ?: return@setOnClickListener
                 val starts = ws.reorderablePageGroupStarts

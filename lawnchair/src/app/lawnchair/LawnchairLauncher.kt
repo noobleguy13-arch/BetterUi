@@ -352,6 +352,13 @@ class LawnchairLauncher : QuickstepLauncher() {
     }
 
     override fun showDefaultOptions(x: Float, y: Float) {
+        // BetterUi: like One UI, a long press on an empty spot opens edit mode directly.
+        if (preferenceManager2.longPressEditMode.firstCached() &&
+            !preferenceManager2.lockHomeScreen.firstCached()
+        ) {
+            stateManager.goToState(LauncherState.EDIT_MODE)
+            return
+        }
         val showWallpaperCarousel = "+carousel" in preferenceManager2.launcherPopupOrder.firstCached()
 
         if (showWallpaperCarousel) {

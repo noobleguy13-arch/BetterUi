@@ -16,6 +16,7 @@
 package com.android.launcher3.states
 
 import android.content.Context
+import androidx.core.content.res.ResourcesCompat
 import com.android.launcher3.Flags.enableScalingRevealHomeAnimation
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherState
@@ -40,22 +41,23 @@ class EditModeState(id: Int) : LauncherState(id, StatsLogManager.LAUNCHER_STATE_
         private fun getEditModePageStripHeightPx(launcher: Launcher): Int =
             launcher.resources.getDimensionPixelSize(R.dimen.edit_mode_page_strip_height)
 
+        /**
+         * BetterUi: One UI edit mode. The dock is hidden, so the page cards run from below the
+         * house/bin row down to the page dots, which sit on top of the bottom bar.
+         */
         private fun getEditModeWorkspaceVerticalBounds(launcher: Launcher): Pair<Float, Float> {
             val grid = launcher.deviceProfile
-            val top = (grid.getInsets().top + grid.workspacePadding.top).toFloat()
-
-            val stripHeightPx = getEditModePageStripHeightPx(launcher)
-            val bottomGap =
-                launcher.resources.getDimensionPixelSize(
-                    R.dimen.edit_mode_workspace_bottom_gap,
-                )
-            val hotseat = launcher.hotseat
-            val bottom =
-                if (hotseat.top > 0) {
-                    hotseat.top + hotseat.translationY - bottomGap
-                } else {
-                    grid.getCellLayoutSpringLoadShrunkBottom(launcher) - stripHeightPx
-                }
+            val res = launcher.resources
+            val insets = grid.getInsets()
+            val top = (insets.top + res.getDimensionPixelSize(R.dimen.oneui_edit_workspace_top_space))
+                .toFloat()
+            val bottomChrome = res.getDimensionPixelSize(R.dimen.oneui_edit_bottom_bar_height) +
+                res.getDimensionPixelSize(R.dimen.oneui_edit_bottom_bar_margin_bottom) +
+                res.getDimensionPixelSize(R.dimen.edit_mode_page_strip_height) +
+                res.getDimensionPixelSize(R.dimen.edit_mode_workspace_bottom_gap)
+            val height = launcher.dragLayer.height.takeIf { it > 0 }
+                ?: grid.deviceProperties.heightPx
+            val bottom = (height - insets.bottom - bottomChrome).toFloat()
             return top to bottom
         }
 
@@ -65,17 +67,10 @@ class EditModeState(id: Int) : LauncherState(id, StatsLogManager.LAUNCHER_STATE_
             bottom: Float,
         ): Float {
             val grid = launcher.deviceProfile
-            var scale = (bottom - top) / grid.cellLayoutHeight.toFloat()
-            scale = min(scale, 1f)
-
-            val workspaceWidth = grid.deviceProperties.availableWidthPx
-            val scaledWorkspaceWidth = workspaceWidth * scale
-            val maxAvailableWidth =
-                workspaceWidth - (2 * grid.workspaceSpringLoadedMinNextPageVisiblePx)
-            if (scaledWorkspaceWidth > maxAvailableWidth) {
-                scale *= maxAvailableWidth / scaledWorkspaceWidth
-            }
-            return scale
+            val heightScale = min((bottom - top) / grid.cellLayoutHeight.toFloat(), 1f)
+            // One UI cards take a fixed share of the screen width, with the neighbours peeking in.
+            val widthScale = ResourcesCompat.getFloat(launcher.resources, R.dimen.oneui_edit_card_width_fraction)
+            return min(heightScale, widthScale)
         }
 
         private fun getEditModeWorkspaceScaleAndTranslation(
@@ -93,7 +88,10 @@ class EditModeState(id: Int) : LauncherState(id, StatsLogManager.LAUNCHER_STATE_
             val myCenter = ws.top + halfHeight
             val cellTopFromCenter = halfHeight - ws.getChildAt(0).top
             val actualCellTop = myCenter - cellTopFromCenter * scale
-            return ScaleAndTranslation(scale, 0f, top - actualCellTop)
+            // Centre the card in the space between the top row and the page dots.
+            val cardHeight = launcher.deviceProfile.cellLayoutHeight * scale
+            val targetTop = top + ((bottom - top) - cardHeight).coerceAtLeast(0f) / 2f
+            return ScaleAndTranslation(scale, 0f, targetTop - actualCellTop)
         }
     }
 
@@ -111,13 +109,16 @@ class EditModeState(id: Int) : LauncherState(id, StatsLogManager.LAUNCHER_STATE_
         getEditModeWorkspaceScaleAndTranslation(launcher)
 
     override fun getHotseatScaleAndTranslation(launcher: Launcher): ScaleAndTranslation {
+        // BetterUi: the dock fades out in One UI edit mode; let it drop slightly as it goes.
         val offset = getEditModePageStripHeightPx(launcher).toFloat()
-        return ScaleAndTranslation(1f, 0f, -offset)
+        return ScaleAndTranslation(1f, 0f, offset)
     }
 
-    override fun getWorkspaceBackgroundAlpha(launcher: Launcher): Float {
-        return 0.2f
-    }
+    // BetterUi: One UI hides the dock, the search bar and the normal page indicator here.
+    override fun getVisibleElements(launcher: Launcher): Int = 0
+
+    // BetterUi: the One UI page card drawable has its own translucency.
+    override fun getWorkspaceBackgroundAlpha(launcher: Launcher): Float = 1f
 
     override fun onLeavingState(launcher: Launcher?, toState: LauncherState?) {
         // cleanup any changes to workspace

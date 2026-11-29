@@ -29,8 +29,19 @@
     <dimen name="lawnchair_dialog_corner_radius">24dp</dimen>
 
     <!-- Edit Mode page strip (bottom of DragLayer) -->
-    <dimen name="edit_mode_page_strip_height">88dp</dimen>
-    <dimen name="edit_mode_workspace_bottom_gap">8dp</dimen>
+    <!-- BetterUi: One UI edit mode. Measured from a 1080x2340 One UI 9 capture. -->
+    <dimen name="edit_mode_page_strip_height">32dp</dimen>
+    <dimen name="edit_mode_workspace_bottom_gap">12dp</dimen>
+    <dimen name="oneui_edit_top_bar_height">48dp</dimen>
+    <dimen name="oneui_edit_top_bar_margin_top">24dp</dimen>
+    <dimen name="oneui_edit_workspace_top_space">72dp</dimen>
+    <dimen name="oneui_edit_bottom_bar_height">84dp</dimen>
+    <dimen name="oneui_edit_bottom_bar_margin_bottom">4dp</dimen>
+    <dimen name="oneui_edit_page_dot_size">20dp</dimen>
+    <dimen name="oneui_edit_top_bar_icon_inset">2dp</dimen>
+    <dimen name="oneui_page_card_radius">24dp</dimen>
+    <!-- Page card width as a share of the screen width -->
+    <item name="oneui_edit_card_width_fraction" type="dimen" format="float">0.755</item>
     <dimen name="edit_mode_page_strip_tip_margin">8dp</dimen>
 
     <!-- qsb -->
