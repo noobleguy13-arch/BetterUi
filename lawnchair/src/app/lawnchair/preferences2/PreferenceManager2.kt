@@ -842,6 +842,11 @@ class PreferenceManager2 @Inject constructor(
         onSet = { reloadHelper.recreate() },
     )
 
+    val longPressEditMode = preference(
+        key = booleanPreferencesKey(name = "long_press_edit_mode"),
+        defaultValue = context.resources.getBoolean(R.bool.config_default_long_press_edit_mode),
+    )
+
     val searchBarAboveDock = preference(
         key = booleanPreferencesKey(name = "search_bar_above_dock"),
         defaultValue = context.resources.getBoolean(R.bool.config_default_search_bar_above_dock),

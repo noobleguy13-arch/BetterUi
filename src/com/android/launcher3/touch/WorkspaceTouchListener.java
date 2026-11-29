@@ -24,6 +24,7 @@ import static android.view.MotionEvent.ACTION_POINTER_UP;
 import static android.view.MotionEvent.ACTION_UP;
 
 import static com.android.launcher3.LauncherState.ALL_APPS;
+import static com.android.launcher3.LauncherState.EDIT_MODE;
 import static com.android.launcher3.LauncherState.NORMAL;
 import static com.android.launcher3.Utilities.shouldEnableMouseInteractionChanges;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_ALLAPPS_CLOSE_TAP_OUTSIDE;
@@ -258,7 +259,20 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
     }
 
     @Override
+    public boolean onSingleTapConfirmed(MotionEvent event) {
+        // BetterUi: like One UI, tapping a page card leaves edit mode.
+        if (mLauncher.isInState(EDIT_MODE)) {
+            mLauncher.getStateManager().goToState(NORMAL);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
     public boolean onDoubleTap(MotionEvent event) {
+        if (mLauncher.isInState(EDIT_MODE)) {
+            return false;
+        }
         mDoubleTapPending = true;
         Context context = mWorkspace.getContext();
         LawnchairLauncher launcher = Launcher.fromContext(context);

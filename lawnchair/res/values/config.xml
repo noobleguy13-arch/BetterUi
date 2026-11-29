@@ -173,6 +173,8 @@
     <dimen name="drawer_search_bottom_margin">12dp</dimen>
     <dimen name="drawer_search_bottom_side_margin">56dp</dimen>
     <!-- BetterUi: One UI folder grid is 3 columns x 4 rows -->
+    <!-- BetterUi: long-press on an empty spot of Home opens One UI style edit mode -->
+    <bool name="config_default_long_press_edit_mode">true</bool>
     <integer name="config_default_folder_columns">3</integer>
     <integer name="config_default_folder_rows">4</integer>
 

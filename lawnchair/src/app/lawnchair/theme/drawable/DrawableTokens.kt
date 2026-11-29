@@ -14,7 +14,8 @@ import com.android.launcher3.R
 object DrawableTokens {
 
     @JvmField
-    val BgCellLayout = ResourceDrawableToken<Drawable>(R.drawable.bg_celllayout)
+    // BetterUi: One UI page card
+    val BgCellLayout = ResourceDrawableToken<Drawable>(R.drawable.bg_celllayout_oneui)
         .setTint(ColorTokens.ColorAccent)
 
     // pE-TODO(QPR1): Investigate

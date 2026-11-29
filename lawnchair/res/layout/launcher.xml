@@ -59,16 +59,204 @@
             android:layout_gravity="bottom|center_horizontal"
             android:theme="@style/HomeScreenElementTheme" />
 
-        <app.lawnchair.views.EditModePageStrip
-            android:id="@+id/edit_mode_page_strip"
-            android:layout_width="match_parent"
+        <!-- BetterUi: One UI edit mode. Page dots (+ add page) above the bottom bar. -->
+        <LinearLayout
+            android:layout_width="wrap_content"
             android:layout_height="@dimen/edit_mode_page_strip_height"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="88dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <app.lawnchair.views.EditModePageStrip
+                android:id="@+id/edit_mode_page_strip"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/oneui_edit_add_page"
+                android:layout_width="@dimen/edit_mode_page_strip_height"
+                android:layout_height="@dimen/edit_mode_page_strip_height"
+                android:background="@android:color/transparent"
+                android:contentDescription="@string/oneui_edit_add_page"
+                android:padding="7dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_oneui_add_page"
+                android:alpha="0.7"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- BetterUi: house (main page) and bin (remove page) above the centre card -->
+        <app.lawnchair.views.OneUiEditTopBar
+            android:id="@+id/oneui_edit_top_bar"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/oneui_edit_top_bar_height"
+            android:layout_gravity="top"
+            android:layout_marginTop="@dimen/oneui_edit_top_bar_margin_top"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageButton
+                android:id="@+id/oneui_edit_home"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_oneui_edit_button"
+                android:contentDescription="@string/oneui_edit_set_home"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_oneui_home_filled" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <ImageButton
+                android:id="@+id/oneui_edit_remove"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_oneui_edit_button"
+                android:contentDescription="@string/oneui_edit_remove_page"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_oneui_trash" />
+        </app.lawnchair.views.OneUiEditTopBar>
+
+        <!-- BetterUi: One UI edit mode bottom bar -->
+        <app.lawnchair.views.OneUiEditBottomBar
+            android:id="@+id/oneui_edit_bottom_bar"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/oneui_edit_bottom_bar_height"
             android:layout_gravity="bottom"
-            android:clipToPadding="false"
+            android:layout_marginBottom="@dimen/oneui_edit_bottom_bar_margin_bottom"
+            android:orientation="horizontal"
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
-            android:paddingBottom="12dp"
-            android:visibility="gone" />
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/oneui_edit_wallpaper"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_oneui_edit_button"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_horizontal|top"
+                android:orientation="vertical"
+                android:paddingTop="10dp">
+
+                <ImageView
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_wallpaper"
+                    android:tint="#FFFFFFFF" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:text="@string/oneui_edit_wallpaper_and_style"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/oneui_edit_themes"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_oneui_edit_button"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_horizontal|top"
+                android:orientation="vertical"
+                android:paddingTop="10dp">
+
+                <ImageView
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_palette"
+                    android:tint="#FFFFFFFF" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:text="@string/oneui_edit_themes"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/oneui_edit_widgets"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_oneui_edit_button"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_horizontal|top"
+                android:orientation="vertical"
+                android:paddingTop="10dp">
+
+                <ImageView
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_widget"
+                    android:tint="#FFFFFFFF" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:text="@string/oneui_edit_widgets"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/oneui_edit_settings"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_oneui_edit_button"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_horizontal|top"
+                android:orientation="vertical"
+                android:paddingTop="10dp">
+
+                <ImageView
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_setting"
+                    android:tint="#FFFFFFFF" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:text="@string/oneui_edit_settings"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="14sp" />
+            </LinearLayout>
+        </app.lawnchair.views.OneUiEditBottomBar>
 
         <include
             android:id="@+id/drop_target_bar"

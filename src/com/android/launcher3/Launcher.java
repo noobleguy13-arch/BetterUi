@@ -256,6 +256,7 @@ import com.android.launcher3.views.FloatingIconView;
 import com.android.launcher3.views.FloatingSurfaceView;
 import com.android.launcher3.views.OptionsPopupView;
 import app.lawnchair.views.EditModePageStrip;
+import app.lawnchair.views.OneUiEditMode;
 import com.android.launcher3.views.ScrimView;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo;
@@ -1321,9 +1322,11 @@ public class Launcher extends StatefulActivity<LauncherState>
                     if (toState == EDIT_MODE) {
                         long duration = EDIT_MODE.getTransitionDuration(Launcher.this, true);
                         mEditModePageStrip.showForEditMode(mWorkspace, duration);
+                        OneUiEditMode.show(Launcher.this, duration);
                     } else if (mStateManager.getCurrentStableState() == EDIT_MODE) {
                         long duration = EDIT_MODE.getTransitionDuration(Launcher.this, false);
                         mEditModePageStrip.hideForEditMode(duration);
+                        OneUiEditMode.hide(Launcher.this, duration);
                     }
                 }
 
@@ -2640,6 +2643,11 @@ public class Launcher extends StatefulActivity<LauncherState>
     /**
      * Shows the default options popup
      */
+    /** BetterUi: called by the workspace when the page in the middle changes in edit mode. */
+    public void onEditModePageChanged() {
+        OneUiEditMode.refresh(this);
+    }
+
     public void showDefaultOptions(float x, float y) {
         OptionsPopupView.show(this, getPopupTarget(x, y), OptionsPopupView.getOptions(this),
                 false);
