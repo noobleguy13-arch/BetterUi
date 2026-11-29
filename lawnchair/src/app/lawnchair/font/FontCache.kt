@@ -249,6 +249,8 @@ class FontCache @Inject constructor(
         }
 
         override fun createWithWeight(weight: Int): Font {
+            // FontManager passes -1 for "no weight set" (most text). Keep this font's weight then.
+            if (weight <= 0 || weight == this.weight) return this
             return DeviceFont(weight)
         }
 
@@ -257,7 +259,8 @@ class FontCache @Inject constructor(
 
             fun createTypeface(weight: Int): Typeface =
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                    Typeface.create(Typeface.DEFAULT, weight, false)
+                    // Typeface.create throws outside 1..1000.
+                    Typeface.create(Typeface.DEFAULT, weight.coerceIn(1, 1000), false)
                 } else {
                     Typeface.create(Typeface.DEFAULT, if (weight >= 600) Typeface.BOLD else Typeface.NORMAL)
                 }
