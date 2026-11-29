@@ -830,6 +830,12 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = false,
     )
 
+    val iconDepth = preference(
+        key = floatPreferencesKey(name = "icon_depth"),
+        defaultValue = resourceProvider.getFloat(R.dimen.config_default_icon_depth),
+        onSet = { reloadHelper.reloadGrid() },
+    )
+
     val drawerSearchAtBottom = preference(
         key = booleanPreferencesKey(name = "drawer_search_at_bottom"),
         defaultValue = context.resources.getBoolean(R.bool.config_default_drawer_search_at_bottom),

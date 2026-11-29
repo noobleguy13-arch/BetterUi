@@ -168,6 +168,8 @@
     <bool name="config_default_search_bar_above_dock">true</bool>
     <!-- BetterUi: One UI shows the Apps screen search as a floating pill at the bottom -->
     <bool name="config_default_drawer_search_at_bottom">true</bool>
+    <!-- BetterUi: strength of the One UI style icon depth finish (0 = off) -->
+    <item name="config_default_icon_depth" type="dimen" format="float">0.6</item>
     <dimen name="drawer_search_bottom_margin">12dp</dimen>
     <dimen name="drawer_search_bottom_side_margin">56dp</dimen>
     <!-- BetterUi: One UI folder grid is 3 columns x 4 rows -->
