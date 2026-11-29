@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      # Private-repo runners have ~7 GB RAM. Launcher3's Kotlin compile can
+      # exhaust it and the runner gets killed ("The operation was canceled").
+      - name: Add swap
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 8G /swapfile_ci
+          sudo chmod 600 /swapfile_ci
+          sudo mkswap /swapfile_ci
+          sudo swapon /swapfile_ci
+          free -h
+      - name: Build debug APK
+        run: >
+          ./gradlew assembleLawnWithQuickstepGithubDebug
+          --no-parallel --max-workers=2
+          -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          -Pkotlin.compiler.execution.strategy=in-process
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: betterui-debug-apk
+          path: build/outputs/apk/**/*.apk
