@@ -86,6 +86,7 @@ import com.android.launcher3.dragndrop.DragOptions.PreDragCondition;
 import com.android.launcher3.dragndrop.DraggableView;
 import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.graphics.PreloadIconDrawable;
+import com.android.launcher3.graphics.ThemeManager;
 import com.android.launcher3.icons.DotRenderer;
 import com.android.launcher3.icons.FastBitmapDrawable;
 import com.android.launcher3.icons.IconCache.ItemInfoUpdateReceiver;
@@ -116,6 +117,7 @@ import app.lawnchair.font.FontManager;
 import app.lawnchair.gestures.IconGestureListener;
 import app.lawnchair.preferences.PreferenceManager;
 import app.lawnchair.preferences2.PreferenceManager2;
+import app.lawnchair.icons.IconDepthRenderer;
 import app.lawnchair.util.LawnchairUtilsKt;
 import app.lawnchair.animation.PhysicsAnimator;
 
@@ -203,6 +205,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     private boolean mSkipUserBadge = false;
     @ViewDebug.ExportedProperty(category = "launcher")
     protected boolean mIsIconVisible = true;
+    private final Rect mDepthBounds = new Rect();
     @ViewDebug.ExportedProperty(category = "launcher")
     private int mTextColor;
     @ViewDebug.ExportedProperty(category = "launcher")
@@ -926,8 +929,30 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     @Override
     public void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        drawIconDepthIfNecessary(canvas);
         drawDotIfNecessary(canvas);
         drawRunningAppIndicatorIfNecessary(canvas);
+    }
+
+    /** BetterUi: One UI style depth finish over app icons. */
+    private void drawIconDepthIfNecessary(Canvas canvas) {
+        if (!mIsIconVisible || mIcon == null || mIcon instanceof PreloadIconDrawable
+                || mIcon.isThemed()) {
+            return;
+        }
+        float depth = PreferenceCacheExtensionsKt.firstCached(
+                PreferenceManager2.getInstance(getContext()).getIconDepth());
+        if (depth <= 0f) {
+            return;
+        }
+        getIconBounds(mDepthBounds);
+        Utilities.scaleRectAboutCenter(mDepthBounds, ICON_VISIBLE_AREA_FACTOR);
+        final int scrollX = getScrollX();
+        final int scrollY = getScrollY();
+        canvas.translate(scrollX, scrollY);
+        IconDepthRenderer.draw(canvas, mDepthBounds,
+                ThemeManager.INSTANCE.get(getContext()).getIconShape(), depth);
+        canvas.translate(-scrollX, -scrollY);
     }
 
     /**

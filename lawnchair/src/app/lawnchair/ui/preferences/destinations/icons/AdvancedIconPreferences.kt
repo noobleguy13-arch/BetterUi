@@ -58,6 +58,13 @@ fun AdvancedIconPreferences(
                 adapter = prefs.shadowBGIcons.getAdapter(),
                 label = stringResource(id = R.string.shadow_bg_icons_label),
             )
+            SliderPreference(
+                label = stringResource(id = R.string.icon_depth_label),
+                adapter = prefs2.iconDepth.getAdapter(),
+                valueRange = 0F..1F,
+                step = 0.1f,
+                showAsPercentage = true,
+            )
         }
 
         PreferenceGroup(
