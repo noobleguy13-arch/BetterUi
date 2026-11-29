@@ -4,7 +4,14 @@ import com.android.launcher3.Flags;
 
 public class ClippedFolderIconLayoutRule {
 
-    public static final int MAX_NUM_ITEMS_IN_PREVIEW = 4;
+    // BetterUi: One UI shows up to 9 apps in a 3x3 grid on a closed folder.
+    public static final int MAX_NUM_ITEMS_IN_PREVIEW = 9;
+    /** BetterUi: preview grid size. */
+    public static final int PREVIEW_GRID_SIZE = 3;
+    // BetterUi: measured on the APP_DRAWER capture (Google folder): each mini icon is ~21% of the
+    // folder tile and centres are ~26.5% apart.
+    private static final float ONEUI_ITEM_SIZE = 0.21f;
+    private static final float ONEUI_ITEM_SPACING = 0.265f;
     private static final int MIN_NUM_ITEMS_IN_PREVIEW = 2;
 
     public static final float MIN_SCALE = 0.44f;
@@ -58,13 +65,11 @@ public class ClippedFolderIconLayoutRule {
         float transY;
 
         if (index == EXIT_INDEX) {
-            // 0 1 * <-- Exit position (row 0, col 2)
-            // 2 3
-            getGridPosition(0, 2, mTmpPoint);
+            // Exit position: just right of the first row
+            getGridPosition(0, PREVIEW_GRID_SIZE, mTmpPoint);
         } else if (index == ENTER_INDEX) {
-            // 0 1
-            // 2 3 * <-- Enter position (row 1, col 2)
-            getGridPosition(1, 2, mTmpPoint);
+            // Enter position: just right of the last row
+            getGridPosition(PREVIEW_GRID_SIZE - 1, PREVIEW_GRID_SIZE, mTmpPoint);
         } else if (index >= MAX_NUM_ITEMS_IN_PREVIEW) {
             // Items beyond those displayed in the preview are animated to the center
             mTmpPoint[0] = mTmpPoint[1] = mAvailableSpace / 2 - (mIconSize * totalScale) / 2;
@@ -116,63 +121,23 @@ public class ClippedFolderIconLayoutRule {
 
 
     /**
-     * Builds a grid based on the positioning of the items when there are
-     * {@link #MAX_NUM_ITEMS_IN_PREVIEW} in the preview.
-     *
-     * Positions in the grid: 0 1  // 0 is row 0, col 1
-     * 2 3  // 3 is row 1, col 1`
+     * BetterUi: One UI grid position for a (row, col) cell of the 3x3 preview. Cells outside the
+     * grid (used for enter/exit animations) continue the same spacing.
      */
     private void getGridPosition(int row, int col, float[] result) {
-        // We use position 0 and 3 to calculate the x and y distances between items.
-        getPosition(0, 4, result);
-        float left = result[0];
-        float top = result[1];
-
-        getPosition(3, 4, result);
-        float dx = result[0] - left;
-        float dy = result[1] - top;
-
-        result[0] = left + (col * dx);
-        result[1] = top + (row * dy);
+        if (mIsRtl) {
+            col = PREVIEW_GRID_SIZE - 1 - col;
+        }
+        float spacing = ONEUI_ITEM_SPACING * mAvailableSpace;
+        float halfIconSize = (mIconSize * scaleForItem(0, 0)) / 2;
+        float center = mAvailableSpace / 2;
+        result[0] = center + (col - 1) * spacing - halfIconSize;
+        result[1] = center + (row - 1) * spacing - halfIconSize;
     }
 
+    /** BetterUi: One UI fills the 3x3 grid in reading order from the top-left. */
     private void getPosition(int index, int curNumItems, float[] result) {
-        // The case of two items is homomorphic to the case of one.
-        curNumItems = Math.max(curNumItems, 2);
-
-        // We model the preview as a circle of items starting in the appropriate piece of the
-        // upper left quadrant (to achieve horizontal and vertical symmetry).
-        double theta0 = mIsRtl ? 0 : Math.PI;
-
-        // In RTL we go counterclockwise
-        int direction = mIsRtl ? 1 : -1;
-
-        double thetaShift = 0;
-        if (curNumItems == 3) {
-            thetaShift = Math.PI / 2;
-        } else if (curNumItems == 4) {
-            thetaShift = Math.PI / 4;
-        }
-        theta0 += direction * thetaShift;
-
-        // We want the items to appear in reading order. For the case of 1, 2 and 3 items, this
-        // is natural for the circular model. With 4 items, however, we need to swap the 3rd and
-        // 4th indices to achieve reading order.
-        if (curNumItems == 4 && index == 3) {
-            index = 2;
-        } else if (curNumItems == 4 && index == 2) {
-            index = 3;
-        }
-
-        float radius = getRadius(curNumItems);
-        double theta = theta0 + index * (2 * Math.PI / curNumItems) * direction;
-        float halfIconSize = (mIconSize * scaleForItem(curNumItems, 0)) / 2;
-
-        // Map the location along the circle, and offset the coordinates to represent the center
-        // of the icon, and to be based from the top / left of the preview area. The y component
-        // is inverted to match the coordinate system.
-        result[0] = mAvailableSpace / 2 + (float) (radius * Math.cos(theta) / 2) - halfIconSize;
-        result[1] = mAvailableSpace / 2 + (float) (-radius * Math.sin(theta) / 2) - halfIconSize;
+        getGridPosition(index / PREVIEW_GRID_SIZE, index % PREVIEW_GRID_SIZE, result);
     }
 
     private float getRadius(int numItems) {
@@ -195,15 +160,8 @@ public class ClippedFolderIconLayoutRule {
      * @return scale for icons in Folder
      */
     public float scaleForItem(int numItems, int page) {
-        float scale;
-        if (page > 0) {
-            scale = MIN_SCALE;
-        } else if (numItems <= 3) {
-            scale = MAX_SCALE;
-        } else {
-            scale = MIN_SCALE;
-        }
-        return scale * mBaselineIconScale;
+        // BetterUi: One UI mini icons are the same size however many apps the folder holds.
+        return ONEUI_ITEM_SIZE * mBaselineIconScale;
     }
 
     private float radiusDilationForItems(int numItems) {
