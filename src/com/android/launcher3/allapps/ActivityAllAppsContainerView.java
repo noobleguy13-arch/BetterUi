@@ -761,6 +761,12 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                     + getResources().getDimensionPixelSize(
                             R.dimen.fastscroll_bottom_margin_floating_search);
         }
+        if (isSearchBarAtBottom()) {
+            // BetterUi: keep the scroller above the bottom search pill.
+            RelativeLayout.LayoutParams scrollerLayoutParams =
+                    (LayoutParams) mFastScroller.getLayoutParams();
+            scrollerLayoutParams.bottomMargin = getSearchBarAtBottomSpace();
+        }
 
         mAllAppsStore.registerIconContainer(mAH.get(AdapterHolder.MAIN).mRecyclerView);
         mAllAppsStore.registerIconContainer(mAH.get(AdapterHolder.WORK).mRecyclerView);
@@ -833,7 +839,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         if (isAppDrawerSearchBarHidden()) {
             layoutWithoutSearchContainer(rvContainer, showTabs);
             layoutWithoutSearchContainer(getSearchRecyclerView(), /* tabs= */ false);
-        } else if (isSearchBarFloating()) {
+        } else if (isSearchBarFloating() || isSearchBarAtBottom()) {
             alignParentTop(rvContainer, showTabs);
             alignParentTop(getSearchRecyclerView(), /* tabs= */ false);
         } else {
@@ -877,7 +883,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         removeCustomRules(mHeader);
         if (hideSearchBar) {
             layoutWithoutSearchContainer(mHeader, false /* includeTabsMargin */);
-        } else if (isSearchBarFloating()) {
+        } else if (isSearchBarFloating() || isSearchBarAtBottom()) {
             alignParentTop(mHeader, false /* includeTabsMargin */);
         } else {
             layoutBelowSearchContainer(mHeader, false /* includeTabsMargin */);
@@ -1017,6 +1023,22 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
      */
     protected boolean isSearchBarFloating() {
         return mSearchUiDelegate.isSearchBarFloating();
+    }
+
+    /**
+     * BetterUi: whether the drawer search bar sits at the bottom of the Apps screen, as in One UI.
+     * Unlike the floating search bar, it stays a child of this container.
+     */
+    public boolean isSearchBarAtBottom() {
+        return !isSearchBarFloating() && !isAppDrawerSearchBarHidden()
+                && !mActivityContext.getDeviceProfile().shouldShowAllAppsOnSheet()
+                && PreferenceCacheExtensionsKt.firstCached(pref2.getDrawerSearchAtBottom());
+    }
+
+    /** BetterUi: space the bottom search pill takes above the navigation bar inset. */
+    public int getSearchBarAtBottomSpace() {
+        return getResources().getDimensionPixelSize(R.dimen.search_box_container_height)
+                + 2 * getResources().getDimensionPixelSize(R.dimen.drawer_search_bottom_margin);
     }
 
     /**
@@ -1408,6 +1430,11 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             int topPadding = grid.allAppsPadding.top;
             if (isSearchBarFloating() && !grid.shouldShowAllAppsOnSheet()) {
                 topPadding += getResources().getDimensionPixelSize(
+                        R.dimen.all_apps_additional_top_padding_floating_search);
+            }
+            if (isSearchBarAtBottom()) {
+                // BetterUi: nothing sits above the apps list now, so clear the status bar here.
+                topPadding += insets.top + getResources().getDimensionPixelSize(
                         R.dimen.all_apps_additional_top_padding_floating_search);
             }
             setPadding(grid.allAppsLeftRightMargin, topPadding, grid.allAppsLeftRightMargin, 0);
@@ -1896,6 +1923,8 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                 }
                 if (isSearchBarFloating()) {
                     bottomOffset += mSearchContainer.getHeight();
+                } else if (isSearchBarAtBottom()) {
+                    bottomOffset += getSearchBarAtBottomSpace();
                 }
                 mRecyclerView.setPadding(mPadding.left, mPadding.top, mPadding.right,
                         mPadding.bottom + bottomOffset);

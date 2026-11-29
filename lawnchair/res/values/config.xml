@@ -166,6 +166,10 @@
     <bool name="config_default_enable_folder_icon_shape_customization">false</bool>
     <!-- BetterUi: One UI puts the Home search bar above the dock, not below it -->
     <bool name="config_default_search_bar_above_dock">true</bool>
+    <!-- BetterUi: One UI shows the Apps screen search as a floating pill at the bottom -->
+    <bool name="config_default_drawer_search_at_bottom">true</bool>
+    <dimen name="drawer_search_bottom_margin">12dp</dimen>
+    <dimen name="drawer_search_bottom_side_margin">56dp</dimen>
     <!-- BetterUi: One UI folder grid is 3 columns x 4 rows -->
     <integer name="config_default_folder_columns">3</integer>
     <integer name="config_default_folder_rows">4</integer>

@@ -15,6 +15,8 @@ import android.util.AttributeSet
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
+import android.widget.RelativeLayout
 import android.view.ViewTreeObserver
 import android.view.ViewTreeObserver.OnGlobalFocusChangeListener
 import android.view.animation.DecelerateInterpolator
@@ -30,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isGone
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
@@ -527,7 +530,24 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
         appsView.mSearchRecyclerView.onSearchResultsChanged()
     }
 
+    private val atBottom: Boolean
+        get() = ::appsView.isInitialized && appsView.isSearchBarAtBottom
+
     override fun setInsets(insets: Rect) {
+        val lp = layoutParams
+        if (atBottom && lp is RelativeLayout.LayoutParams) {
+            // BetterUi: One UI style floating pill at the bottom of the Apps screen.
+            val margin = resources.getDimensionPixelSize(R.dimen.drawer_search_bottom_margin)
+            val side = resources.getDimensionPixelSize(R.dimen.drawer_search_bottom_side_margin)
+            lp.removeRule(RelativeLayout.ALIGN_PARENT_TOP)
+            lp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
+            lp.topMargin = 0
+            lp.bottomMargin = insets.bottom + margin
+            lp.leftMargin = side
+            lp.rightMargin = side
+            requestLayout()
+            return
+        }
         (layoutParams as MarginLayoutParams).apply {
             topMargin = when {
                 hideSearchBar -> 0
@@ -541,6 +561,19 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
             }
         }
         requestLayout()
+    }
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        if (atBottom) {
+            // BetterUi: ride above the keyboard while searching.
+            val compat = WindowInsetsCompat.toWindowInsetsCompat(insets, this)
+            val ime = compat.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            val nav = compat.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            translationY = -max(0, ime - nav).toFloat()
+        } else if (translationY != 0f) {
+            translationY = 0f
+        }
+        return super.onApplyWindowInsets(insets)
     }
 
     override fun getEditText() = input
