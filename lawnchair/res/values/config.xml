@@ -130,7 +130,7 @@
     <bool name="config_default_dynamic_hide_status_bar_clock">false</bool>
     <bool name="config_default_search_bar_background">true</bool>
     <bool name="config_default_show_scrollbar">true</bool>
-    <bool name="config_default_show_top_shadow">true</bool>
+    <bool name="config_default_show_top_shadow">false</bool>
     <bool name="config_default_lock_home_screen">false</bool>
     <bool name="config_default_always_use_default_home_page">false</bool>
     <bool name="config_default_lock_home_screen_on_popup">false</bool>
@@ -140,15 +140,17 @@
     <bool name="config_default_app_drawer_haptic_feedback">true</bool>
     <bool name="config_default_show_hidden_apps_in_search">false</bool>
     <bool name="config_default_enable_smart_hide">false</bool>
-    <bool name="config_default_show_suggested_apps_at_drawer_top">true</bool>
+    <bool name="config_default_show_suggested_apps_at_drawer_top">false</bool>
     <bool name="config_default_enable_font_selection">true</bool>
     <bool name="config_default_enable_smartspace_calendar_selection">true</bool>
     <bool name="config_default_dts2">true</bool>
     <bool name="config_default_auto_show_keyboard_in_drawer">false</bool>
-    <bool name="config_default_show_icon_labels_on_home_screen">true</bool>
+    <!-- BetterUi: One UI hides labels on Home by default (Home screen settings > Show app labels) -->
+    <bool name="config_default_show_icon_labels_on_home_screen">false</bool>
     <bool name="config_default_show_icon_labels_in_drawer">true</bool>
     <bool name="config_default_enable_fuzzy_search">false</bool>
-    <bool name="config_default_enable_smartspace">true</bool>
+    <!-- BetterUi: One UI Home has no "At a glance" row -->
+    <bool name="config_default_enable_smartspace">false</bool>
     <bool name="config_default_enable_feed">false</bool>
     <bool name="config_default_enable_icon_selection">false</bool>
     <bool name="config_default_show_component_names">false</bool>
@@ -162,11 +164,18 @@
     <bool name="config_default_enable_two_line_allapps">false</bool>
     <bool name="config_default_enable_nightly_auto_updater">true</bool>
     <bool name="config_default_enable_folder_icon_shape_customization">false</bool>
+    <!-- BetterUi: One UI puts the Home search bar above the dock, not below it -->
+    <bool name="config_default_search_bar_above_dock">true</bool>
+    <!-- BetterUi: One UI folder grid is 3 columns x 4 rows -->
+    <integer name="config_default_folder_columns">3</integer>
+    <integer name="config_default_folder_rows">4</integer>
 
-    <item name="config_default_home_icon_size_factor" type="dimen" format="float">1.0</item>
+    <!-- BetterUi: One UI "App size" at its largest step. Measured from a 1080x2340 capture:
+         Home icons ~71% of the cell width, drawer icons ~68%. -->
+    <item name="config_default_home_icon_size_factor" type="dimen" format="float">1.15</item>
     <item name="config_default_folder_preview_background_opacity" type="dimen" format="float">1.0</item>
     <item name="config_default_folder_background_opacity" type="dimen" format="float">1.0</item>
-    <item name="config_default_drawer_icon_size_factor" type="dimen" format="float">1.0</item>
+    <item name="config_default_drawer_icon_size_factor" type="dimen" format="float">1.1</item>
     <item name="config_default_home_icon_label_size_factor" type="dimen" format="float">1.0</item>
     <item name="config_default_home_icon_label_folder_size_factor" type="dimen" format="float">1.0</item>
     <item name="page_indicator_height_factor" type="dimen" format="float">1.0</item>

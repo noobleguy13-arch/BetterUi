@@ -80,6 +80,12 @@ fun DockPreferences(modifier: Modifier = Modifier) {
                 }
             }
             SearchBarPreference(SearchRoute.DOCK_SEARCH)
+            PreferenceGroup(heading = stringResource(id = R.string.search_bar_position)) {
+                SwitchPreference(
+                    adapter = prefs2.searchBarAboveDock.getAdapter(),
+                    label = stringResource(id = R.string.search_bar_above_dock),
+                )
+            }
             GridSettings(prefs, prefs2)
             PreferenceGroup(heading = stringResource(id = R.string.icons)) {
                 SwitchPreference(

@@ -587,6 +587,22 @@ public class Hotseat extends FrameLayout implements Insettable {
 
         int bottom = height - dp.getQsbOffsetY();
         int top = bottom - dp.getHotseatProfile().getQsbHeight();
+
+        // BetterUi: One UI places the Home search bar above the dock icons. Swap the two rows:
+        // the icons drop into the space the bar used, and the bar takes the icons' old top edge.
+        // The gap between them stays the same.
+        if (!dp.isQsbInline && !dp.isVerticalBarLayout() && mQsb.getVisibility() == VISIBLE
+                && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getHotseatMode())
+                        .getLayoutResourceId() != R.layout.empty_view
+                && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getSearchBarAboveDock())) {
+            int iconsTop = mIconsContainer.getTop();
+            int shift = bottom - mIconsContainer.getBottom();
+            if (shift > 0) {
+                mIconsContainer.offsetTopAndBottom(shift);
+                top = iconsTop;
+                bottom = top + dp.getHotseatProfile().getQsbHeight();
+            }
+        }
         mQsb.layout(left, top, right, bottom);
     }
 
