@@ -105,6 +105,12 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
         modelRetryJob?.cancel()
         currentJob?.cancel()
 
+        // BetterUi: the One UI start page (suggested apps, settings topics, recent searches).
+        oneUiHomeItem()?.let {
+            callback.onSearchResult("", arrayListOf(it))
+            return
+        }
+
         val prefs = PreferenceManager.getInstance(context)
         val historyEnabled = prefs.searchResulRecentSuggestion.get()
 
@@ -136,6 +142,24 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
                 }
             }
         }
+    }
+
+    private fun oneUiHomeItem(): BaseAllAppsAdapter.AdapterItem? {
+        val id = app.lawnchair.allapps.views.OneUiSearchHome.LAYOUT_TYPE
+        val action = app.lawnchair.search.adapter.SearchActionCompat.Builder(id, "")
+            .setIntent(android.content.Intent())
+            .build()
+        val target = app.lawnchair.search.adapter.SearchTargetCompat.Builder(
+            app.lawnchair.search.adapter.SearchTargetCompat.RESULT_TYPE_EMPTY_RESULT,
+            id,
+            id + ":" + android.os.SystemClock.uptimeMillis(),
+        ).apply {
+            setPackageName(id)
+            setUserHandle(android.os.Process.myUserHandle())
+            setSearchAction(action)
+            setExtras(android.os.Bundle())
+        }.build()
+        return app.lawnchair.search.adapter.SearchAdapterItem.createAdapterItem(target, null)
     }
 
     override fun cancel(interruptActiveRequests: Boolean) {

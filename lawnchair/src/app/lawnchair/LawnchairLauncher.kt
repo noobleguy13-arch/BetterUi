@@ -441,6 +441,7 @@ class LawnchairLauncher : QuickstepLauncher() {
 
     override fun getActivityLaunchOptions(v: View?, item: ItemInfo?): ActivityOptionsWrapper {
         // BetterUi Adjust: tuned app-open animation (speed, curve, start point).
+        app.lawnchair.adjust.Adjust.noteLaunch(this, item?.targetComponent)
         if (v != null && app.lawnchair.adjust.Adjust.fromIcon(this)) {
             return wrapLaunchOptions(v, item, app.lawnchair.adjust.Adjust.fromIconOptions(v))
         }

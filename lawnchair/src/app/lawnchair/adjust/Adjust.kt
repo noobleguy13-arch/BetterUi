@@ -114,6 +114,20 @@ object Adjust {
     fun launchOptions(activity: Activity, v: View): ActivityOptions? =
         launchAnims(activity, v)?.let { (enter, exit) -> ActivityOptions.makeCustomAnimation(activity, enter, exit) }
 
+    private const val KEY_RECENT_APPS = "recent_apps"
+
+    /** Remembers an app launched from Home or Apps, for the search page's "Suggested apps". */
+    fun noteLaunch(context: Context, component: android.content.ComponentName?) {
+        val c = component?.flattenToString() ?: return
+        val p = prefs(context)
+        val list = (listOf(c) + recentApps(context)).distinct().take(12)
+        p.edit().putString(KEY_RECENT_APPS, list.joinToString("\n")).apply()
+    }
+
+    /** Most recent first, flattened component names. */
+    fun recentApps(context: Context): List<String> =
+        prefs(context).getString(KEY_RECENT_APPS, null)?.split("\n")?.filter { it.isNotBlank() } ?: emptyList()
+
     /** True when the app should grow out of the tapped icon (the default, like One UI). */
     fun fromIcon(activity: Activity): Boolean {
         val p = prefs(activity)

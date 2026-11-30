@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BetterUi: One UI 9 search start page in Apps. Content is built in code. -->
+<app.lawnchair.allapps.views.OneUiSearchHome xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical" />
