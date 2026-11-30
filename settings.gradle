@@ -118,3 +118,6 @@ include ':concurrent'
 //include ':compose'
 include ':modules:widgetpicker'
 
+// BetterUi companion app: music island + control panel.
+include ':island'
+project(':island').projectDir = new File(rootDir, 'apps/island')
