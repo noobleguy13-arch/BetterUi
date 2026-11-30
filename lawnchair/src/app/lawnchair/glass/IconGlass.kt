@@ -29,13 +29,14 @@ object IconGlass {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val matrix = Matrix()
     private val rect = RectF()
+    private val clip = android.graphics.Path()
     private val overlay = GlassShader()
 
     /** The One UI squircle ("Sammy") matches a rounded box with ~24% corners and smooth (G2) joins. */
     private const val CORNER = 0.24f
 
     @JvmStatic
-    fun draw(canvas: Canvas, icon: Bitmap, iconBounds: Rect, visible: Rect, level: Float, density: Float): Boolean {
+    fun draw(canvas: Canvas, icon: Bitmap, iconBounds: Rect, visible: Rect, level: Float, density: Float, shape: com.android.launcher3.graphics.ShapeDelegate? = null): Boolean {
         if (Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated || level <= 0f) return false
         if (iconBounds.isEmpty || visible.isEmpty) return false
         val s = shader ?: try {
@@ -59,13 +60,22 @@ object IconGlass {
         s.setFloatUniform("size", rect.width(), rect.height())
         s.setFloatUniform("radius", radius)
         s.setFloatUniform("edge", edge)
-        s.setFloatUniform("refraction", edge * (0.6f + 0.9f * level))
-        s.setFloatUniform("dispersion", 0.05f + 0.07f * level)
+        // Gentle: a strong bend duplicated the icon's edge on device.
+        s.setFloatUniform("refraction", edge * (0.15f + 0.25f * level))
+        s.setFloatUniform("dispersion", 0.015f + 0.02f * level)
         s.setFloatUniform("saturation", 1.15f)
+        // Clip to the real icon shape, so nothing spills past the squircle's corners.
+        val save = canvas.save()
+        if (shape != null) {
+            clip.reset()
+            shape.addToPath(clip, rect.left, rect.top, rect.width() / 2f)
+            canvas.clipPath(clip)
+        }
         paint.shader = s
         canvas.drawRoundRect(rect, radius, radius, paint)
         paint.shader = null
-        overlay.draw(canvas, rect, radius, density, 0.9f + 1.6f * level, 0.6f + level)
+        overlay.draw(canvas, rect, radius, density, 0.5f + 0.8f * level, 0.4f + 0.5f * level)
+        canvas.restoreToCount(save)
         return true
     }
 

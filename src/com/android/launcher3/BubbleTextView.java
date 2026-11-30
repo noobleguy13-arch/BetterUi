@@ -957,7 +957,8 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         // BetterUi: GPU liquid glass (GlassLayer refraction of the icon's own artwork). When it
         // runs, the CPU glass finish below is skipped.
         if (glass > 0f && app.lawnchair.glass.IconGlass.draw(canvas, mIcon.bitmapInfo.icon,
-                mGlassIconBounds, mDepthBounds, glass, getResources().getDisplayMetrics().density)) {
+                mGlassIconBounds, mDepthBounds, glass, getResources().getDisplayMetrics().density,
+                ThemeManager.INSTANCE.get(getContext()).getIconShape())) {
             glass = 0f;
         }
         IconDepthRenderer.draw(canvas, mDepthBounds,
