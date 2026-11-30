@@ -61,6 +61,13 @@
             android:name="preloaded_fonts"
             android:resource="@array/preloaded_fonts" />
 
+        <!-- BetterUi: Adjust (app-open animation speed and curve, refresh rate). -->
+        <activity
+            android:name="app.lawnchair.adjust.AdjustActivity"
+            android:exported="false"
+            android:label="@string/oneui_edit_themes"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
         <activity
             android:name="app.lawnchair.ui.preferences.PreferenceActivity"
             android:autoRemoveFromRecents="true"

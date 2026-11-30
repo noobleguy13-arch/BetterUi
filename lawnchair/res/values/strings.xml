@@ -818,7 +818,7 @@
     <string name="long_press_edit_mode_label">Long press opens edit mode</string>
     <string name="long_press_edit_mode_description">Like One UI: page cards with Wallpaper and style, Themes, Widgets and Settings. Turn off to get the pop-up menu instead.</string>
     <string name="oneui_edit_wallpaper_and_style">Wallpaper and style</string>
-    <string name="oneui_edit_themes">Themes</string>
+    <string name="oneui_edit_themes">Adjust</string>
     <string name="oneui_edit_widgets">Widgets</string>
     <string name="oneui_edit_settings">Settings</string>
     <string name="oneui_edit_set_home">Set as Home screen main page</string>

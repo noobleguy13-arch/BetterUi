@@ -1,0 +1,160 @@
+/*
+ * Copyright 2026, BetterUi contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package app.lawnchair.adjust
+
+import android.app.Activity
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.WindowInsets
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+
+/** BetterUi Adjust, laid out like One UI's app-open tuning screen. */
+class AdjustActivity : Activity() {
+
+    private val dp get() = resources.displayMetrics.density
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val prefs = Adjust.prefs(this)
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = (14 * dp).toInt()
+            setPadding(p, p, p, p)
+        }
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(list)
+            setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                v.setPadding(0, bars.top, 0, bars.bottom)
+                insets
+            }
+        }
+        setContentView(scroll)
+
+        list.addView(text("‹  App open animation tuning", 22f, 700).apply {
+            setPadding((6 * dp).toInt(), (8 * dp).toInt(), 0, (16 * dp).toInt())
+            setOnClickListener { finish() }
+        })
+
+        // On / off.
+        val onCard = card()
+        @Suppress("DEPRECATION")
+        val onSwitch = Switch(this).apply {
+            text = "On"
+            textSize = 18f
+            setTextColor(0xFF5B9BFF.toInt())
+            typeface = Typeface.create(Typeface.DEFAULT, 700, false)
+            isChecked = prefs.getBoolean(Adjust.KEY_TUNED, true)
+        }
+        onCard.addView(onSwitch)
+        list.addView(onCard)
+
+        // Speed.
+        val speedCard = card()
+        speedCard.addView(text("Speed", 18f, 700))
+        speedCard.addView(text("What speed do you want?", 14f, 400, 0x99FFFFFF.toInt()))
+        val speedLabel = text("", 24f, 700).apply { gravity = Gravity.CENTER }
+        val gauge = SpeedGaugeView(this).apply {
+            value = prefs.getInt(Adjust.KEY_SPEED, 50)
+        }
+        fun label(v: Int) {
+            speedLabel.text = "Speed : $v  (${Adjust.DURATIONS[Adjust.speedBucket(v)]} ms)"
+        }
+        label(gauge.value)
+        gauge.onChange = {
+            label(it)
+            prefs.edit().putInt(Adjust.KEY_SPEED, it).apply()
+        }
+        speedCard.addView(gauge, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * dp).toInt() })
+        speedCard.addView(speedLabel, LinearLayout.LayoutParams(-1, -2))
+        list.addView(speedCard)
+
+        // Curve.
+        val curveCard = card()
+        curveCard.addView(text("Interpolator", 18f, 700))
+        curveCard.addView(text("How the app window moves as it opens.", 14f, 400, 0x99FFFFFF.toInt()))
+        val group = RadioGroup(this)
+        listOf(
+            Adjust.CURVE_SMOOTH to "Smooth (One UI)",
+            Adjust.CURVE_BOUNCY to "Bouncy (overshoots, then settles)",
+            Adjust.CURVE_SNAPPY to "Snappy (fast start)",
+        ).forEach { (id, name) ->
+            group.addView(RadioButton(this).apply {
+                this.id = View.generateViewId()
+                tag = id
+                text = name
+                textSize = 16f
+                setTextColor(Color.WHITE)
+                isChecked = prefs.getInt(Adjust.KEY_CURVE, Adjust.CURVE_SMOOTH) == id
+                setPadding(0, (10 * dp).toInt(), 0, (10 * dp).toInt())
+            })
+        }
+        group.setOnCheckedChangeListener { g, checked ->
+            val id = g.findViewById<View>(checked)?.tag as? Int ?: return@setOnCheckedChangeListener
+            prefs.edit().putInt(Adjust.KEY_CURVE, id).apply()
+        }
+        curveCard.addView(group)
+        list.addView(curveCard)
+
+        // Refresh rate.
+        val hzCard = card()
+        @Suppress("DEPRECATION")
+        val hz = Switch(this).apply {
+            text = "Keep Home at ${Adjust.maxRefreshRate(this@AdjustActivity)} Hz"
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean(Adjust.KEY_HIGH_REFRESH, true)
+            setOnCheckedChangeListener { _, c -> prefs.edit().putBoolean(Adjust.KEY_HIGH_REFRESH, c).apply() }
+        }
+        hzCard.addView(hz)
+        hzCard.addView(text("Asks for the display's highest refresh rate while Home, Apps and folders are showing. Your phone's Motion smoothness setting still has the final say.", 13f, 400, 0x99FFFFFF.toInt()))
+        list.addView(hzCard)
+
+        fun syncEnabled(on: Boolean) {
+            speedCard.alpha = if (on) 1f else 0.4f
+            curveCard.alpha = if (on) 1f else 0.4f
+            gauge.isEnabled = on
+            for (i in 0 until group.childCount) group.getChildAt(i).isEnabled = on
+        }
+        syncEnabled(onSwitch.isChecked)
+        onSwitch.setOnCheckedChangeListener { _, c ->
+            prefs.edit().putBoolean(Adjust.KEY_TUNED, c).apply()
+            syncEnabled(c)
+        }
+
+        list.addView(text("Tips", 14f, 600, 0x99FFFFFF.toInt()).apply { setPadding((8 * dp).toInt(), (8 * dp).toInt(), 0, (6 * dp).toInt()) })
+        val tips = card(0xFF0E1A2B.toInt())
+        tips.addView(text("Without root, Android only lets a launcher pick the app-open animation, not draw it frame by frame. So BetterUi picks a matching built-in one for your speed, curve and where the icon is. App close, unlock and rotation stay stock.", 14f, 500, 0xFF5B9BFF.toInt()))
+        list.addView(tips)
+    }
+
+    private fun card(color: Int = 0xFF1E1E1E.toInt()) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = GradientDrawable().apply {
+            cornerRadius = 26 * dp
+            setColor(color)
+        }
+        val p = (18 * dp).toInt()
+        setPadding(p, p, p, p)
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = (12 * dp).toInt() }
+    }
+
+    private fun text(t: String, size: Float, weight: Int, color: Int = Color.WHITE) = TextView(this).apply {
+        text = t
+        textSize = size
+        setTextColor(color)
+        typeface = Typeface.create(Typeface.DEFAULT, weight, false)
+    }
+}
