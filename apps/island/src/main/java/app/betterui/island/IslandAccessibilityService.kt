@@ -21,10 +21,12 @@ import android.view.GestureDetector
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import kotlin.math.abs
 
 /**
  * Hosts the island and the control panel as accessibility overlays. Rootless: an enabled
@@ -47,15 +49,25 @@ class IslandAccessibilityService : AccessibilityService() {
     private var panel: ControlPanel? = null
     private val touchRect = Rect()
 
+    private var live: LiveEvents? = null
+    private val punchRect = Rect()
+
     private val recheck = Runnable { updateIsland() }
-    private val autoClose = Runnable { island?.close() }
+    private val autoClose = Runnable {
+        island?.close()
+        island?.pill?.collapse()
+    }
     private val listenerConnected: () -> Unit = {
         if (media.start()) updateIsland()
+        live?.refresh()
     }
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        island?.applyConfig(prefs)
+        live?.refresh()
         updateGeometry()
         updateIsland()
         updateTrigger()
+        updateTouchWindow()
     }
 
     override fun onServiceConnected() {
@@ -68,6 +80,16 @@ class IslandAccessibilityService : AccessibilityService() {
         }
         panel = ControlPanel(this, media)
         addIslandWindows()
+        island?.applyConfig(prefs)
+        island?.pill?.onContentChanged = { updateIsland() }
+        live = LiveEvents(
+            this,
+            onLive = { island?.pill?.setLive(it) },
+            onFlash = { e ->
+                island?.pill?.flash(e)
+                island?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            },
+        ).also { it.start() }
         updateGeometry()
         updateTrigger()
         if (!media.start()) Hub.onListenerConnected(listenerConnected)
@@ -77,6 +99,7 @@ class IslandAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        live?.stop()
         Hub.remove(listenerConnected)
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         if (::media.isInitialized) media.stop()
@@ -126,10 +149,30 @@ class IslandAccessibilityService : AccessibilityService() {
 
         val touch = View(this)
         val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            private fun doubleTapSet() = Actions.get(this@IslandAccessibilityService, Prefs.ACTION_DOUBLE_TAP) != Actions.NONE
             override fun onDown(e: MotionEvent) = true
             override fun onSingleTapUp(e: MotionEvent): Boolean {
-                onIslandTap(e.rawX, e.rawY)
+                // Without a double-tap action, taps don't need to wait for a possible second tap.
+                if (!doubleTapSet()) onIslandTap(e.rawX, e.rawY)
                 return true
+            }
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (doubleTapSet()) onIslandTap(e.rawX, e.rawY)
+                return true
+            }
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (hitPunch(e.rawX, e.rawY) && doubleTapSet()) {
+                    touchView?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                    Actions.run(this@IslandAccessibilityService, Prefs.ACTION_DOUBLE_TAP, media)
+                }
+                return true
+            }
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                if (vy > 600 * dp && vy > abs(vx)) {
+                    Actions.run(this@IslandAccessibilityService, Prefs.ACTION_SWIPE_DOWN, media)
+                    return true
+                }
+                return false
             }
             override fun onLongPress(e: MotionEvent) = onIslandLongPress(e.rawX, e.rawY)
         })
@@ -142,6 +185,14 @@ class IslandAccessibilityService : AccessibilityService() {
         val view = touchView ?: return
         val isl = island ?: return
         isl.touchRect(touchRect)
+        if (quickActionsOn() && isPortrait()) {
+            val pad = 14 * dp
+            punchRect.set(
+                (isl.punchX - isl.visualR - pad).toInt(), 0,
+                (isl.punchX + isl.visualR + pad).toInt(), (isl.punchY + isl.visualR + pad).toInt(),
+            )
+            if (touchRect.isEmpty) touchRect.set(punchRect) else touchRect.union(punchRect)
+        }
         val lp = view.layoutParams as WindowManager.LayoutParams
         if (touchRect.isEmpty) {
             lp.width = 1
@@ -181,16 +232,31 @@ class IslandAccessibilityService : AccessibilityService() {
         val v = View(this)
         var downY = 0f
         var fired = false
+        var tracker: VelocityTracker? = null
         v.setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downY = e.rawY
                     fired = false
+                    tracker?.recycle()
+                    tracker = VelocityTracker.obtain().also { it.addMovement(e) }
                 }
-                MotionEvent.ACTION_MOVE -> if (!fired && e.rawY - downY > 14 * dp) {
-                    fired = true
-                    v.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
-                    panel?.show()
+                MotionEvent.ACTION_MOVE -> {
+                    tracker?.addMovement(e)
+                    if (!fired && e.rawY - downY > 10 * dp) {
+                        fired = true
+                        v.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
+                        // The panel follows the finger (ColorOS-style) when that's on.
+                        if (prefs.getBoolean(Prefs.PANEL_FOLLOW, true)) panel?.beginDrag() else panel?.show()
+                    }
+                    if (fired) panel?.dragTo(e.rawY - downY)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    tracker?.addMovement(e)
+                    tracker?.computeCurrentVelocity(1000)
+                    if (fired) panel?.endDrag(tracker?.yVelocity ?: 0f, e.actionMasked == MotionEvent.ACTION_CANCEL)
+                    tracker?.recycle()
+                    tracker = null
                 }
             }
             true
@@ -213,6 +279,7 @@ class IslandAccessibilityService : AccessibilityService() {
         val rect = cutout?.boundingRectTop?.takeIf { !it.isEmpty }
         val scale = prefs.getInt(Prefs.PUNCH_SCALE, 100) / 100f
         val offset = prefs.getInt(Prefs.PUNCH_OFFSET_Y, 0).toFloat()
+        view.portrait = isPortrait()
         if (rect != null) {
             view.punchX = rect.exactCenterX()
             view.punchY = rect.exactCenterY() + offset
@@ -230,18 +297,52 @@ class IslandAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(recheck)
         val hasMusic = media.controller != null
         val recent = SystemClock.uptimeMillis() - media.lastPlayingAt < LINGER_MS
-        val show = prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait() && hasMusic &&
-            (media.isPlaying || recent)
-        view.setActive(show)
+        val enabled = prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait()
+        val show = enabled && prefs.getBoolean(Prefs.EV_MUSIC, true) && hasMusic && (media.isPlaying || recent)
+        val pillStyle = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
+        if (pillStyle) {
+            // Apple style: music lives in the pill.
+            view.setActive(false)
+            view.pill.setMusicLive(show)
+        } else {
+            // Huawei style: the punches carry music; an event in the pill takes over for a moment.
+            view.pill.setMusicLive(false)
+            view.setActive(show && !view.pill.hasEvent)
+        }
+        if (!enabled) view.pill.setLive(null)
         if (show && !media.isPlaying) {
             handler.postDelayed(recheck, LINGER_MS - (SystemClock.uptimeMillis() - media.lastPlayingAt) + 100)
         }
         view.kick()
     }
 
+    private fun quickActionsOn() = listOf(Prefs.ACTION_TAP, Prefs.ACTION_DOUBLE_TAP, Prefs.ACTION_LONG_PRESS, Prefs.ACTION_SWIPE_DOWN)
+        .any { Actions.get(this, it) != Actions.NONE }
+
+    private fun hitPunch(x: Float, y: Float): Boolean {
+        val v = island ?: return false
+        return kotlin.math.hypot(x - v.punchX, y - v.punchY) < v.visualR + 22 * dp
+    }
+
+    /** For the quick actions. */
+    fun showPanel() {
+        panel?.show()
+    }
+
+    private fun autoCloseMs() = prefs.getInt(Prefs.AUTO_CLOSE, 12) * 1000L
+
     private fun onIslandTap(x: Float, y: Float) {
         val view = island ?: return
         touchView?.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        if (view.pill.tap(x, y)) {
+            handler.removeCallbacks(autoClose)
+            handler.postDelayed(autoClose, autoCloseMs())
+            return
+        }
+        if (view.phase == IslandView.Phase.HIDDEN) {
+            if (hitPunch(x, y)) Actions.run(this, Prefs.ACTION_TAP, media)
+            return
+        }
         when {
             view.hitDisc(x, y) -> {
                 media.playPause()
@@ -253,11 +354,18 @@ class IslandAccessibilityService : AccessibilityService() {
             view.isDiscOpen -> view.close()
         }
         handler.removeCallbacks(autoClose)
-        if (view.isDiscOpen) handler.postDelayed(autoClose, AUTO_CLOSE_MS)
+        if (view.isDiscOpen) handler.postDelayed(autoClose, autoCloseMs())
     }
 
     private fun onIslandLongPress(x: Float, y: Float) {
         val view = island ?: return
+        if (view.pill.longPress(x, y)) return
+        if (view.phase == IslandView.Phase.HIDDEN) {
+            if (hitPunch(x, y) && Actions.run(this, Prefs.ACTION_LONG_PRESS, media)) {
+                touchView?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            }
+            return
+        }
         if (view.hitDisc(x, y) || view.hitMain(x, y)) {
             touchView?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             media.controller?.sessionActivity?.let { sendAllowingStart(this, it) }
@@ -267,7 +375,6 @@ class IslandAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val LINGER_MS = 8_000L
-        private const val AUTO_CLOSE_MS = 12_000L
 
         /** Sends another app's PendingIntent, letting it start its activity from here. */
         fun sendAllowingStart(context: Context, pi: PendingIntent) {

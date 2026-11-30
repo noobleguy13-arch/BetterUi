@@ -6,17 +6,84 @@ package app.betterui.island
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlin.math.pow
 
+/** Every setting of the app, with its default. The settings screen edits these live. */
 object Prefs {
+    // Island.
     const val ISLAND_ENABLED = "island_enabled"
-    const val PANEL_ENABLED = "panel_enabled"
+    /** [STYLE_PUNCH] (Huawei-style camera punches) or [STYLE_PILL] (an Apple-style pill). */
+    const val ISLAND_STYLE = "island_style"
+    const val STYLE_PUNCH = "punch"
+    const val STYLE_PILL = "pill"
+    const val ISLAND_SPEED = "island_speed"
+    const val ISLAND_BOUNCE = "island_bounce"
+    const val ISLAND_COLOR = "island_color"
+    const val ISLAND_ACCENT = "island_accent"
+    const val ACCENT_FROM_ART = "accent_from_art"
+    const val SHOW_ART = "show_art"
+    const val RECORD_SIZE = "record_size"
+    const val AUTO_CLOSE = "auto_close"
+    const val ISLAND_GLASS = "island_glass"
+    const val ISLAND_REFRACTION = "island_refraction"
+
+    // The camera punch.
     /** Punch size calibration, percent of the cutout's reported size. */
     const val PUNCH_SCALE = "punch_scale"
     /** Vertical nudge in px, for cutouts that report a slightly offset box. */
     const val PUNCH_OFFSET_Y = "punch_offset_y"
+    /** Extra black ring drawn around the real punch so it looks bigger, in dp (0 = off). */
+    const val BIG_PUNCH = "big_punch"
+
+    // Quick actions on the punch.
+    const val ACTION_TAP = "action_tap"
+    const val ACTION_DOUBLE_TAP = "action_double_tap"
+    const val ACTION_LONG_PRESS = "action_long_press"
+    const val ACTION_SWIPE_DOWN = "action_swipe_down"
+    /** The app for [Actions.APP], per gesture: key + "_pkg". */
+    const val ACTION_APP_SUFFIX = "_pkg"
+
+    // Live events.
+    const val EV_MUSIC = "ev_music"
+    const val EV_NOTIFICATIONS = "ev_notifications"
+    const val EV_CALLS = "ev_calls"
+    const val EV_TIMERS = "ev_timers"
+    const val EV_NAVIGATION = "ev_navigation"
+    const val EV_CHARGING = "ev_charging"
+    const val EV_DURATION = "ev_duration"
+
+    // Quick panel.
+    const val PANEL_ENABLED = "panel_enabled"
     const val PANEL_TRIGGER_WIDTH = "panel_trigger_width"
+    const val PANEL_ANIM = "panel_anim"
+    const val ANIM_COLOROS = "coloros"
+    const val ANIM_ONEUI = "oneui"
+    const val ANIM_POUR = "pour"
+    const val PANEL_SPEED = "panel_speed"
+    const val PANEL_BOUNCE = "panel_bounce"
+    const val PANEL_FOLLOW = "panel_follow"
+    const val PANEL_BLUR = "panel_blur"
+    const val PANEL_DIM = "panel_dim"
+    const val PANEL_GLASS = "panel_glass"
+    const val PANEL_REFRACTION = "panel_refraction"
     const val WIDE_TILE_PREFIX = "wide_"
 
     fun get(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences("island", Context.MODE_PRIVATE)
+
+    /** 0..100 slider to a time multiplier: 0.5x at 0, 1x at 50, 2x at 100. */
+    fun speed(p: SharedPreferences, key: String): Float =
+        2f.pow((p.getInt(key, 50).coerceIn(0, 100) - 50) / 50f)
+
+    /**
+     * Scales a spring's damping ratio by a 0..100 bounciness slider: 50 keeps the tuned value,
+     * 100 makes it about twice as wobbly, 0 settles without overshoot.
+     */
+    fun damping(p: SharedPreferences, key: String, base: Float): Float {
+        val b = p.getInt(key, 50).coerceIn(0, 100) / 100f
+        val f = if (b < 0.5f) 1f + (0.5f - b) * 2f * (1f / base - 1f) else 1f - (b - 0.5f) * 1.1f
+        return (base * f).coerceIn(0.12f, 1f)
+    }
+
+    fun on(p: SharedPreferences, key: String) = p.getBoolean(key, true)
 }
