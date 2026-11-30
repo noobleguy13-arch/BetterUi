@@ -106,7 +106,8 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     fun applyConfig(p: android.content.SharedPreferences) {
         fillColor = p.getInt(Prefs.ISLAND_COLOR, Color.BLACK)
         accent = p.getInt(Prefs.ISLAND_ACCENT, Color.WHITE)
-        accentFromArt = p.getBoolean(Prefs.ACCENT_FROM_ART, true)
+        accentFromArt = p.getBoolean(Prefs.ACCENT_FROM_ART, false)
+        PanelStyle.apply(p)
         showArt = p.getBoolean(Prefs.SHOW_ART, true)
         recordScale = p.getInt(Prefs.RECORD_SIZE, 100) / 100f
         glass = p.getBoolean(Prefs.ISLAND_GLASS, true)

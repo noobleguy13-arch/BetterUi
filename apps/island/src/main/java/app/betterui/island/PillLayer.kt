@@ -87,7 +87,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private val compactW get() = pr * 2f + 2f * maxOf(compactH + 14f * dp, 64f * dp)
     private val expandedW get() = host.width.coerceAtLeast(1) - 22f * dp
     private fun expandedH(c: Content) = when (c) {
-        Content.Music -> 176f * dp
+        // Camera row, art, scrubber, times, controls (the "DynamicI design" reference).
+        Content.Music -> compactH + 186f * dp
         is Content.Event -> if (c.e.actions.isNotEmpty() && c.e.kind != IslandEvent.Kind.CHARGING) 128f * dp else 86f * dp
     }
 
@@ -215,6 +216,11 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             return false
         }
         if (expanded) {
+            if (c == Content.Music && seekRect.contains(x, y) && media.duration() > 0L) {
+                media.seekTo((x - seekBar.left) / seekBar.width())
+                host.kick()
+                return true
+            }
             for ((r, action) in targets) {
                 if (r.contains(x, y)) {
                     action()
@@ -231,6 +237,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         } else {
             expanded = true
             flash = null
+            if (c == Content.Music) grabPlayerGlass()
             retarget()
         }
         return true
@@ -260,10 +267,31 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         }
         bounds(rect)
         val radius = minOf(rect.height() / 2f, 34f * dp)
-        // Glass: a smoked, slightly see-through body (85%) so the pill reads as a lens, not a hole.
-        bg.color = if (glass) alphaOf(fill, 0.85f) else fill
+        // The expanded player is liquid glass: the screen behind it, heavily frosted and darkened,
+        // bent at the rim, with a lit edge. The compact pill stays pure black, part of the camera.
+        val open = if (shown == Content.Music) ((h.value - compactH) / (expandedH(Content.Music) - compactH)).coerceIn(0f, 1f) else 0f
+        if (open <= 0f && playerSnap != null && !expanded) dropPlayerGlass()
+        val body = playerSoft
+        if (open > 0f && body != null) {
+            canvas.saveLayerAlpha(rect, (255 * open).toInt())
+            val drawn = PanelGlass.drawBody(canvas, host, rect, radius, PanelStyle.refract * 0.6f, 0.38f + 0.3f * PanelStyle.glassDim, body)
+            canvas.restore()
+            bg.color = alphaOf(fill, if (drawn) 1f - open else 1f)
+        } else {
+            bg.color = if (glass) alphaOf(fill, 0.85f) else fill
+        }
         canvas.drawRoundRect(rect, radius, radius, bg)
         if (glass) drawGlass(canvas, rect, radius)
+        if (open > 0f) {
+            canvas.saveLayerAlpha(rect, (255 * open).toInt())
+            if (!glassShader.draw(canvas, rect, radius, dp, 1.1f * PanelStyle.rim, 1.0f * PanelStyle.reflect, 0.8f * PanelStyle.shadow, 1f)) {
+                rim.strokeWidth = 1f * dp
+                rim.color = 0x33FFFFFF
+                tmp.set(rect.left + 0.5f * dp, rect.top + 0.5f * dp, rect.right - 0.5f * dp, rect.bottom - 0.5f * dp)
+                canvas.drawRoundRect(tmp, radius, radius, rim)
+            }
+            canvas.restore()
+        }
 
         targets.clear()
         val c = shown ?: return
@@ -284,6 +312,39 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     }
 
     private val glassShader = GlassShader()
+
+    // ---- player glass ------------------------------------------------------------------------
+    // One screen-capture frame, taken as the player opens (the panel does the same), frosted.
+    private var playerSnap: android.graphics.Bitmap? = null
+    private var playerSoft: android.graphics.Bitmap? = null
+    private var playerWaiting: (() -> Unit)? = null
+
+    private fun grabPlayerGlass() {
+        dropPlayerGlass()
+        if (!CaptureHub.running) return
+        val l = object : () -> Unit {
+            override fun invoke() {
+                CaptureHub.removeListener(this)
+                if (playerWaiting !== this) return
+                playerWaiting = null
+                if (!liveGlass) CaptureHub.wanted = false
+                val f = CaptureHub.frame ?: return
+                playerSnap = f
+                playerSoft = PanelGlass.soften(f)
+                host.invalidate()
+            }
+        }
+        playerWaiting = l
+        CaptureHub.addListener(l)
+        CaptureHub.wanted = true
+    }
+
+    private fun dropPlayerGlass() {
+        playerWaiting?.let { CaptureHub.removeListener(it) }
+        playerWaiting = null
+        playerSnap = null
+        playerSoft = null
+    }
     private val refractShader = RefractShader()
     private val screenLoc = IntArray(2)
     /** See-through glass (screen capture) chosen in settings. Falls back to smoked when not running. */
@@ -370,61 +431,117 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         val ir = (compactH - 10f * dp) / 2f
         val art = media.art
         val lx = rect.left + 5f * dp + ir
+        tmp.set(lx - ir, cy - ir, lx + ir, cy + ir)
+        // Small rounded-square cover at the left, the waveform at the right.
         if (art != null && showArt) {
-            circleBitmap(canvas, art, lx, cy, ir, a)
+            roundBitmap(canvas, art, RectF(tmp), ir * 0.45f, a)
         } else {
             paint.color = alphaOf(0x33FFFFFF, a)
-            canvas.drawCircle(lx, cy, ir, paint)
+            canvas.drawRoundRect(tmp, ir * 0.45f, ir * 0.45f, paint)
             paint.color = alphaOf(Color.WHITE, a)
             Glyphs.draw(canvas, Glyphs.PLAY, lx, cy, ir * 1.1f, paint)
         }
-        bars(canvas, rect.right - 5f * dp - ir, cy, ir * 2f, alphaOf(accentFor(art), a), media.isPlaying)
+        bars(canvas, rect.right - 7f * dp - ir, cy, ir * 1.7f, alphaOf(accentFor(art), a), media.isPlaying)
     }
 
+    private val seekRect = RectF()
+    private val seekBar = RectF()
+    private val time = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 12f * host.resources.displayMetrics.scaledDensity
+        typeface = Typeface.create(Typeface.DEFAULT, 500, false)
+        fontFeatureSettings = "tnum"
+    }
+    private val songTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 17f * host.resources.displayMetrics.scaledDensity
+        typeface = Typeface.create(Typeface.DEFAULT, 700, false)
+    }
+    private val songArtist = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 15f * host.resources.displayMetrics.scaledDensity
+    }
+
+    private fun clockText(ms: Long): String {
+        val s = (ms / 1000L).coerceAtLeast(0L)
+        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+    }
+
+    /**
+     * The expanded player, after the "DynamicI design" reference: cover top-left, title and
+     * artist beside it with the waveform at the right, a full-width scrubber with elapsed and
+     * remaining time under it, then output, rewind, play/pause, forward and like.
+     */
     private fun drawMusicExpanded(canvas: Canvas, a: Float) {
-        val pad = 18f * dp
+        val pad = 20f * dp
         val art = media.art
-        val artSize = 62f * dp
-        val top = host.punchY + compactH / 2f + 4f * dp
+        val artSize = 66f * dp
+        val top = host.punchY + compactH / 2f + 6f * dp
         tmp.set(rect.left + pad, top, rect.left + pad + artSize, top + artSize)
         if (art != null && showArt) {
             roundBitmap(canvas, art, RectF(tmp), 14f * dp, a)
         } else {
             paint.color = alphaOf(0x26FFFFFF, a)
             canvas.drawRoundRect(tmp, 14f * dp, 14f * dp, paint)
+            paint.color = alphaOf(0x99FFFFFF.toInt(), a)
+            Glyphs.draw(canvas, Glyphs.PLAY, tmp.centerX(), tmp.centerY(), 28f * dp, paint)
         }
         val tx = rect.left + pad + artSize + 14f * dp
         val avail = rect.right - pad - 40f * dp - tx
-        title.color = alphaOf(Color.WHITE, a)
-        body.color = alphaOf(0xB3FFFFFF.toInt(), a)
-        canvas.drawText(ellipsize(media.title ?: "Not playing", title, avail), tx, top + 24f * dp, title)
-        canvas.drawText(ellipsize(media.artist ?: "", body, avail), tx, top + 46f * dp, body)
-        bars(canvas, rect.right - pad - 12f * dp, top + 30f * dp, 24f * dp, alphaOf(accentFor(art), a), media.isPlaying)
+        val mid = top + artSize / 2f
+        songTitle.color = alphaOf(Color.WHITE, a)
+        songArtist.color = alphaOf(0x99FFFFFF.toInt(), a)
+        canvas.drawText(ellipsize(media.title ?: "Not playing", songTitle, avail), tx, mid - 4f * dp, songTitle)
+        canvas.drawText(ellipsize(media.artist ?: "", songArtist, avail), tx, mid + 18f * dp, songArtist)
+        bars(canvas, rect.right - pad - 12f * dp, mid, 24f * dp, alphaOf(accentFor(art), a), media.isPlaying)
 
-        // Progress.
-        val py = top + artSize + 16f * dp
+        // Scrubber, full width, with elapsed time at the left and time left at the right.
+        val py = top + artSize + 24f * dp
         val progress = media.progress()
+        seekBar.set(rect.left + pad, py - 2.5f * dp, rect.right - pad, py + 2.5f * dp)
+        seekRect.set(seekBar.left, py - 16f * dp, seekBar.right, py + 16f * dp)
         paint.color = alphaOf(0x40FFFFFF, a)
-        tmp.set(rect.left + pad, py - 2f * dp, rect.right - pad, py + 2f * dp)
-        canvas.drawRoundRect(tmp, 2f * dp, 2f * dp, paint)
+        canvas.drawRoundRect(seekBar, 2.5f * dp, 2.5f * dp, paint)
         if (progress >= 0f) {
-            paint.color = alphaOf(Color.WHITE, a)
-            tmp.right = tmp.left + (rect.width() - 2 * pad) * progress
-            canvas.drawRoundRect(tmp, 2f * dp, 2f * dp, paint)
+            paint.color = alphaOf(0xE6FFFFFF.toInt(), a)
+            tmp.set(seekBar)
+            tmp.right = tmp.left + seekBar.width() * progress
+            canvas.drawRoundRect(tmp, 2.5f * dp, 2.5f * dp, paint)
+        }
+        val pos = media.position()
+        val dur = media.duration()
+        if (pos >= 0L && dur > 0L) {
+            time.color = alphaOf(0x99FFFFFF.toInt(), a)
+            val ty = py + 20f * dp
+            canvas.drawText(clockText(pos), seekBar.left, ty, time)
+            val left = "-" + clockText(dur - pos)
+            canvas.drawText(left, seekBar.right - time.measureText(left), ty, time)
         }
 
-        // Controls.
-        val cy = rect.bottom - 30f * dp
-        val cx = rect.centerX()
-        val gap = 62f * dp
+        // Controls: output (mute), rewind, play/pause, forward, like.
+        val cy = rect.bottom - 34f * dp
+        val slot = (rect.width() - 2 * pad) / 5f
+        fun x(i: Int) = rect.left + pad + slot * (i + 0.5f)
+        val t = minOf(slot / 2f, 28f * dp)
+        val audio = host.context.getSystemService(android.media.AudioManager::class.java)
+        val muted = runCatching { audio.isStreamMute(android.media.AudioManager.STREAM_MUSIC) }.getOrDefault(false)
+        paint.color = alphaOf(0xB3FFFFFF.toInt(), a)
+        Glyphs.draw(canvas, if (muted) Glyphs.VOLUME_OFF else Glyphs.VOLUME_UP, x(0), cy, 22f * dp, paint)
         paint.color = alphaOf(Color.WHITE, a)
-        Glyphs.draw(canvas, Glyphs.PREV, cx - gap, cy, 28f * dp, paint)
-        Glyphs.draw(canvas, if (media.isPlaying) Glyphs.PAUSE else Glyphs.PLAY, cx, cy, 34f * dp, paint)
-        Glyphs.draw(canvas, Glyphs.NEXT, cx + gap, cy, 28f * dp, paint)
-        val t = 26f * dp
-        targets += RectF(cx - gap - t, cy - t, cx - gap + t, cy + t) to { media.previous(); Unit }
-        targets += RectF(cx - t, cy - t, cx + t, cy + t) to { media.playPause() }
-        targets += RectF(cx + gap - t, cy - t, cx + gap + t, cy + t) to { media.next(); Unit }
+        Glyphs.draw(canvas, Glyphs.REWIND, x(1), cy, 34f * dp, paint)
+        Glyphs.draw(canvas, if (media.isPlaying) Glyphs.PAUSE else Glyphs.PLAY, x(2), cy, 42f * dp, paint)
+        Glyphs.draw(canvas, Glyphs.FORWARD, x(3), cy, 34f * dp, paint)
+        val liked = media.liked()
+        paint.color = alphaOf(if (liked == null) 0x59FFFFFF else 0xB3FFFFFF.toInt(), a)
+        Glyphs.draw(canvas, if (liked == true) Glyphs.HEART else Glyphs.HEART_OUTLINE, x(4), cy, 22f * dp, paint)
+        targets += RectF(x(0) - t, cy - t, x(0) + t, cy + t) to {
+            runCatching { audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_TOGGLE_MUTE, 0) }
+            host.kick()
+        }
+        targets += RectF(x(1) - t, cy - t, x(1) + t, cy + t) to { media.previous(); Unit }
+        targets += RectF(x(2) - t, cy - t, x(2) + t, cy + t) to { media.playPause() }
+        targets += RectF(x(3) - t, cy - t, x(3) + t, cy + t) to { media.next(); Unit }
+        if (liked != null) targets += RectF(x(4) - t, cy - t, x(4) + t, cy + t) to {
+            media.toggleLike()
+            host.kick()
+        }
     }
 
     private fun glyphFor(e: IslandEvent) = when (e.kind) {

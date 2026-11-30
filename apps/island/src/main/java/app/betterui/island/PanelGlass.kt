@@ -25,6 +25,8 @@ object PanelGlass {
     /** The screen as it was just before the panel opened (capture scale), or null. */
     var snapshot: Bitmap? = null
         private set
+    /** [snapshot], shrunk so linear sampling reads as a smooth, heavy frost (the glass body). */
+    private var soft: Bitmap? = null
     private var waiting: (() -> Unit)? = null
     private val views = ArrayList<WeakReference<View>>()
 
@@ -42,6 +44,7 @@ object PanelGlass {
                 if (waiting !== onReady) return
                 waiting = null
                 snapshot = CaptureHub.frame?.let { runCatching { it.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() }
+                soft = snapshot?.let { soften(it) }
                 if (snapshot != null) onReady()
             }
         }
@@ -53,6 +56,7 @@ object PanelGlass {
     fun clear() {
         waiting = null
         snapshot = null
+        soft = null
         views.clear()
     }
 
@@ -75,19 +79,32 @@ object PanelGlass {
      * Draws the glass body of a card: the screen behind it, frosted and bent at the edges.
      * Returns false (draws nothing) when there's no snapshot or AGSL isn't available.
      */
-    fun drawBody(canvas: Canvas, host: View, rect: RectF, radius: Float, refraction: Float, dimAlpha: Float): Boolean {
-        val snap = snapshot ?: return false
+    /**
+     * Shrinks a capture frame 4x in two bilinear halvings. Sampled back up with linear filtering
+     * it is a smooth blur, so the frosted taps below read as one soft body instead of ghosts.
+     */
+    fun soften(b: Bitmap): Bitmap? = runCatching {
+        val half = Bitmap.createScaledBitmap(b, (b.width / 2).coerceAtLeast(1), (b.height / 2).coerceAtLeast(1), true)
+        Bitmap.createScaledBitmap(half, (b.width / 4).coerceAtLeast(1), (b.height / 4).coerceAtLeast(1), true)
+    }.getOrNull()
+
+    fun drawBody(canvas: Canvas, host: View, rect: RectF, radius: Float, refraction: Float, dimAlpha: Float, from: Bitmap? = soft): Boolean {
+        val snap = from ?: return false
         if (Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated) return false
         val s = shader ?: try {
             RuntimeShader(SOURCE).also { shader = it }
         } catch (e: RuntimeException) {
             return false
         }
-        track(host)
+        if (from === soft) track(host)
         host.getLocationOnScreen(loc)
         val image = BitmapShader(snap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        // Local coords to snapshot pixels: (coord + host position on screen) * SCALE.
-        matrix.setScale(1f / CaptureHub.SCALE, 1f / CaptureHub.SCALE)
+        image.filterMode = BitmapShader.FILTER_MODE_LINEAR
+        // Local coords to snapshot pixels: (coord + host position on screen) * scale, where the
+        // scale is the capture's, shrunk again by however much [soften] took off.
+        val full = CaptureHub.screenWidth.takeIf { it > 0 } ?: host.resources.displayMetrics.widthPixels
+        val scale = snap.width.toFloat() / full
+        matrix.setScale(1f / scale, 1f / scale)
         matrix.postTranslate(-loc[0].toFloat(), -loc[1].toFloat())
         image.setLocalMatrix(matrix)
         val density = host.resources.displayMetrics.density

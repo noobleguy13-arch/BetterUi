@@ -170,7 +170,7 @@ class SetupActivity : Activity() {
         }
         caption(list, "Accent colour")
         card(list) {
-            switch(it, "Match the album art", "Meter and progress take the cover's colour", Prefs.ACCENT_FROM_ART, true)
+            switch(it, "Match the album art", "Meter and progress take the cover's colour", Prefs.ACCENT_FROM_ART, false)
             colors(it, Prefs.ISLAND_ACCENT, Color.WHITE, intArrayOf(Color.WHITE, 0xFF3E7BF6.toInt(), 0xFF34C759.toInt(), 0xFFFF9F0A.toInt(), 0xFFFF375F.toInt(), 0xFFBF5AF2.toInt()))
         }
         card(list) {
