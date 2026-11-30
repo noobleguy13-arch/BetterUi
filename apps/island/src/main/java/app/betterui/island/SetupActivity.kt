@@ -320,7 +320,7 @@ class SetupActivity : Activity() {
             slider(it, "Rim", Prefs.GLASS_RIM, 100, 0, 200, "%")
             slider(it, "Shadow", Prefs.GLASS_SHADOW, 100, 0, 200, "%")
         }
-        caption(list, "Background")
+        caption(list, "Blur and dim")
         card(list) {
             slider(it, "Background blur", Prefs.PANEL_BLUR, 50, 0, 100, "%")
             slider(it, "Background dim", Prefs.PANEL_DIM, 40, 0, 100, "%")
