@@ -24,7 +24,7 @@ import com.android.launcher3.R
 object Adjust {
     const val KEY_TUNED = "app_open_tuned"
     const val KEY_SPEED = "app_open_speed"
-    const val KEY_CURVE = "app_open_curve"
+    const val KEY_CURVE = "app_open_curve_v2"
     const val KEY_HIGH_REFRESH = "home_high_refresh"
     const val KEY_UNLOCK_ANIM = "unlock_anim"
     const val KEY_UNLOCK_SPEED = "unlock_speed"
@@ -44,6 +44,8 @@ object Adjust {
      * non-uniform stretch, not a true rubber-band distortion.
      */
     const val CURVE_IOS = 3
+    /** One UI: the real app window grows out of the icon (Android's scale-up, system speed). */
+    const val CURVE_ONEUI = 4
 
     /** 0..100 speed slider to a multiplier (0.5x..2x, 1x in the middle). */
     fun speedFactor(speed: Int): Float = Math.pow(2.0, (speed.coerceIn(0, 100) - 50) / 50.0).toFloat()
@@ -112,12 +114,36 @@ object Adjust {
     fun launchOptions(activity: Activity, v: View): ActivityOptions? =
         launchAnims(activity, v)?.let { (enter, exit) -> ActivityOptions.makeCustomAnimation(activity, enter, exit) }
 
+    /** True when the app should grow out of the tapped icon (the default, like One UI). */
+    fun fromIcon(activity: Activity): Boolean {
+        val p = prefs(activity)
+        return p.getBoolean(KEY_TUNED, true) && p.getInt(KEY_CURVE, CURVE_ONEUI) == CURVE_ONEUI
+    }
+
+    /** Android's scale-up from the icon's bounds inside [v]: the app window itself grows out of it. */
+    fun fromIconOptions(v: View): ActivityOptions {
+        var left = 0
+        var top = 0
+        var width = v.measuredWidth
+        var height = v.measuredHeight
+        if (v is com.android.launcher3.BubbleTextView) {
+            v.icon?.bounds?.let { b ->
+                left = (width - b.width()) / 2
+                top = v.paddingTop
+                width = b.width()
+                height = b.height()
+            }
+        }
+        return ActivityOptions.makeScaleUpAnimation(v, left, top, width, height)
+    }
+
     /** The (enter, exit) animation resources for a tap on [v], or null to keep the default. */
     fun launchAnims(activity: Activity, v: View): Pair<Int, Int>? {
         val p = prefs(activity)
         if (!p.getBoolean(KEY_TUNED, true)) return null
         val s = speedBucket(p.getInt(KEY_SPEED, 50))
-        val c = p.getInt(KEY_CURVE, CURVE_SMOOTH).coerceIn(0, 3)
+        val c = p.getInt(KEY_CURVE, CURVE_ONEUI)
+        if (c !in 0..3) return null
 
         val loc = IntArray(2)
         v.getLocationOnScreen(loc)

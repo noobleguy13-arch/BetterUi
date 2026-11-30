@@ -20,7 +20,6 @@ import androidx.dynamicanimation.animation.SpringForce
 import app.lawnchair.adjust.Adjust
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherState
-import kotlin.math.hypot
 
 /**
  * BetterUi: a ColorOS-style unlock reveal, played on Home right after the phone is unlocked.
@@ -32,9 +31,15 @@ import kotlin.math.hypot
  */
 class UnlockAnimator(private val launcher: Launcher) {
 
+    /** When the phone was unlocked (uptime ms), until the reveal has played; 0 = nothing pending. */
+    private var pendingAt = 0L
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_USER_PRESENT) play()
+            if (intent.action == Intent.ACTION_USER_PRESENT) {
+                pendingAt = android.os.SystemClock.uptimeMillis()
+                tryPlay()
+            }
         }
     }
 
@@ -51,43 +56,61 @@ class UnlockAnimator(private val launcher: Launcher) {
         runCatching { launcher.unregisterReceiver(receiver) }
     }
 
+    /**
+     * Call from the launcher's onResume. Unlocking often lands before Home is resumed, so the
+     * reveal waits for whichever comes last.
+     */
+    fun onResume() = tryPlay()
+
+    private fun tryPlay() {
+        if (pendingAt == 0L) return
+        if (android.os.SystemClock.uptimeMillis() - pendingAt > 2500) {
+            pendingAt = 0L
+            return
+        }
+        if (!launcher.isStarted || !launcher.hasBeenResumed()) return
+        pendingAt = 0L
+        launcher.workspace.post { play() }
+    }
+
+    /**
+     * ColorOS-style unlock: every icon, widget and the search bar is pulled down from above the
+     * top of the screen and springs into its place, the top rows first.
+     */
     fun play() {
         val prefs = Adjust.prefs(launcher)
         if (!prefs.getBoolean(Adjust.KEY_UNLOCK_ANIM, true)) return
-        if (!launcher.isStarted || !launcher.isInState(LauncherState.NORMAL)) return
+        if (!launcher.isInState(LauncherState.NORMAL)) return
         val speed = Adjust.speedFactor(prefs.getInt(Adjust.KEY_UNLOCK_SPEED, 50))
 
         val targets = ArrayList<View>()
         val workspace = launcher.workspace
         (workspace.getChildAt(workspace.currentPage) as? com.android.launcher3.CellLayout)
             ?.shortcutsAndWidgets?.let { c -> for (i in 0 until c.childCount) targets += c.getChildAt(i) }
-        launcher.hotseat?.shortcutsAndWidgets?.let { c -> for (i in 0 until c.childCount) targets += c.getChildAt(i) }
         launcher.hotseat?.qsb?.let { targets += it }
+        launcher.hotseat?.shortcutsAndWidgets?.let { c -> for (i in 0 until c.childCount) targets += c.getChildAt(i) }
 
         val dm = launcher.resources.displayMetrics
-        val cx = dm.widthPixels / 2f
-        val cy = dm.heightPixels / 2f
         val loc = IntArray(2)
         for (v in targets) {
             v.getLocationOnScreen(loc)
-            val vx = loc[0] + v.width / 2f
-            val vy = loc[1] + v.height / 2f
-            val dist = hypot(vx - cx, vy - cy)
-            // Start a little larger and pushed outward, invisible.
-            v.alpha = 0f
-            v.scaleX = 1.22f
-            v.scaleY = 1.22f
-            v.translationX = (vx - cx) * 0.12f
-            v.translationY = (vy - cy) * 0.12f
-            val delay = ((dist / dm.density) * 0.35f / speed).toLong()
+            // From just above the top edge of the screen.
+            val from = -(loc[1] + v.height + 24f * dm.density)
+            v.translationY = from
+            v.scaleX = 0.92f
+            v.scaleY = 0.92f
+            v.alpha = 1f
+            // Top rows leave first; each row ~22ms after the one above, columns a touch apart.
+            val delay = ((loc[1] / dm.density) * 0.12f + (loc[0] / dm.density) * 0.03f) / speed
             v.postDelayed({
-                v.animate().alpha(1f).setDuration((180 / speed).toLong()).start()
+                SpringAnimation(v, DynamicAnimation.TRANSLATION_Y, 0f).apply {
+                    spring = SpringForce(0f).setDampingRatio(0.74f).setStiffness(300f * speed * speed)
+                    start()
+                }
                 for (p in listOf(DynamicAnimation.SCALE_X, DynamicAnimation.SCALE_Y)) {
                     spring(v, p, 1f, speed)
                 }
-                spring(v, DynamicAnimation.TRANSLATION_X, 0f, speed)
-                spring(v, DynamicAnimation.TRANSLATION_Y, 0f, speed)
-            }, delay)
+            }, delay.toLong())
         }
 
         // Wallpaper settles from a slight zoom (public API, Android 11+).

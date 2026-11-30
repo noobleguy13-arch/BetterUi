@@ -934,6 +934,8 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         drawRunningAppIndicatorIfNecessary(canvas);
     }
 
+    private final Rect mGlassIconBounds = new Rect();
+
     /** BetterUi: One UI style depth finish over app icons. */
     private void drawIconDepthIfNecessary(Canvas canvas) {
         if (!mIsIconVisible || mIcon == null || mIcon instanceof PreloadIconDrawable
@@ -947,10 +949,17 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
             return;
         }
         getIconBounds(mDepthBounds);
+        mGlassIconBounds.set(mDepthBounds);
         Utilities.scaleRectAboutCenter(mDepthBounds, ICON_VISIBLE_AREA_FACTOR);
         final int scrollX = getScrollX();
         final int scrollY = getScrollY();
         canvas.translate(scrollX, scrollY);
+        // BetterUi: GPU liquid glass (GlassLayer refraction of the icon's own artwork). When it
+        // runs, the CPU glass finish below is skipped.
+        if (glass > 0f && app.lawnchair.glass.IconGlass.draw(canvas, mIcon.bitmapInfo.icon,
+                mGlassIconBounds, mDepthBounds, glass, getResources().getDisplayMetrics().density)) {
+            glass = 0f;
+        }
         IconDepthRenderer.draw(canvas, mDepthBounds,
                 ThemeManager.INSTANCE.get(getContext()).getIconShape(), depth,
                 (getResources().getConfiguration().uiMode

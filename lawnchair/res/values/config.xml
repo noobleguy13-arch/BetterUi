@@ -65,7 +65,8 @@
     <string name="config_default_qsb_search_provider_id" translatable="false">google</string>
 
     <!-- Which icon shape for application to use by default -->
-    <string name="config_default_icon_shape" translatable="false">system</string>
+    <!-- BetterUi: Lawnchair's "Sammy" is the One UI squircle (user request 2026-11-30) -->
+    <string name="config_default_icon_shape" translatable="false">sammy</string>
 
     <!-- Which icon shape for folder to use by default -->
     <string name="config_default_folder_shape" translatable="false">system</string>

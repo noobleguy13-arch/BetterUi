@@ -111,7 +111,6 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         recordScale = p.getInt(Prefs.RECORD_SIZE, 100) / 100f
         glass = p.getBoolean(Prefs.ISLAND_GLASS, true)
         refraction = p.getInt(Prefs.ISLAND_REFRACTION, 50) / 100f
-        pill.captureGlass = p.getString(Prefs.ISLAND_GLASS_MODE, Prefs.GLASS_SMOKED) == Prefs.GLASS_CAPTURE
         bigPunchPx = p.getInt(Prefs.BIG_PUNCH, 0) * dp / 2f
         calibrating = p.getBoolean(Prefs.CALIBRATING, false)
         black.color = fillColor
@@ -128,7 +127,8 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         pill.accent = accent
         pill.accentFromArt = accentFromArt
         pill.showArt = showArt
-        pill.glass = glass
+        // The pill stays pure black so it reads as part of the camera (user request).
+        pill.glass = false
         pill.refraction = refraction
         pill.flashMs = p.getInt(Prefs.EV_DURATION, 4) * 1000L
         onGeometryChanged()

@@ -46,8 +46,8 @@ import android.view.WindowManager
 object CaptureHub {
     /** Capture scale: 0.4 of the screen is plenty for a refracted edge and keeps copies cheap. */
     const val SCALE = 0.4f
-    /** Only the top of the screen is kept, where the island lives. */
-    private const val TOP_FRACTION = 0.4f
+    /** How much of the screen (from the top) is kept: all of it, for the control panel. */
+    private const val TOP_FRACTION = 1f
     private const val FRAME_MS = 33L
 
     @Volatile var frame: Bitmap? = null

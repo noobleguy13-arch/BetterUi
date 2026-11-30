@@ -77,6 +77,8 @@ object Prefs {
     const val PANEL_BACKDROP = "panel_backdrop"
     const val BACKDROP_BLUR = "blur"
     const val BACKDROP_SOLID = "solid"
+    /** See-through liquid glass: the screen behind, frosted and bent by the cards (screen capture). */
+    const val BACKDROP_GLASS = "glass"
     const val PANEL_SOLID_COLOR = "panel_solid_color"
 
     // Notification shade.

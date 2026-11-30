@@ -87,7 +87,8 @@ class AdjustActivity : Activity() {
         curveCard.addView(text("How the app window moves as it opens.", 14f, 400, 0x99FFFFFF.toInt()))
         val group = RadioGroup(this)
         listOf(
-            Adjust.CURVE_SMOOTH to "Smooth (One UI)",
+            Adjust.CURVE_ONEUI to "One UI (the app grows out of the icon)",
+            Adjust.CURVE_SMOOTH to "Smooth",
             Adjust.CURVE_BOUNCY to "Bouncy (overshoots, then settles)",
             Adjust.CURVE_SNAPPY to "Snappy (fast start)",
             Adjust.CURVE_IOS to "iOS pull and warp (stretches out of the icon)",
@@ -98,7 +99,7 @@ class AdjustActivity : Activity() {
                 text = name
                 textSize = 16f
                 setTextColor(Color.WHITE)
-                isChecked = prefs.getInt(Adjust.KEY_CURVE, Adjust.CURVE_SMOOTH) == id
+                isChecked = prefs.getInt(Adjust.KEY_CURVE, Adjust.CURVE_ONEUI) == id
                 setPadding(0, (10 * dp).toInt(), 0, (10 * dp).toInt())
             })
         }

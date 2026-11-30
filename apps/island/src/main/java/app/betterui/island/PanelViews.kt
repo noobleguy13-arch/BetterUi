@@ -35,11 +35,14 @@ object PanelStyle {
     var edge = 0x24FFFFFF
     /** 0..1: how strongly the rim catches the light along the top edge. */
     var refraction = 0.5f
+    /** How much the see-through glass body is darkened, for readable white text on top. */
+    var glassDim = 0.45f
 
     fun apply(p: android.content.SharedPreferences) {
         val opacity = p.getInt(Prefs.PANEL_GLASS, 15).coerceIn(0, 100)
         surface = Color.argb((255 * opacity / 100f).toInt(), 0, 0, 0)
         refraction = p.getInt(Prefs.PANEL_REFRACTION, 50) / 100f
+        glassDim = (0.3f + opacity / 100f).coerceIn(0f, 0.9f)
         edge = Color.argb((255 * (0.06f + 0.16f * refraction)).toInt(), 255, 255, 255)
     }
 }
@@ -104,9 +107,12 @@ private class GlassCard(
     }
 
     override fun draw(canvas: Canvas) {
+        rect.set(bounds)
+        (callback as? View)?.let { host ->
+            PanelGlass.drawBody(canvas, host, rect, radius, PanelStyle.refraction, PanelStyle.glassDim)
+        }
         base.bounds = bounds
         base.draw(canvas)
-        rect.set(bounds)
         if (!shader.draw(canvas, rect, radius, dp, 0.35f + 0.9f * PanelStyle.refraction, 0.4f + PanelStyle.refraction)) {
             fallback.draw(canvas)
         }
@@ -238,6 +244,7 @@ class PillTile(context: Context, val spec: TileSpec, private val bareGlyph: Bool
         val h = height.toFloat()
         val w = if (compact) h else width.toFloat()
         rect.set(0f, 0f, w, h)
+        PanelGlass.drawBody(canvas, this, rect, h / 2f, PanelStyle.refraction, PanelStyle.glassDim)
         bg.color = PanelStyle.surface
         canvas.drawRoundRect(rect, h / 2f, h / 2f, bg)
         edge.color = PanelStyle.edge

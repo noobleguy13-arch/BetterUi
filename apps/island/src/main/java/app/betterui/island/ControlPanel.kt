@@ -195,6 +195,27 @@ class ControlPanel(
             clipToPadding = false
             addView(c)
         }
+        // See-through glass: the screen as it was just before opening, frosted, behind everything.
+        val back = android.widget.ImageView(ctx).apply {
+            scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            alpha = 0f
+        }
+        r.addView(back, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        glassBack = back
+        if (backdropMode() == Prefs.BACKDROP_GLASS) {
+            PanelGlass.capture {
+                val snap = PanelGlass.snapshot ?: return@capture
+                back.setImageBitmap(snap)
+                if (Build.VERSION.SDK_INT >= 31) {
+                    val blur = 36f * dp * CaptureHub.SCALE
+                    back.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(blur, blur, android.graphics.Shader.TileMode.CLAMP))
+                }
+                lastBlur = -1
+                setBackdrop(progress)
+                PanelGlass.invalidateAll()
+            }
+        }
+        sc.setOnScrollChangeListener { _, _, _, _, _ -> PanelGlass.invalidateAll() }
         r.addView(sc, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
         r.content = sc
         if (kind == Kind.NOTIFICATIONS) {
@@ -247,6 +268,8 @@ class ControlPanel(
 
     private fun removeNow(r: View) {
         anim?.cancel()
+        PanelGlass.clear()
+        glassBack = null
         runCatching { wm.removeView(r) }
         torchId?.let { runCatching { camera.unregisterTorchCallback(torchCallback) } }
         Hub.remove(notificationsChanged)
@@ -287,6 +310,7 @@ class ControlPanel(
         progress = p
         val c = content ?: return
         setBackdrop(p)
+        PanelGlass.invalidateAll()
         val h = ctx.resources.displayMetrics.heightPixels.toFloat()
         when (style) {
             Prefs.ANIM_ONEUI -> {
@@ -328,18 +352,30 @@ class ControlPanel(
         v.translationY = 0f
     }
 
+    private var glassBack: android.widget.ImageView? = null
+
+    private fun backdropMode() = prefs.getString(Prefs.PANEL_BACKDROP, Prefs.BACKDROP_GLASS) ?: Prefs.BACKDROP_GLASS
+
     private fun setBackdrop(p: Float) {
         val r = root ?: return
         val lp = r.layoutParams as? WindowManager.LayoutParams ?: return
         val q = p.coerceIn(0f, 1f)
-        val solid = prefs.getString(Prefs.PANEL_BACKDROP, Prefs.BACKDROP_BLUR) == Prefs.BACKDROP_SOLID
+        val mode = backdropMode()
+        val glassReady = mode == Prefs.BACKDROP_GLASS && PanelGlass.snapshot != null
+        glassBack?.let { b ->
+            b.alpha = if (glassReady) q else 0f
+            if (glassReady) b.setColorFilter(android.graphics.Color.argb((255 * maxDim.coerceAtLeast(0.35f)).toInt(), 0, 0, 0), android.graphics.PorterDuff.Mode.SRC_ATOP)
+        }
+        // Glass that isn't running yet falls back to a solid colour, the most readable.
+        val solid = mode == Prefs.BACKDROP_SOLID || (mode == Prefs.BACKDROP_GLASS && !glassReady)
+        if (glassReady) r.setBackgroundColor(0)
         if (solid) {
             // A solid colour behind everything: nothing from the app below shows through.
             val color = prefs.getInt(Prefs.PANEL_SOLID_COLOR, 0xFF0E0E10.toInt())
             r.setBackgroundColor(android.graphics.Color.argb((255 * q).toInt(), android.graphics.Color.red(color), android.graphics.Color.green(color), android.graphics.Color.blue(color)))
         }
-        val blur = if (solid) 0 else (maxBlurPx * q).toInt()
-        val dim = if (solid) 0f else maxDim * q
+        val blur = if (solid || glassReady) 0 else (maxBlurPx * q).toInt()
+        val dim = if (solid || glassReady) 0f else maxDim * q
         // Only touch the window when the values really change, to keep the drag smooth.
         if (kotlin.math.abs(blur - lastBlur) < 3 && kotlin.math.abs(dim - lastDim) < 0.02f && q in 0.01f..0.99f) return
         lastBlur = blur
@@ -917,7 +953,6 @@ class ControlPanel(
     @SuppressLint("ViewConstructor")
     private class PanelRoot(context: Context, private val onClose: () -> Unit) : FrameLayout(context) {
         var content: View? = null
-        private var downY = 0f
         private val slop = 60 * context.resources.displayMetrics.density
 
         init {
@@ -938,27 +973,69 @@ class ControlPanel(
             return super.dispatchKeyEvent(event)
         }
 
-        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        // Every close gesture is decided here, before any child sees the event, so a tile,
+        // slider or the scrolling list can never swallow it (that left the panel stuck open).
+        private var startX = 0f
+        private var startY = 0f
+        private var startTime = 0L
+        private var atEnd = false
+        private var fromBottom = false
+        private var closingGesture = false
+        private val tapSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
             when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> downY = ev.y
-                // Swiping up closes, unless the list still has more to scroll.
-                MotionEvent.ACTION_MOVE -> if (downY - ev.y > slop && content?.canScrollVertically(1) != true) return true
+                MotionEvent.ACTION_DOWN -> {
+                    startX = ev.x
+                    startY = ev.y
+                    startTime = ev.eventTime
+                    atEnd = content?.canScrollVertically(1) != true
+                    fromBottom = ev.y > height * 0.82f
+                    closingGesture = false
+                }
+                MotionEvent.ACTION_MOVE -> if (!closingGesture) {
+                    val up = startY - ev.y
+                    // Swipe up closes: anywhere once the list is at its end, always from the bottom.
+                    if ((atEnd || fromBottom) && up > slop && up > 2f * kotlin.math.abs(ev.x - startX)) {
+                        closingGesture = true
+                        val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        onClose()
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_UP -> if (!closingGesture) {
+                    val moved = kotlin.math.hypot(ev.x - startX, ev.y - startY)
+                    // A tap on empty space (nothing tappable under the finger) closes.
+                    if (moved < tapSlop && ev.eventTime - startTime < 400 && !hitsTappable(this, ev.rawX, ev.rawY)) {
+                        val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        onClose()
+                        return true
+                    }
+                }
             }
+            if (closingGesture) return true
+            return super.dispatchTouchEvent(ev)
+        }
+
+        private val hitLoc = IntArray(2)
+
+        private fun hitsTappable(v: View, rx: Float, ry: Float): Boolean {
+            if (v.visibility != View.VISIBLE) return false
+            v.getLocationOnScreen(hitLoc)
+            if (rx < hitLoc[0] || ry < hitLoc[1] || rx > hitLoc[0] + v.width || ry > hitLoc[1] + v.height) return false
+            if (v !== this && v !is android.widget.ScrollView && (v.isClickable || v.isLongClickable || v.hasOnClickListeners())) return true
+            // Custom views that handle touch themselves (sliders, tiles) count as tappable.
+            if (v !is ViewGroup && v !== this) return v.isEnabled && v.javaClass.name.startsWith("app.betterui")
+            if (v is ViewGroup) for (i in v.childCount - 1 downTo 0) if (hitsTappable(v.getChildAt(i), rx, ry)) return true
             return false
         }
 
         @SuppressLint("ClickableViewAccessibility")
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> downY = event.y
-                MotionEvent.ACTION_MOVE -> if (downY - event.y > slop) onClose()
-                MotionEvent.ACTION_UP -> {
-                    val c = content
-                    if (c == null || event.y > c.bottom) onClose()
-                }
-            }
-            return true
-        }
+        override fun onTouchEvent(event: MotionEvent): Boolean = true
     }
 
     /** Horizontal swipe on a notification card dismisses it. */

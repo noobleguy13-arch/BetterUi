@@ -61,7 +61,15 @@ class IslandAccessibilityService : AccessibilityService() {
      * dropped, and puts the touch window back on top.
      */
     private val screenReceiver = object : android.content.BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) = heal()
+        override fun onReceive(c: Context, i: Intent) {
+            // Never leave a panel open behind the lock screen.
+            if (i.action == Intent.ACTION_SCREEN_OFF) {
+                panel?.hideNow()
+                shade?.hideNow()
+                return
+            }
+            heal()
+        }
     }
     private val watchdog = object : Runnable {
         override fun run() {
@@ -135,6 +143,7 @@ class IslandAccessibilityService : AccessibilityService() {
         val screen = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_SCREEN_OFF)
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, screen, Context.RECEIVER_EXPORTED) else registerReceiver(screenReceiver, screen)
         handler.postDelayed(watchdog, WATCHDOG_MS)
@@ -158,7 +167,16 @@ class IslandAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Going Home or switching apps (window change from another package) closes the panels.
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            event.packageName != null && event.packageName != packageName &&
+            event.packageName != "com.android.systemui"
+        ) {
+            if (panel?.isShowing == true) panel?.hide()
+            if (shade?.isShowing == true) shade?.hide()
+        }
+    }
     override fun onInterrupt() = Unit
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -223,8 +241,19 @@ class IslandAccessibilityService : AccessibilityService() {
             }
             override fun onLongPress(e: MotionEvent) = onIslandLongPress(e.rawX, e.rawY)
         })
-        touch.setOnTouchListener { _, e -> detector.onTouchEvent(e) }
-        wm.addView(touch, overlayParams(1, 1, false))
+        touch.setOnTouchListener { _, e ->
+            // With the record out, a touch anywhere else on the screen puts it away (the touch
+            // still reaches whatever is under it).
+            if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                island?.takeIf { it.isDiscOpen }?.close()
+                true
+            } else {
+                detector.onTouchEvent(e)
+            }
+        }
+        wm.addView(touch, overlayParams(1, 1, false).apply {
+            flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        })
         touchView = touch
     }
 

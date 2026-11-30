@@ -177,42 +177,7 @@ class SetupActivity : Activity() {
             switch(it, "Show album art", "On the side punch, the record and the pill", Prefs.SHOW_ART, true)
             slider(it, "Record size", Prefs.RECORD_SIZE, 100, 70, 140, "%")
         }
-        caption(list, "Liquid glass")
-        card(list) {
-            switch(it, "Glass", "Liquid glass on the pill (punches stay plain black)", Prefs.ISLAND_GLASS, true)
-            choice(
-                it, "Glass type", Prefs.ISLAND_GLASS_MODE, Prefs.GLASS_SMOKED,
-                listOf(
-                    Prefs.GLASS_SMOKED to "Smoked (no permissions)",
-                    Prefs.GLASS_CAPTURE to "See-through (uses screen capture)",
-                ),
-            )
-            slider(it, "Refraction", Prefs.ISLAND_REFRACTION, 50, 0, 100, "%")
-            if (prefs.getString(Prefs.ISLAND_GLASS_MODE, Prefs.GLASS_SMOKED) == Prefs.GLASS_CAPTURE) {
-                if (CaptureHub.running) {
-                    button(it, "Stop see-through glass") {
-                        CaptureService.stop(this)
-                        it.postDelayed({ show(stack[stack.size - 1], 0) }, 300)
-                    }
-                } else {
-                    button(it, "Start see-through glass") {
-                        if (Build.VERSION.SDK_INT >= 33 &&
-                            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                        ) {
-                            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 3)
-                        }
-                        startActivity(Intent(this, CaptureConsentActivity::class.java))
-                    }
-                }
-            }
-        }
-        tip(
-            list,
-            "Smoked: a dark lens with GlassLayer's lit rim. See-through: the screen around the pill bends into its " +
-                "edge, like real glass. It needs Android's screen capture, so Android asks each time it starts and shows " +
-                "its recording icon. Nothing is saved or sent. If Android stops it (for example when the phone locks), " +
-                "the pill falls back to smoked until you start it again.",
-        )
+        tip(list, "The pill and the punches are always pure black, so they read as part of the camera. Liquid glass lives on the control panel.")
         return scroll(list)
     }
 
@@ -310,15 +275,43 @@ class SetupActivity : Activity() {
         caption(list, "Background")
         card(list) {
             choice(
-                it, "Behind the panel", Prefs.PANEL_BACKDROP, Prefs.BACKDROP_BLUR,
-                listOf(Prefs.BACKDROP_BLUR to "Blur (see-through glass)", Prefs.BACKDROP_SOLID to "Solid colour (easiest to read)"),
+                it, "Behind the panel", Prefs.PANEL_BACKDROP, Prefs.BACKDROP_GLASS,
+                listOf(
+                    Prefs.BACKDROP_GLASS to "Liquid glass (see-through, uses screen capture)",
+                    Prefs.BACKDROP_BLUR to "Blur (Android's window blur)",
+                    Prefs.BACKDROP_SOLID to "Solid colour (easiest to read)",
+                ),
             )
-            if (prefs.getString(Prefs.PANEL_BACKDROP, Prefs.BACKDROP_BLUR) == Prefs.BACKDROP_SOLID) {
+            val mode = prefs.getString(Prefs.PANEL_BACKDROP, Prefs.BACKDROP_GLASS)
+            if (mode == Prefs.BACKDROP_SOLID || mode == Prefs.BACKDROP_GLASS) {
                 colors(it, Prefs.PANEL_SOLID_COLOR, 0xFF0E0E10.toInt(), intArrayOf(0xFF0E0E10.toInt(), 0xFF000000.toInt(), 0xFF1C1C1E.toInt(), 0xFF0B1A33.toInt(), 0xFF1E1426.toInt(), 0xFF10221A.toInt()))
             }
+            if (mode == Prefs.BACKDROP_GLASS) {
+                if (CaptureHub.running) {
+                    button(it, "Stop liquid glass") {
+                        CaptureService.stop(this)
+                        it.postDelayed({ show(stack[stack.size - 1], 0) }, 300)
+                    }
+                } else {
+                    button(it, "Start liquid glass") {
+                        if (Build.VERSION.SDK_INT >= 33 &&
+                            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) {
+                            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 3)
+                        }
+                        startActivity(Intent(this, CaptureConsentActivity::class.java))
+                    }
+                }
+            }
         }
-        tip(list, "Solid colour hides whatever app is behind, so tiles and notifications are always readable. It also applies to the notification shade.")
-        caption(list, "Liquid glass")
+        tip(
+            list,
+            "Liquid glass: when the panel opens, it takes one picture of the screen behind it and shows it frosted, " +
+                "darkened and bent through the glass edges. It needs Android's screen capture: Android asks each time " +
+                "it starts and shows its recording icon. Nothing is saved or sent. Until it's started (or after Android " +
+                "stops it, e.g. when the phone locks), the panel uses the solid colour above.",
+        )
+        caption(list, "Glass")
         card(list) {
             slider(it, "Background blur", Prefs.PANEL_BLUR, 50, 0, 100, "%")
             slider(it, "Background dim", Prefs.PANEL_DIM, 40, 0, 100, "%")

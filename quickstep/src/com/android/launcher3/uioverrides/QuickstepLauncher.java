@@ -1410,8 +1410,17 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
      */
     public ActivityOptionsWrapper makeCustomLaunchOptions(View v, @Nullable ItemInfo item,
             int enterResId, int exitResId) {
+        return wrapLaunchOptions(v, item,
+                ActivityOptions.makeCustomAnimation(this, enterResId, exitResId));
+    }
+
+    /**
+     * BetterUi: wraps any launch [options] (custom, scale-up...) with Quickstep's own launch
+     * bookkeeping, so the next tap launches right away.
+     */
+    public ActivityOptionsWrapper wrapLaunchOptions(View v, @Nullable ItemInfo item,
+            ActivityOptions options) {
         RunnableList callbacks = new RunnableList();
-        ActivityOptions options = ActivityOptions.makeCustomAnimation(this, enterResId, exitResId);
         IRemoteCallback endCallback = completeRunnableListCallback(callbacks, this);
         options.setOnAnimationAbortListener(endCallback);
         options.setOnAnimationFinishedListener(endCallback);
