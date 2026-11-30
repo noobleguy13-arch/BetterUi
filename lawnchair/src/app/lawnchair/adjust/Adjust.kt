@@ -29,7 +29,7 @@ object Adjust {
     const val KEY_UNLOCK_ANIM = "unlock_anim"
     const val KEY_UNLOCK_SPEED = "unlock_speed"
     const val KEY_ICON_SQUEEZE = "icon_squeeze"
-    const val KEY_GLASS_ICONS = "glass_icons"
+    const val KEY_GLASS_ICONS = "glass_icons_v2"
     const val KEY_GLASS_LEVEL = "glass_level"
     const val KEY_GLASS_DOCK = "glass_dock"
 
@@ -80,7 +80,7 @@ object Adjust {
             p.registerOnSharedPreferenceChangeListener(glassListener)
             listening = true
         }
-        val v = if (p.getBoolean(KEY_GLASS_ICONS, true)) p.getInt(KEY_GLASS_LEVEL, 50) / 100f else 0f
+        val v = if (p.getBoolean(KEY_GLASS_ICONS, false)) p.getInt(KEY_GLASS_LEVEL, 50) / 100f else 0f
         glassLevel = v
         return v
     }

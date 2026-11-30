@@ -981,6 +981,7 @@ class ControlPanel(
         private var atEnd = false
         private var fromBottom = false
         private var closingGesture = false
+        private var onControl = false
         private val tapSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
 
         override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -991,12 +992,15 @@ class ControlPanel(
                     startTime = ev.eventTime
                     atEnd = content?.canScrollVertically(1) != true
                     fromBottom = ev.y > height * 0.82f
+                    // A finger that lands on a tile, slider or notification belongs to it: the
+                    // vertical brightness and volume sliders were closing the panel.
+                    onControl = hitsTappable(this, ev.rawX, ev.rawY)
                     closingGesture = false
                 }
                 MotionEvent.ACTION_MOVE -> if (!closingGesture) {
                     val up = startY - ev.y
                     // Swipe up closes: anywhere once the list is at its end, always from the bottom.
-                    if ((atEnd || fromBottom) && up > slop && up > 2f * kotlin.math.abs(ev.x - startX)) {
+                    if (!onControl && (atEnd || fromBottom) && up > slop && up > 2f * kotlin.math.abs(ev.x - startX)) {
                         closingGesture = true
                         val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
                         super.dispatchTouchEvent(cancel)
@@ -1008,7 +1012,7 @@ class ControlPanel(
                 MotionEvent.ACTION_UP -> if (!closingGesture) {
                     val moved = kotlin.math.hypot(ev.x - startX, ev.y - startY)
                     // A tap on empty space (nothing tappable under the finger) closes.
-                    if (moved < tapSlop && ev.eventTime - startTime < 400 && !hitsTappable(this, ev.rawX, ev.rawY)) {
+                    if (!onControl && moved < tapSlop && ev.eventTime - startTime < 400) {
                         val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
                         super.dispatchTouchEvent(cancel)
                         cancel.recycle()

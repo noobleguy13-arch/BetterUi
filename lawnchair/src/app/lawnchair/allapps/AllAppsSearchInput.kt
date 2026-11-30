@@ -476,7 +476,7 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
         )
         input.initialize(appsView)
         // BetterUi: the bottom search pill is live liquid glass over the app list behind it.
-        if (android.os.Build.VERSION.SDK_INT >= 33 && prefs2.drawerSearchAtBottom.firstCached()) {
+        if (LIVE_GLASS_PILL && android.os.Build.VERSION.SDK_INT >= 33 && prefs2.drawerSearchAtBottom.firstCached()) {
             runCatching {
                 qsbShell.background = app.lawnchair.glass.BackdropGlassDrawable(qsbShell, {
                     if (appsView.isSearching) appsView.mSearchRecyclerView else appsView.activeRecyclerView
@@ -635,4 +635,9 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
 }
 
 /** BetterUi: One UI Apps screen search pill colour. */
-private const val ONE_UI_SEARCH_PILL_COLOR = 0xE60C0C0A.toInt()
+// BetterUi: One UI 9's Apps search pill is a white ~22% tint over the drawer (user capture:
+// (74,73,69) over (22,20,13)), not near-black.
+private const val ONE_UI_SEARCH_PILL_COLOR = 0x38FFFFFF
+
+// BetterUi: the live glass pill rendered solid black on the S23+; off until it's fixed on device.
+private const val LIVE_GLASS_PILL = false

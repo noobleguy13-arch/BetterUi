@@ -173,7 +173,8 @@
     <!-- BetterUi: strength of the One UI style icon depth finish (0 = off) -->
     <item name="config_default_icon_depth" type="dimen" format="float">1.0</item>
     <dimen name="drawer_search_bottom_margin">12dp</dimen>
-    <dimen name="drawer_search_bottom_side_margin">56dp</dimen>
+    <!-- BetterUi: One UI 9 Apps search pill spans the width with ~16dp sides (user capture). -->
+    <dimen name="drawer_search_bottom_side_margin">16dp</dimen>
     <!-- BetterUi: One UI folder grid is 3 columns x 4 rows -->
     <!-- BetterUi: long-press on an empty spot of Home opens One UI style edit mode -->
     <bool name="config_default_long_press_edit_mode">true</bool>

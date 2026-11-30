@@ -127,7 +127,7 @@ class AdjustActivity : Activity() {
             text = "Liquid glass icons"
             textSize = 17f
             setTextColor(Color.WHITE)
-            isChecked = prefs.getBoolean(Adjust.KEY_GLASS_ICONS, true)
+            isChecked = prefs.getBoolean(Adjust.KEY_GLASS_ICONS, false)
             setOnCheckedChangeListener { _, c -> prefs.edit().putBoolean(Adjust.KEY_GLASS_ICONS, c).apply() }
         }
         glassCard.addView(glassIcons)
