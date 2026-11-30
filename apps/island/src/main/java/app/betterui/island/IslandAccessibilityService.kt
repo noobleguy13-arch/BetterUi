@@ -72,6 +72,7 @@ class IslandAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = this
         wm = getSystemService(WindowManager::class.java)
         prefs = Prefs.get(this)
         media = MediaWatcher(this) {
@@ -98,6 +99,7 @@ class IslandAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         handler.removeCallbacksAndMessages(null)
         live?.stop()
         Hub.remove(listenerConnected)
@@ -374,6 +376,11 @@ class IslandAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        /** The running service, for the settings screen's "Try it". Main thread only. */
+        @Volatile
+        var instance: IslandAccessibilityService? = null
+            private set
+
         private const val LINGER_MS = 8_000L
 
         /** Sends another app's PendingIntent, letting it start its activity from here. */
