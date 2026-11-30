@@ -2028,6 +2028,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             int count = canvas.save();
             canvas.clipPath(mClipPath.getPath());
             mBackground.draw(canvas);
+            drawGlassEdge(canvas);
             if (!mIsAnimatingClosed) {
                 // If animating open, clip the content to the clip path to keep in bounds.
                 super.dispatchDraw(canvas);
@@ -2039,8 +2040,15 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             }
         } else {
             mBackground.draw(canvas);
+            drawGlassEdge(canvas);
             super.dispatchDraw(canvas);
         }
+    }
+
+    /** BetterUi: the liquid-glass rim on the open folder. */
+    private void drawGlassEdge(Canvas canvas) {
+        app.lawnchair.glass.LiquidGlass.drawEdge(canvas, mBackground.getBounds(),
+                mBackground.getCornerRadius(), getResources().getDisplayMetrics().density);
     }
 
     public FolderPagedView getContent() {

@@ -208,8 +208,9 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
                     backgroundColor = backgroundColor,
                     backgroundAlpha = backgroundAlpha,
                     cornerRadius = 1f,
-                    strokeColor = null,
-                    strokeWidth = 0f,
+                    // BetterUi: a faint glass edge on the bottom pill.
+                    strokeColor = if (searchAtBottom) 0x38FFFFFF else null,
+                    strokeWidth = if (searchAtBottom) 3f else 0f,
                 )
 
                 val actions = QsbActions(
