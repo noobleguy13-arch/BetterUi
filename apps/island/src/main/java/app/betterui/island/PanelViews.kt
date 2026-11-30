@@ -11,23 +11,50 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
+
+/*
+ * One UI 9 quick panel pieces, measured on the CONTROL_PANEL capture (1080x2340):
+ * - glass surfaces: white at ~14% over the blurred wallpaper, a faint lighter edge, big radii
+ * - round toggles 65dp: on = light grey (#E3E3E3) with a dark glyph, off = glass with a white glyph
+ * - pill tiles 72dp tall, fully rounded, with a 46dp icon circle on the left
+ * - two tall sliders 67dp wide, fully rounded, filling from the bottom
+ * - a card of small 43dp round toggles, four to a row
+ */
+
+const val GLASS_FILL = 0x26FFFFFF
+const val GLASS_EDGE = 0x1FFFFFFF
+const val ON_FILL = 0xFFE3E3E3.toInt()
+const val ON_GLYPH = 0xFF2A2A2A.toInt()
+const val SMALL_OFF_FILL = 0x40FFFFFF
 
 data class TileSpec(
     val id: String,
     val label: String,
     val glyph: String,
     val isOn: () -> Boolean,
+    val subtitle: (() -> String?)? = null,
     val onClick: () -> Unit,
 )
 
-private fun View.jiggle(to: Float = 1f) {
+interface Refreshable {
+    fun refresh()
+}
+
+fun glass(context: Context, radiusDp: Float): GradientDrawable = GradientDrawable().apply {
+    val dp = context.resources.displayMetrics.density
+    cornerRadius = radiusDp * dp
+    setColor(GLASS_FILL)
+    setStroke((1 * dp).toInt().coerceAtLeast(1), GLASS_EDGE)
+}
+
+fun View.jiggle(to: Float = 1f) {
     for (p in listOf(DynamicAnimation.SCALE_X, DynamicAnimation.SCALE_Y)) {
         SpringAnimation(this, p, to).apply {
             spring = SpringForce(to).setDampingRatio(0.35f).setStiffness(600f)
@@ -37,9 +64,9 @@ private fun View.jiggle(to: Float = 1f) {
 }
 
 /** Squeezes on press and wobbles back on release. */
-private fun View.pressFeedback(event: MotionEvent) {
+fun View.pressFeedback(event: MotionEvent) {
     when (event.actionMasked) {
-        MotionEvent.ACTION_DOWN -> animate().scaleX(0.9f).scaleY(0.9f).setDuration(90).start()
+        MotionEvent.ACTION_DOWN -> animate().scaleX(0.92f).scaleY(0.92f).setDuration(90).start()
         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
             animate().cancel()
             jiggle()
@@ -47,31 +74,24 @@ private fun View.pressFeedback(event: MotionEvent) {
     }
 }
 
-/** A round-cornered glass tile. 1x1 shows the glyph; 2x1 ("wide") adds the label. */
+/** A round toggle. [small] is the 43dp kind in the bottom card. */
 @SuppressLint("ViewConstructor")
-class TileView(context: Context, val spec: TileSpec) : View(context) {
+class CircleTile(context: Context, val spec: TileSpec, private val small: Boolean) : View(context), Refreshable {
     private val dp = resources.displayMetrics.density
-    var wide = false
-    var on = false
-        private set
-    var row = 0
-    var column = 0
-
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fg = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = 14f * resources.displayMetrics.scaledDensity
-        typeface = Typeface.create(Typeface.DEFAULT, 600, false)
-    }
-    private val rect = RectF()
+    private var on = false
 
     init {
         isClickable = true
-        isLongClickable = true
         contentDescription = spec.label
+        setOnClickListener {
+            spec.onClick()
+            refresh()
+        }
     }
 
-    fun refresh() {
+    override fun refresh() {
         on = runCatching { spec.isOn() }.getOrDefault(false)
         invalidate()
     }
@@ -84,89 +104,123 @@ class TileView(context: Context, val spec: TileSpec) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        rect.set(0f, 0f, width.toFloat(), height.toFloat())
-        val r = 24f * dp
-        bg.color = if (on) Color.WHITE else 0x33FFFFFF
-        canvas.drawRoundRect(rect, r, r, bg)
-        fg.color = if (on) Color.BLACK else Color.WHITE
-        val g = 24f * dp
-        if (wide) {
-            Glyphs.draw(canvas, spec.glyph, height / 2f, height / 2f, g, fg)
-            label.color = fg.color
-            val x = height.toFloat() - 4f * dp
-            val y = height / 2f - (label.descent() + label.ascent()) / 2f
-            val avail = width - x - 12f * dp
-            val text = if (label.measureText(spec.label) <= avail) spec.label else {
-                val n = label.breakText(spec.label, true, avail - label.measureText("…"), null)
-                spec.label.take(n) + "…"
-            }
-            canvas.drawText(text, x, y, label)
-        } else {
-            Glyphs.draw(canvas, spec.glyph, width / 2f, height / 2f, g, fg)
+        val r = minOf(width, height) / 2f
+        bg.color = when {
+            on -> ON_FILL
+            small -> SMALL_OFF_FILL
+            else -> GLASS_FILL
         }
+        canvas.drawCircle(width / 2f, height / 2f, r, bg)
+        fg.color = if (on) ON_GLYPH else Color.WHITE
+        Glyphs.draw(canvas, spec.glyph, width / 2f, height / 2f, if (small) 22f * dp else 26f * dp, fg)
     }
 }
 
-/** Lays tiles out on a fixed column grid; wide tiles take two cells. */
-class TileGrid(context: Context, private val columns: Int, private val gap: Int) : ViewGroup(context) {
+/**
+ * A glass pill with an icon circle and a label (One UI's "Torch", "Modes"...). Long-press makes
+ * it compact (just the circle) or full again: the "resizable" tiles.
+ */
+@SuppressLint("ViewConstructor")
+class PillTile(context: Context, val spec: TileSpec) : View(context), Refreshable {
+    private val dp = resources.displayMetrics.density
+    var compact = false
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GLASS_FILL }
+    private val circle = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val fg = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = 16f * resources.displayMetrics.scaledDensity
+        typeface = Typeface.create(Typeface.DEFAULT, 600, false)
+    }
+    private val sub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xB3FFFFFF.toInt()
+        textSize = 13f * resources.displayMetrics.scaledDensity
+    }
+    private val rect = RectF()
+    private var on = false
+    private var subtitle: String? = null
 
     init {
-        clipChildren = false
+        isClickable = true
+        isLongClickable = true
+        contentDescription = spec.label
+        setOnClickListener {
+            spec.onClick()
+            refresh()
+        }
     }
 
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = MeasureSpec.getSize(widthMeasureSpec)
-        val cell = (width - gap * (columns - 1)) / columns
-        var col = 0
-        var row = 0
-        for (i in 0 until childCount) {
-            val tile = getChildAt(i) as TileView
-            val span = if (tile.wide) 2 else 1
-            if (col + span > columns) {
-                col = 0
-                row++
-            }
-            tile.row = row
-            tile.column = col
-            val w = cell * span + gap * (span - 1)
-            tile.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(cell, MeasureSpec.EXACTLY))
-            col += span
-            if (col >= columns) {
-                col = 0
-                row++
-            }
-        }
-        val rows = if (childCount == 0) 0 else (getChildAt(childCount - 1) as TileView).row + 1
-        setMeasuredDimension(width, rows * cell + (rows - 1).coerceAtLeast(0) * gap)
+    override fun refresh() {
+        on = runCatching { spec.isOn() }.getOrDefault(false)
+        subtitle = runCatching { spec.subtitle?.invoke() }.getOrNull()
+        invalidate()
     }
 
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val cell = (width - gap * (columns - 1)) / columns
-        for (i in 0 until childCount) {
-            val tile = getChildAt(i) as TileView
-            val x = tile.column * (cell + gap)
-            val y = tile.row * (cell + gap)
-            tile.layout(x, y, x + tile.measuredWidth, y + tile.measuredHeight)
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        pressFeedback(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        return super.onTouchEvent(event)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val h = height.toFloat()
+        val w = if (compact) h else width.toFloat()
+        rect.set(0f, 0f, w, h)
+        canvas.drawRoundRect(rect, h / 2f, h / 2f, bg)
+        val cr = 23f * dp
+        val cx = if (compact) w / 2f else 10f * dp + cr
+        circle.color = if (on) ON_FILL else GLASS_FILL
+        canvas.drawCircle(cx, h / 2f, cr, circle)
+        fg.color = if (on) ON_GLYPH else Color.WHITE
+        Glyphs.draw(canvas, spec.glyph, cx, h / 2f, 24f * dp, fg)
+        if (compact) return
+        val x = cx + cr + 12f * dp
+        val avail = w - x - 14f * dp
+        val s = subtitle
+        if (s.isNullOrEmpty()) {
+            canvas.drawText(fit(spec.label, title, avail), x, h / 2f - (title.descent() + title.ascent()) / 2f, title)
+        } else {
+            canvas.drawText(fit(spec.label, title, avail), x, h / 2f - 2f * dp, title)
+            canvas.drawText(fit(s, sub, avail), x, h / 2f - sub.ascent() + 1f * dp, sub)
         }
+    }
+
+    private fun fit(text: String, paint: Paint, avail: Float): String {
+        if (paint.measureText(text) <= avail) return text
+        val n = paint.breakText(text, true, (avail - paint.measureText("…")).coerceAtLeast(0f), null)
+        return text.take(n) + "…"
     }
 }
 
-/** A wide pill slider: drag anywhere to set. */
+/** A tall One UI slider: fills from the bottom, glyph at the bottom. Drag up and down. */
 @SuppressLint("ViewConstructor")
-class SliderView(
+class VerticalSlider(
     context: Context,
     private val glyph: String,
+    private val glyphOnFill: Int,
     private val getter: () -> Float,
     /** Returns false when the value can't be set (missing permission). */
     private val setter: (Float) -> Boolean,
-) : View(context) {
+) : View(context), Refreshable {
     private val dp = resources.displayMetrics.density
-    private var value = runCatching(getter).getOrDefault(0f).coerceIn(0f, 1f)
-    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33FFFFFF }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private var value = 0f
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GLASS_FILL }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFEDEDED.toInt() }
     private val icon = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     private var blocked = false
+    private var downY = 0f
+    private var downValue = 0f
+
+    init {
+        refresh()
+    }
+
+    override fun refresh() {
+        value = runCatching(getter).getOrDefault(0f).coerceIn(0f, 1f)
+        invalidate()
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -174,10 +228,17 @@ class SliderView(
             MotionEvent.ACTION_DOWN -> {
                 parent.requestDisallowInterceptTouchEvent(true)
                 blocked = false
-                animate().scaleY(1.08f).setDuration(90).start()
-                update(event.x)
+                downY = event.y
+                downValue = value
+                animate().scaleX(1.06f).setDuration(90).start()
             }
-            MotionEvent.ACTION_MOVE -> update(event.x)
+            MotionEvent.ACTION_MOVE -> {
+                if (blocked) return true
+                // Relative drag, like One UI: the finger moves the level, it doesn't jump to it.
+                value = (downValue + (downY - event.y) / height).coerceIn(0f, 1f)
+                if (!setter(value)) blocked = true
+                invalidate()
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 animate().cancel()
                 jiggle()
@@ -186,29 +247,23 @@ class SliderView(
         return true
     }
 
-    private fun update(x: Float) {
-        if (blocked) return
-        value = (x / width).coerceIn(0f, 1f)
-        if (!setter(value)) blocked = true
-        invalidate()
-    }
-
     override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
         val h = height.toFloat()
-        val r = h / 2f
-        rect.set(0f, 0f, width.toFloat(), h)
+        val r = w / 2f
+        rect.set(0f, 0f, w, h)
         canvas.drawRoundRect(rect, r, r, bg)
-        val fw = (h + (width - h) * value)
-        rect.set(0f, 0f, fw, h)
+        val fh = w + (h - w) * value
+        rect.set(0f, h - fh, w, h)
         canvas.drawRoundRect(rect, r, r, fill)
-        icon.color = Color.rgb(40, 40, 40)
-        Glyphs.draw(canvas, glyph, r, r, 22f * dp, icon)
+        icon.color = glyphOnFill
+        Glyphs.draw(canvas, glyph, w / 2f, h - w / 2f, 24f * dp, icon)
     }
 }
 
-/** A round glyph button for media controls. */
+/** A plain glyph button (header icons, media controls). */
 @SuppressLint("ViewConstructor")
-class GlyphButton(context: Context, private val glyph: String, onClick: () -> Unit) : View(context) {
+class GlyphButton(context: Context, private val glyph: String, private val sizeDp: Float = 24f, onClick: () -> Unit) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
     init {
@@ -222,6 +277,6 @@ class GlyphButton(context: Context, private val glyph: String, onClick: () -> Un
     }
 
     override fun onDraw(canvas: Canvas) {
-        Glyphs.draw(canvas, glyph, width / 2f, height / 2f, minOf(width, height) * 0.6f, paint)
+        Glyphs.draw(canvas, glyph, width / 2f, height / 2f, sizeDp * resources.displayMetrics.density, paint)
     }
 }
