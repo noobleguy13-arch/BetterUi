@@ -33,7 +33,7 @@ class AdjustActivity : Activity() {
             setPadding(p, p, p, p)
         }
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(0xFF010101.toInt())
             addView(list)
             setOnApplyWindowInsetsListener { v, insets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars())
@@ -90,6 +90,7 @@ class AdjustActivity : Activity() {
             Adjust.CURVE_SMOOTH to "Smooth (One UI)",
             Adjust.CURVE_BOUNCY to "Bouncy (overshoots, then settles)",
             Adjust.CURVE_SNAPPY to "Snappy (fast start)",
+            Adjust.CURVE_IOS to "iOS pull and warp (stretches out of the icon)",
         ).forEach { (id, name) ->
             group.addView(RadioButton(this).apply {
                 this.id = View.generateViewId()
@@ -107,6 +108,43 @@ class AdjustActivity : Activity() {
         }
         curveCard.addView(group)
         list.addView(curveCard)
+
+        @Suppress("DEPRECATION")
+        val squeeze = Switch(this).apply {
+            text = "Squeeze the icon on tap"
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean(Adjust.KEY_ICON_SQUEEZE, true)
+            setOnCheckedChangeListener { _, c -> prefs.edit().putBoolean(Adjust.KEY_ICON_SQUEEZE, c).apply() }
+        }
+        curveCard.addView(squeeze)
+
+        // Unlock reveal.
+        val unlockCard = card()
+        @Suppress("DEPRECATION")
+        val unlock = Switch(this).apply {
+            text = "Unlock animation (ColorOS style)"
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean(Adjust.KEY_UNLOCK_ANIM, true)
+            setOnCheckedChangeListener { _, c -> prefs.edit().putBoolean(Adjust.KEY_UNLOCK_ANIM, c).apply() }
+        }
+        unlockCard.addView(unlock)
+        unlockCard.addView(text("When you unlock straight to Home, the wallpaper settles and the icons fall into place from the centre outward.", 13f, 400, 0x99FFFFFF.toInt()))
+        val unlockSpeed = android.widget.SeekBar(this).apply {
+            max = 100
+            progress = prefs.getInt(Adjust.KEY_UNLOCK_SPEED, 50)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar, v: Int, user: Boolean) {
+                    if (user) prefs.edit().putInt(Adjust.KEY_UNLOCK_SPEED, v).apply()
+                }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar) = Unit
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar) = Unit
+            })
+        }
+        unlockCard.addView(text("Speed", 15f, 600).apply { setPadding(0, (12 * dp).toInt(), 0, 0) })
+        unlockCard.addView(unlockSpeed)
+        list.addView(unlockCard)
 
         // Refresh rate.
         val hzCard = card()
@@ -136,11 +174,11 @@ class AdjustActivity : Activity() {
 
         list.addView(text("Tips", 14f, 600, 0x99FFFFFF.toInt()).apply { setPadding((8 * dp).toInt(), (8 * dp).toInt(), 0, (6 * dp).toInt()) })
         val tips = card(0xFF0E1A2B.toInt())
-        tips.addView(text("Without root, Android only lets a launcher pick the app-open animation, not draw it frame by frame. So BetterUi picks a matching built-in one for your speed, curve and where the icon is. App close, unlock and rotation stay stock.", 14f, 500, 0xFF5B9BFF.toInt()))
+        tips.addView(text("Without root, Android only lets a launcher pick the app-open animation, not draw it frame by frame. So BetterUi picks a matching built-in one for your speed, curve and where the icon is. App close, the lock screen itself and rotation stay stock; the unlock animation plays on Home right after the lock screen goes away. The iOS style stretches the window (height lags width) because a true rubber-band warp of another app's window needs root.", 14f, 500, 0xFF5B9BFF.toInt()))
         list.addView(tips)
     }
 
-    private fun card(color: Int = 0xFF1E1E1E.toInt()) = LinearLayout(this).apply {
+    private fun card(color: Int = 0xFF171719.toInt()) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         background = GradientDrawable().apply {
             cornerRadius = 26 * dp

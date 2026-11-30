@@ -180,11 +180,11 @@
 
     <!-- BetterUi: One UI "App size" at its largest step. Measured from a 1080x2340 capture:
          Home icons ~71% of the cell width, drawer icons ~68%. -->
-    <item name="config_default_home_icon_size_factor" type="dimen" format="float">1.15</item>
+    <item name="config_default_home_icon_size_factor" type="dimen" format="float">1.23</item>
     <!-- BetterUi: One UI closed folder tint -->
     <item name="config_default_folder_preview_background_opacity" type="dimen" format="float">0.5</item>
     <item name="config_default_folder_background_opacity" type="dimen" format="float">1.0</item>
-    <item name="config_default_drawer_icon_size_factor" type="dimen" format="float">1.1</item>
+    <item name="config_default_drawer_icon_size_factor" type="dimen" format="float">1.18</item>
     <item name="config_default_home_icon_label_size_factor" type="dimen" format="float">1.0</item>
     <item name="config_default_home_icon_label_folder_size_factor" type="dimen" format="float">1.0</item>
     <item name="page_indicator_height_factor" type="dimen" format="float">1.0</item>

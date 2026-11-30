@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BetterUi Adjust: generated app-open animation. GPL-3.0-or-later. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:zAdjustment="normal">
+    <!-- iOS: Home is pushed back as the app comes forward. -->
+    <scale
+        android:duration="200"
+        android:fromXScale="1"
+        android:fromYScale="1"
+        android:interpolator="@interpolator/bu_curve_3"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:toXScale="0.9"
+        android:toYScale="0.9" />
+    <alpha
+        android:duration="200"
+        android:fromAlpha="1"
+        android:interpolator="@interpolator/bu_curve_3"
+        android:toAlpha="0.6" />
+</set>

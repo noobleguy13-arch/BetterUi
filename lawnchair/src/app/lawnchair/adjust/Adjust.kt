@@ -26,10 +26,24 @@ object Adjust {
     const val KEY_SPEED = "app_open_speed"
     const val KEY_CURVE = "app_open_curve"
     const val KEY_HIGH_REFRESH = "home_high_refresh"
+    const val KEY_UNLOCK_ANIM = "unlock_anim"
+    const val KEY_UNLOCK_SPEED = "unlock_speed"
+    const val KEY_ICON_SQUEEZE = "icon_squeeze"
 
     const val CURVE_SMOOTH = 0
     const val CURVE_BOUNCY = 1
     const val CURVE_SNAPPY = 2
+
+    /**
+     * iOS-style pull and warp: the window grows out of the icon with its height lagging its
+     * width, then settles, while Home is pushed back. Rootless limit: a stock launcher can only
+     * scale and fade the app window (no mesh warp of the window pixels), so the "warp" is a
+     * non-uniform stretch, not a true rubber-band distortion.
+     */
+    const val CURVE_IOS = 3
+
+    /** 0..100 speed slider to a multiplier (0.5x..2x, 1x in the middle). */
+    fun speedFactor(speed: Int): Float = Math.pow(2.0, (speed.coerceIn(0, 100) - 50) / 50.0).toFloat()
 
     /** Durations per speed bucket, very slow to very fast (ms), matching res/anim. */
     val DURATIONS = intArrayOf(650, 500, 380, 280, 200)
@@ -44,7 +58,7 @@ object Adjust {
         val p = prefs(activity)
         if (!p.getBoolean(KEY_TUNED, true)) return null
         val s = speedBucket(p.getInt(KEY_SPEED, 50))
-        val c = p.getInt(KEY_CURVE, CURVE_SMOOTH).coerceIn(0, 2)
+        val c = p.getInt(KEY_CURVE, CURVE_SMOOTH).coerceIn(0, 3)
 
         val loc = IntArray(2)
         v.getLocationOnScreen(loc)
@@ -58,9 +72,19 @@ object Adjust {
         val res = activity.resources
         val pkg = res.getResourcePackageName(R.anim.bu_open_s0_c0_p0)
         val enter = res.getIdentifier("bu_open_s${s}_c${c}_p$pivot", "anim", pkg)
-        val exit = res.getIdentifier("bu_home_exit_s$s", "anim", pkg)
+        val exitName = if (c == CURVE_IOS) "bu_home_exit_ios_s$s" else "bu_home_exit_s$s"
+        val exit = res.getIdentifier(exitName, "anim", pkg)
         if (enter == 0) return null
+        if (p.getBoolean(KEY_ICON_SQUEEZE, true)) squeeze(v)
         return ActivityOptions.makeCustomAnimation(activity, enter, exit)
+    }
+
+    /** The tapped icon gives a quick squeeze, like it's being pulled into the app. */
+    private fun squeeze(v: View) {
+        v.animate().cancel()
+        v.animate().scaleX(0.86f).scaleY(0.86f).setDuration(110).withEndAction {
+            v.animate().scaleX(1f).scaleY(1f).setStartDelay(220).setDuration(200).start()
+        }.start()
     }
 
     /** Asks for the display's highest refresh rate while Home is showing (e.g. 120 Hz). */

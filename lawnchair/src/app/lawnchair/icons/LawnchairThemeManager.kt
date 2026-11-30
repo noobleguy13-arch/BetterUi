@@ -133,12 +133,8 @@ constructor(
             IconShape.Circle
         }
 
-        val currentFolderShape: IconShape = try {
-            prefs2.folderShape.firstCached()
-        } catch (e: Exception) {
-            Log.d(TAG, "Error getting folder shape", e)
-            IconShape.Circle
-        }
+        // BetterUi: One UI folders always take the app icon's squircle.
+        val currentFolderShape: IconShape = currentAppShape
 
         val currentPrefs1State = prefs1State()
         val appShapeKey = currentAppShape.getHashString() + currentPrefs1State
