@@ -254,7 +254,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         if (w.value <= pr * 2f + 0.5f && shown == null) return
         bounds(rect)
         val radius = minOf(rect.height() / 2f, 34f * dp)
-        bg.color = fill
+        // Glass: a smoked, slightly see-through body (85%) so the pill reads as a lens, not a hole.
+        bg.color = if (glass) alphaOf(fill, 0.85f) else fill
         canvas.drawRoundRect(rect, radius, radius, bg)
         if (glass) drawGlass(canvas, rect, radius)
 
@@ -277,9 +278,19 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     }
 
     private val glassShader = GlassShader()
+    private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private fun drawGlass(canvas: Canvas, r: RectF, radius: Float) {
-        if (glassShader.draw(canvas, r, radius, dp, 0.5f + 0.9f * refraction, 0.4f + refraction)) return
+        // Inner sheen: light pooling under the top of the lens.
+        sheen.shader = LinearGradient(
+            0f, r.top, 0f, r.top + minOf(r.height(), 60f * dp),
+            Color.argb((255 * (0.05f + 0.10f * refraction)).toInt(), 255, 255, 255), Color.TRANSPARENT,
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRoundRect(r, radius, radius, sheen)
+        sheen.shader = null
+        // GlassLayer's rim, reflection band and shade, on the GPU.
+        if (glassShader.draw(canvas, r, radius, dp, 1.2f + 1.2f * refraction, 0.6f + refraction)) return
         // A lit rim, brighter along the top, like light bending through the edge of a glass lens.
         val strength = 0.08f + 0.32f * refraction
         rim.strokeWidth = 1.2f * dp

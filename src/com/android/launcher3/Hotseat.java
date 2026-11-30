@@ -72,6 +72,9 @@ import app.lawnchair.preferences2.PreferenceManager2;
  */
 public class Hotseat extends FrameLayout implements Insettable {
 
+    /** BetterUi: gap between the visible search pill and the visible dock icons (One UI 9). */
+    private static final float BU_QSB_DOCK_GAP_DP = 20.5f;
+
     public static final int ALPHA_CHANNEL_TASKBAR_ALIGNMENT = 0;
     public static final int ALPHA_CHANNEL_PREVIEW_RENDERER = 1;
     public static final int ALPHA_CHANNEL_TASKBAR_STASH = 2;
@@ -588,20 +591,27 @@ public class Hotseat extends FrameLayout implements Insettable {
         int bottom = height - dp.getQsbOffsetY();
         int top = bottom - dp.getHotseatProfile().getQsbHeight();
 
-        // BetterUi: One UI places the Home search bar above the dock icons. Swap the two rows:
-        // the icons drop into the space the bar used, and the bar takes the icons' old top edge.
-        // The gap between them stays the same.
+        // BetterUi: One UI places the Home search bar above the dock icons.
         if (!dp.isQsbInline && !dp.isVerticalBarLayout() && mQsb.getVisibility() == VISIBLE
                 && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getHotseatMode())
                         .getLayoutResourceId() != R.layout.empty_view
                 && PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getSearchBarAboveDock())) {
-            int iconsTop = mIconsContainer.getTop();
-            int shift = bottom - mIconsContainer.getBottom();
-            if (shift > 0) {
-                mIconsContainer.offsetTopAndBottom(shift);
-                top = iconsTop;
-                bottom = top + dp.getHotseatProfile().getQsbHeight();
-            }
+            // Measured on docs/reference/home-dock.jpg (1080x2340 capture, cropped from y 1250):
+            // the visible dock icons end hotseatBarBottomSpacePx (28dp) above the bottom edge,
+            // and the visible search pill ends 20.5dp above the icons. Place both from those
+            // visible edges, not from cell bounds.
+            int visibleIcon = Math.round(dp.iconSizePx
+                    * com.android.launcher3.icons.IconNormalizer.ICON_VISIBLE_AREA_FACTOR);
+            int iconBottom = height - dp.hotseatBarBottomSpacePx;
+            int iconCentre = iconBottom - visibleIcon / 2;
+            int rowHeight = mIconsContainer.getHeight() / Math.max(1, dp.numHotseatRows);
+            int containerCentre = mIconsContainer.getBottom() - rowHeight / 2;
+            mIconsContainer.offsetTopAndBottom(iconCentre - containerCentre);
+            int qsbPad = (dp.getHotseatProfile().getQsbHeight()
+                    - dp.getHotseatProfile().getQsbVisualHeight()) / 2;
+            bottom = iconBottom - visibleIcon
+                    - Utilities.dpToPx(BU_QSB_DOCK_GAP_DP) + qsbPad;
+            top = bottom - dp.getHotseatProfile().getQsbHeight();
         }
         mQsb.layout(left, top, right, bottom);
     }

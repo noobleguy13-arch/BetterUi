@@ -932,6 +932,16 @@ public class DeviceProfile {
                     + getHotseatProfile().getQsbVisualHeight()
                     + hotseatBarBottomSpacePx
                     + extraRowsHeight;
+        } else if (isQsbEnable && PreferenceCacheExtensionsKt.firstCached(
+                preferenceManager2.getSearchBarAboveDock())) {
+            // BetterUi: One UI order, search pill above the dock. Reserve exactly the visible
+            // icon, the 20.5dp gap, the visible pill and the bottom space; Hotseat#onLayout
+            // places them from those edges (docs/reference/home-dock.jpg).
+            hotseatBarSizePx = Math.round(hotseatIconSizePx * ICON_VISIBLE_AREA_FACTOR)
+                    + pxFromDp(20.5f, mMetrics)
+                    + getHotseatProfile().getQsbVisualHeight()
+                    + hotseatBarBottomSpacePx
+                    + extraRowsHeight;
         } else {
             hotseatBarSizePx = hotseatIconSizePx
                     + hotseatQsbSpace

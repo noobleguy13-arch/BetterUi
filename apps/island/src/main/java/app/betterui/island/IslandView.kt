@@ -370,14 +370,8 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         }
 
         canvas.drawCircle(px, py, pr, black)
-        if (glass) {
-            glassRim(canvas, px, py, pr)
-            if (sr > 0.5f) {
-                glassRim(canvas, px - sd, py, sr)
-                glassRim(canvas, px + sd, py, sr)
-            }
-            if (dr > 0.5f && discDetached) glassRim(canvas, px, dy, dr)
-        }
+        // Punches stay pure flat black (user feedback 2026-11-30): no rim, no highlight. The
+        // liquid glass setting only dresses the pill.
 
         if (sr > visualR * 0.3f) drawSideContent(canvas, px - sd, px + sd, py, sr)
         if (dr > discRadius * 0.3f) drawRecord(canvas, px, dy, dr)
@@ -411,35 +405,6 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         canvas.drawLine(px, py + visualR + 2f * dp, px, py + arm, stroke)
     }
 
-    /**
-     * Liquid glass on a punch: a lit rim (bright along the top, again faintly at the bottom where
-     * light bends through the far edge) and a soft specular crescent inside the top left.
-     */
-    private fun glassRim(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        if (r < 2f * dp) return
-        // GPU glass (AGSL, adapted from GlassLayer) where available; the strokes below are the fallback.
-        oval.set(cx - r, cy - r, cx + r, cy + r)
-        if (glassShader.draw(canvas, oval, r, dp, 0.7f + 0.9f * refraction, 0.4f + refraction)) return
-        val s = 0.18f + 0.5f * refraction
-        stroke.strokeWidth = maxOf(1.4f * dp, r * 0.09f)
-        val inset = stroke.strokeWidth / 2f
-        oval.set(cx - r + inset, cy - r + inset, cx + r - inset, cy + r - inset)
-        stroke.color = Color.argb((255 * s).toInt().coerceAtMost(255), 255, 255, 255)
-        canvas.drawArc(oval, 195f, 150f, false, stroke)
-        stroke.color = Color.argb((255 * s * 0.45f).toInt(), 255, 255, 255)
-        canvas.drawArc(oval, 25f, 130f, false, stroke)
-        // Specular crescent.
-        glassPaint.shader = android.graphics.RadialGradient(
-            cx - r * 0.35f, cy - r * 0.45f, r * 0.75f,
-            intArrayOf(Color.argb((255 * s * 0.55f).toInt(), 255, 255, 255), Color.TRANSPARENT),
-            null, android.graphics.Shader.TileMode.CLAMP,
-        )
-        canvas.drawCircle(cx, cy, r, glassPaint)
-        glassPaint.shader = null
-    }
-
-    private val glassPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val glassShader = GlassShader()
 
     private fun drawSideContent(canvas: Canvas, lx: Float, rx: Float, y: Float, r: Float) {
         val fade = ((r / sideRadius - 0.4f) / 0.6f).coerceIn(0f, 1f)
