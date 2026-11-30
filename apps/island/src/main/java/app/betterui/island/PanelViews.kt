@@ -86,7 +86,40 @@ fun glass(context: Context, radiusDp: Float): android.graphics.drawable.Drawable
     }
     val rimMask = android.graphics.drawable.ClipDrawable(rim, Gravity.TOP, android.graphics.drawable.ClipDrawable.VERTICAL).apply { level = 4000 }
     sheen.alpha = 90
-    return android.graphics.drawable.LayerDrawable(arrayOf(base, rimMask, sheen))
+    return GlassCard(base, android.graphics.drawable.LayerDrawable(arrayOf(rimMask, sheen)), radiusDp * dp, dp)
+}
+
+/** A panel surface lit by the GPU glass shader; the gradient [fallback] where AGSL isn't available. */
+private class GlassCard(
+    private val base: android.graphics.drawable.Drawable,
+    private val fallback: android.graphics.drawable.Drawable,
+    private val radius: Float,
+    private val dp: Float,
+) : android.graphics.drawable.Drawable() {
+    private val shader = GlassShader()
+    private val rect = RectF()
+
+    override fun onBoundsChange(bounds: android.graphics.Rect) {
+        fallback.bounds = bounds
+    }
+
+    override fun draw(canvas: Canvas) {
+        base.bounds = bounds
+        base.draw(canvas)
+        rect.set(bounds)
+        if (!shader.draw(canvas, rect, radius, dp, 0.35f + 0.9f * PanelStyle.refraction, 0.4f + PanelStyle.refraction)) {
+            fallback.draw(canvas)
+        }
+    }
+
+    override fun setAlpha(alpha: Int) {
+        fallback.alpha = alpha
+    }
+
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) = Unit
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }
 
 fun View.jiggle(to: Float = 1f) {
@@ -174,6 +207,7 @@ class PillTile(context: Context, val spec: TileSpec, private val bareGlyph: Bool
         textSize = 13f * resources.displayMetrics.scaledDensity
     }
     private val rect = RectF()
+    private val glassShader = GlassShader()
     private var on = false
     private var subtitle: String? = null
 
@@ -207,8 +241,10 @@ class PillTile(context: Context, val spec: TileSpec, private val bareGlyph: Bool
         bg.color = PanelStyle.surface
         canvas.drawRoundRect(rect, h / 2f, h / 2f, bg)
         edge.color = PanelStyle.edge
-        rect.inset(0.5f, 0.5f)
-        canvas.drawRoundRect(rect, h / 2f, h / 2f, edge)
+        if (!glassShader.draw(canvas, rect, h / 2f, dp, 0.35f + 0.9f * PanelStyle.refraction, 0.4f + PanelStyle.refraction)) {
+            rect.inset(0.5f, 0.5f)
+            canvas.drawRoundRect(rect, h / 2f, h / 2f, edge)
+        }
         val cr = 22.75f * dp
         val cx = if (compact) w / 2f else 14f * dp + cr
         if (!bareGlyph) {

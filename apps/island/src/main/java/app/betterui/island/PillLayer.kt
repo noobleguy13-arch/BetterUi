@@ -276,7 +276,10 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         canvas.restore()
     }
 
+    private val glassShader = GlassShader()
+
     private fun drawGlass(canvas: Canvas, r: RectF, radius: Float) {
+        if (glassShader.draw(canvas, r, radius, dp, 0.5f + 0.9f * refraction, 0.4f + refraction)) return
         // A lit rim, brighter along the top, like light bending through the edge of a glass lens.
         val strength = 0.08f + 0.32f * refraction
         rim.strokeWidth = 1.2f * dp

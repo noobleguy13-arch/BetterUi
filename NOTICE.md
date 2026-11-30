@@ -1,0 +1,15 @@
+# Third-party notices
+
+## GlassLayer
+BetterUi's GPU liquid glass shader (`lawnchair/src/app/lawnchair/glass/GlassShader.kt` and
+`apps/island/src/main/java/app/betterui/island/GlassShader.kt`) adapts the shape distance field,
+edge band and lighting model of GlassLayer 1.4.0 by DrDisagree (Mahmud0808),
+https://github.com/Mahmud0808/GlassLayer, licensed under the GNU GPL v3.0.
+See `third_party/glasslayer/LICENSE-GlassLayer-GPL-3.0.txt`.
+
+Only the overlay pass (rim, reflection, shade) is used. GlassLayer's Xposed hooks, SystemUI
+integration and root screen capture are not included: BetterUi is rootless.
+
+## AndroidLiquidGlass
+GlassLayer builds on AndroidLiquidGlass by Kyant, https://github.com/Kyant0/AndroidLiquidGlass,
+licensed under the Apache License 2.0. See `third_party/glasslayer/LICENSE-AndroidLiquidGlass-Apache-2.0.txt`.

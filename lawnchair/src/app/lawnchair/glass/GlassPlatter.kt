@@ -24,6 +24,7 @@ class GlassPlatter(context: Context, private val host: View) : Drawable() {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x2EFFFFFF }
     private val rect = RectF()
     private val edge = Rect()
+    private val shader = GlassShader()
 
     override fun draw(canvas: Canvas) {
         val b = bounds
@@ -34,6 +35,8 @@ class GlassPlatter(context: Context, private val host: View) : Drawable() {
         rect.set(b.left + side, top.coerceAtLeast(b.top.toFloat()), b.right - side, bottom.coerceAtMost(b.bottom.toFloat()))
         val radius = rect.height() / 2.6f
         canvas.drawRoundRect(rect, radius, radius, fill)
+        // GPU glass (AGSL, adapted from GlassLayer); the CPU rim is the fallback.
+        if (shader.draw(canvas, rect, radius, dp, 1.1f)) return
         rect.roundOut(edge)
         LiquidGlass.drawEdge(canvas, edge, radius, dp)
     }

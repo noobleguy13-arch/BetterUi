@@ -417,6 +417,9 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
      */
     private fun glassRim(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         if (r < 2f * dp) return
+        // GPU glass (AGSL, adapted from GlassLayer) where available; the strokes below are the fallback.
+        oval.set(cx - r, cy - r, cx + r, cy + r)
+        if (glassShader.draw(canvas, oval, r, dp, 0.7f + 0.9f * refraction, 0.4f + refraction)) return
         val s = 0.18f + 0.5f * refraction
         stroke.strokeWidth = maxOf(1.4f * dp, r * 0.09f)
         val inset = stroke.strokeWidth / 2f
@@ -436,6 +439,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     }
 
     private val glassPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glassShader = GlassShader()
 
     private fun drawSideContent(canvas: Canvas, lx: Float, rx: Float, y: Float, r: Float) {
         val fade = ((r / sideRadius - 0.4f) / 0.6f).coerceIn(0f, 1f)
