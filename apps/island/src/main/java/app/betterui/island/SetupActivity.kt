@@ -178,7 +178,7 @@ class SetupActivity : Activity() {
         }
         caption(list, "Liquid glass")
         card(list) {
-            switch(it, "Glass edge", "A lit rim, like light through a glass lens", Prefs.ISLAND_GLASS, false)
+            switch(it, "Glass edge", "A lit rim, like light through a glass lens", Prefs.ISLAND_GLASS, true)
             slider(it, "Refraction", Prefs.ISLAND_REFRACTION, 50, 0, 100, "%")
         }
         tip(list, "The island stays solid so it blends into the real camera hole. Glass adds the lit edge on top.")

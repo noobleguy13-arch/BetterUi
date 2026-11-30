@@ -109,7 +109,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         accentFromArt = p.getBoolean(Prefs.ACCENT_FROM_ART, true)
         showArt = p.getBoolean(Prefs.SHOW_ART, true)
         recordScale = p.getInt(Prefs.RECORD_SIZE, 100) / 100f
-        glass = p.getBoolean(Prefs.ISLAND_GLASS, false)
+        glass = p.getBoolean(Prefs.ISLAND_GLASS, true)
         refraction = p.getInt(Prefs.ISLAND_REFRACTION, 50) / 100f
         bigPunchPx = p.getInt(Prefs.BIG_PUNCH, 0) * dp / 2f
         calibrating = p.getBoolean(Prefs.CALIBRATING, false)
@@ -371,6 +371,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
         canvas.drawCircle(px, py, pr, black)
         if (glass) {
+            glassRim(canvas, px, py, pr)
             if (sr > 0.5f) {
                 glassRim(canvas, px - sd, py, sr)
                 glassRim(canvas, px + sd, py, sr)
@@ -410,15 +411,31 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         canvas.drawLine(px, py + visualR + 2f * dp, px, py + arm, stroke)
     }
 
+    /**
+     * Liquid glass on a punch: a lit rim (bright along the top, again faintly at the bottom where
+     * light bends through the far edge) and a soft specular crescent inside the top left.
+     */
     private fun glassRim(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        val s = 0.08f + 0.32f * refraction
-        stroke.strokeWidth = 1.2f * dp
-        stroke.color = Color.argb((255 * s).toInt(), 255, 255, 255)
-        oval.set(cx - r + 0.6f * dp, cy - r + 0.6f * dp, cx + r - 0.6f * dp, cy + r - 0.6f * dp)
-        canvas.drawArc(oval, 200f, 140f, false, stroke)
-        stroke.color = Color.argb((255 * s * 0.4f).toInt(), 255, 255, 255)
-        canvas.drawArc(oval, 20f, 140f, false, stroke)
+        if (r < 2f * dp) return
+        val s = 0.18f + 0.5f * refraction
+        stroke.strokeWidth = maxOf(1.4f * dp, r * 0.09f)
+        val inset = stroke.strokeWidth / 2f
+        oval.set(cx - r + inset, cy - r + inset, cx + r - inset, cy + r - inset)
+        stroke.color = Color.argb((255 * s).toInt().coerceAtMost(255), 255, 255, 255)
+        canvas.drawArc(oval, 195f, 150f, false, stroke)
+        stroke.color = Color.argb((255 * s * 0.45f).toInt(), 255, 255, 255)
+        canvas.drawArc(oval, 25f, 130f, false, stroke)
+        // Specular crescent.
+        glassPaint.shader = android.graphics.RadialGradient(
+            cx - r * 0.35f, cy - r * 0.45f, r * 0.75f,
+            intArrayOf(Color.argb((255 * s * 0.55f).toInt(), 255, 255, 255), Color.TRANSPARENT),
+            null, android.graphics.Shader.TileMode.CLAMP,
+        )
+        canvas.drawCircle(cx, cy, r, glassPaint)
+        glassPaint.shader = null
     }
+
+    private val glassPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private fun drawSideContent(canvas: Canvas, lx: Float, rx: Float, y: Float, r: Float) {
         val fade = ((r / sideRadius - 0.4f) / 0.6f).coerceIn(0f, 1f)

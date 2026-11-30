@@ -142,7 +142,7 @@ class ControlPanel(
     /** [dy] is how far the finger has travelled since it went down, in px. */
     fun dragTo(dy: Float) {
         if (!dragging) return
-        val travel = ctx.resources.displayMetrics.heightPixels * 0.42f
+        val travel = ctx.resources.displayMetrics.heightPixels * TRAVEL
         var p = (dy / travel).coerceAtLeast(0f)
         if (p > 1f) p = 1f + (p - 1f) * 0.22f // rubber band past fully open
         setProgress(p)
@@ -151,8 +151,9 @@ class ControlPanel(
     fun endDrag(velocityY: Float, cancelled: Boolean) {
         if (!dragging) return
         dragging = false
-        val open = !cancelled && (progress > 0.35f || velocityY > 900 * dp) && velocityY > -600 * dp
-        animateTo(if (open) 1f else 0f, velocityY / (ctx.resources.displayMetrics.heightPixels * 0.42f))
+        // A light pull is enough, like the system shade: only a clear flick back up cancels.
+        val open = !cancelled && (progress > 0.08f || velocityY > 250 * dp) && velocityY > -400 * dp
+        animateTo(if (open) 1f else 0f, velocityY / (ctx.resources.displayMetrics.heightPixels * TRAVEL))
     }
 
     fun hide() {
@@ -1003,5 +1004,7 @@ class ControlPanel(
 
     companion object {
         const val COLUMNS = 4
+        /** Finger travel, as a share of the screen height, that opens the panel fully. */
+        private const val TRAVEL = 0.3f
     }
 }

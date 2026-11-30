@@ -226,18 +226,36 @@ class IslandAccessibilityService : AccessibilityService() {
         val statusBar = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
             .coerceAtLeast((24 * dp).toInt())
         val screenW = metrics.bounds.width()
-        val rightW = (screenW * prefs.getInt(Prefs.PANEL_TRIGGER_WIDTH, 40) / 100f).toInt()
+        // Both strips keep clear of the island (the camera plus its side punches), so taps there
+        // always reach the island.
+        val isl = island
+        val islandHalf = if (isl != null) (isl.visualR * 4f + 18 * dp) else 60 * dp
+        val center = isl?.punchX ?: (screenW / 2f)
+        val rightW = minOf(
+            (screenW * prefs.getInt(Prefs.PANEL_TRIGGER_WIDTH, 40) / 100f).toInt(),
+            (screenW - center - islandHalf).toInt(),
+        ).coerceAtLeast(0)
         triggerView = placeTrigger(
             triggerView, prefs.getBoolean(Prefs.PANEL_ENABLED, true) && portrait,
             rightW, statusBar, Gravity.END, panel,
         )
         // The left strip stops short of the camera, so taps on the punch still reach the island.
-        val punchLeft = island?.let { (it.punchX - it.visualR - 26 * dp).toInt() } ?: (screenW / 2)
-        val leftW = minOf(screenW - rightW, punchLeft).coerceAtLeast(0)
+        val leftW = (center - islandHalf).toInt().coerceAtLeast(0)
         shadeTrigger = placeTrigger(
             shadeTrigger, prefs.getBoolean(Prefs.SHADE_ENABLED, true) && portrait && leftW > 0,
             leftW, statusBar, Gravity.START, shade,
         )
+        raiseTouchWindow()
+    }
+
+    /** Keeps the island's touch window above the status bar strips. */
+    private fun raiseTouchWindow() {
+        val t = touchView ?: return
+        val lp = t.layoutParams as? WindowManager.LayoutParams ?: return
+        runCatching {
+            wm.removeViewImmediate(t)
+            wm.addView(t, lp)
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
