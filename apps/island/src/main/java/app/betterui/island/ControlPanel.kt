@@ -27,8 +27,6 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
 import android.text.format.DateFormat
-import android.transition.ChangeBounds
-import android.transition.TransitionManager
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -66,7 +64,6 @@ class ControlPanel(private val service: AccessibilityService, private val media:
     private var content: LinearLayout? = null
     private var mediaSlot: FrameLayout? = null
     private var notificationSlot: LinearLayout? = null
-    private var tiles: List<TileView> = emptyList()
     private var closing = false
 
     private val camera = ctx.getSystemService(CameraManager::class.java)
@@ -112,11 +109,11 @@ class ControlPanel(private val service: AccessibilityService, private val media:
             gravity = Gravity.TOP or Gravity.START
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             fitInsetsTypes = 0
-            dimAmount = 0.3f
+            dimAmount = 0.4f
             // A light frosted backdrop where the device supports cross-window blur.
             if (Build.VERSION.SDK_INT >= 31) {
                 flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                blurBehindRadius = (28 * dp).toInt()
+                blurBehindRadius = (48 * dp).toInt()
             }
         }
         wm.addView(r, lp)
@@ -184,98 +181,136 @@ class ControlPanel(private val service: AccessibilityService, private val media:
         spring(c, DynamicAnimation.TRANSLATION_X, 0f, 0.7f, 420f)
         spring(c, DynamicAnimation.TRANSLATION_Y, 0f, 0.55f, 380f)
 
-        // Sections, top to bottom.
-        for (i in 0 until c.childCount) {
-            val child = c.getChildAt(i)
-            child.alpha = 0f
-            child.translationY = -18 * dp * (i + 1)
+        // Every tile and card follows, ordered by its distance from the top-right corner: the
+        // liquid reaches it in turn and it wobbles into place.
+        val corner = IntArray(2)
+        c.getLocationOnScreen(corner)
+        val cornerX = corner[0] + c.width.toFloat()
+        val cornerY = corner[1].toFloat()
+        val loc = IntArray(2)
+        for (v in pourViews) {
+            v.getLocationOnScreen(loc)
+            val dist = kotlin.math.hypot(cornerX - (loc[0] + v.width), loc[1] - cornerY)
+            v.alpha = 0f
+            v.scaleX = 0.5f
+            v.scaleY = 0.5f
+            v.pivotX = v.width.toFloat()
+            v.pivotY = 0f
             handler.postDelayed({
-                child.animate().alpha(1f).setDuration(140).start()
-                spring(child, DynamicAnimation.TRANSLATION_Y, 0f, 0.5f, 300f)
-            }, 30L * i)
-        }
-
-        // Tiles, ordered by distance from the top-right corner: the liquid reaches them in turn.
-        for (t in tiles) {
-            val dist = (COLUMNS - 1 - t.column) + t.row
-            t.scaleX = 0.4f
-            t.scaleY = 0.4f
-            t.pivotX = t.width.toFloat()
-            t.pivotY = 0f
-            handler.postDelayed({
-                spring(t, DynamicAnimation.SCALE_X, 1f, 0.42f, 420f)
-                spring(t, DynamicAnimation.SCALE_Y, 1f, 0.38f, 380f)
-            }, 40L + 32L * dist)
+                v.animate().alpha(1f).setDuration(120).start()
+                spring(v, DynamicAnimation.SCALE_X, 1f, 0.42f, 420f)
+                spring(v, DynamicAnimation.SCALE_Y, 1f, 0.36f, 360f)
+            }, 30L + (dist / (3.2f * dp)).toLong())
         }
     }
 
-    // ---- content -----------------------------------------------------------------------------
+    // ---- content (One UI 9 quick panel layout, from the CONTROL_PANEL capture) ---------------
 
-    private fun glassCard(radius: Float = 26f): GradientDrawable = GradientDrawable().apply {
-        cornerRadius = radius * dp
-        setColor(0x33FFFFFF)
-        setStroke((1 * dp).toInt().coerceAtLeast(1), 0x2EFFFFFF)
-    }
+    private val pourViews = mutableListOf<View>()
+    private val refreshables = mutableListOf<Refreshable>()
 
-    private fun text(size: Float, bold: Boolean = false, alpha: Int = 255) = TextView(ctx).apply {
+    private fun px(v: Float) = (v * dp).toInt()
+
+    private fun text(size: Float, weight: Int = 400, alpha: Int = 255) = TextView(ctx).apply {
         textSize = size
         setTextColor((alpha shl 24) or 0xFFFFFF)
-        if (bold) typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 600, false)
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, weight, false)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
 
+    private fun <T : View> T.pour(): T = also { pourViews += it }
+
     private fun buildContent(): LinearLayout {
+        pourViews.clear()
+        refreshables.clear()
         val c = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             val top = wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
-            setPadding((16 * dp).toInt(), top + (12 * dp).toInt(), (16 * dp).toInt(), (16 * dp).toInt())
+            setPadding(px(16f), top + px(14f), px(16f), px(16f))
             clipChildren = false
             clipToPadding = false
         }
-        val gap = (12 * dp).toInt()
+        val gap = px(12f)
+        val colGap = px(18f)
 
-        // Clock.
+        // Header: 10:01 Sun 29 Nov ......... edit, power, settings
         val header = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.BOTTOM
-            setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), 0)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(6f), 0, 0, px(4f))
         }
-        header.addView(text(34f, bold = true).apply { text = DateFormat.getTimeFormat(ctx).format(Date()) })
+        header.addView(text(30f, 700).apply { text = DateFormat.getTimeFormat(ctx).format(Date()) })
         header.addView(
-            text(14f, alpha = 200).apply {
-                text = DateFormat.format("EEE, MMM d", Date())
-                setPadding((10 * dp).toInt(), 0, 0, (6 * dp).toInt())
+            text(17f, 600).apply {
+                text = DateFormat.format("EEE d MMM", Date())
+                setPadding(px(8f), px(6f), 0, 0)
             },
+            LinearLayout.LayoutParams(0, -2, 1f),
         )
+        val hb = px(44f)
+        header.addView(GlyphButton(ctx, Glyphs.EDIT) {
+            android.widget.Toast.makeText(ctx, "Long-press a tile to make it smaller or bigger", android.widget.Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(hb, hb))
+        header.addView(GlyphButton(ctx, Glyphs.POWER) {
+            service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG)
+            hide()
+        }, LinearLayout.LayoutParams(hb, hb))
+        header.addView(GlyphButton(ctx, Glyphs.SETTINGS) {
+            startAndClose(Intent(Settings.ACTION_SETTINGS))
+        }, LinearLayout.LayoutParams(hb, hb))
         c.addView(header)
 
-        // Tiles.
-        val grid = TileGrid(ctx, COLUMNS, (10 * dp).toInt())
-        tiles = tileSpecs().map { spec ->
-            TileView(ctx, spec).also { tile ->
-                tile.wide = Prefs.get(ctx).getBoolean(Prefs.WIDE_TILE_PREFIX + spec.id, spec.id == "wifi" || spec.id == "bluetooth")
-                tile.setOnClickListener {
-                    spec.onClick()
-                    refreshTiles()
-                }
-                tile.setOnLongClickListener {
-                    // Resize: 1x1 <-> 2x1, animated.
-                    tile.wide = !tile.wide
-                    Prefs.get(ctx).edit().putBoolean(Prefs.WIDE_TILE_PREFIX + spec.id, tile.wide).apply()
-                    TransitionManager.beginDelayedTransition(grid, ChangeBounds().setDuration(260))
-                    grid.requestLayout()
-                    true
-                }
-                grid.addView(tile)
-            }
-        }
-        refreshTiles()
-        c.addView(grid, LinearLayout.LayoutParams(-1, -2).apply { topMargin = gap })
+        val specs = tileSpecs()
+        fun spec(id: String) = specs.first { it.id == id }
 
-        // Sliders.
+        // Two columns.
+        val columns = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+        }
+        val left = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+        }
+        val ms = FrameLayout(ctx).pour()
+        mediaSlot = ms
+        left.addView(ms, LinearLayout.LayoutParams(-1, px(155f)))
+        bindMedia()
+        for (id in listOf("dnd", "torch", "rotate")) {
+            val tile = PillTile(ctx, spec(id)).pour()
+            tile.compact = Prefs.get(ctx).getBoolean(Prefs.WIDE_TILE_PREFIX + id + "_compact", false)
+            tile.setOnLongClickListener {
+                tile.compact = !tile.compact
+                Prefs.get(ctx).edit().putBoolean(Prefs.WIDE_TILE_PREFIX + id + "_compact", tile.compact).apply()
+                tile.jiggle()
+                tile.invalidate()
+                true
+            }
+            refreshables += tile
+            left.addView(tile, LinearLayout.LayoutParams(-1, px(72f)).apply { topMargin = gap })
+        }
+        columns.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val right = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+        }
+        val circle = px(65f)
+        for (row in listOf(listOf("bluetooth", "sound"), listOf("wifi", "data"))) {
+            val r = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            for (id in row) {
+                val cell = FrameLayout(ctx)
+                val tile = CircleTile(ctx, spec(id), small = false).pour()
+                refreshables += tile
+                cell.addView(tile, FrameLayout.LayoutParams(circle, circle, Gravity.CENTER))
+                r.addView(cell, LinearLayout.LayoutParams(0, circle, 1f))
+            }
+            right.addView(r, LinearLayout.LayoutParams(-1, -2).apply { if (row[0] == "wifi") topMargin = gap })
+        }
+        val sliders = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         val audio = ctx.getSystemService(AudioManager::class.java)
-        val brightness = SliderView(ctx, Glyphs.SUN, getter = {
+        val brightness = VerticalSlider(ctx, Glyphs.SUN, 0xFFFF7A1A.toInt(), getter = {
             Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f
         }, setter = { v ->
             if (Settings.System.canWrite(ctx)) {
@@ -285,96 +320,111 @@ class ControlPanel(private val service: AccessibilityService, private val media:
                 openWriteSettings()
                 false
             }
-        })
-        val volume = SliderView(ctx, Glyphs.VOLUME, getter = {
+        }).pour()
+        val volume = VerticalSlider(ctx, Glyphs.NOTE, ON_GLYPH, getter = {
             val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
             audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat()
         }, setter = { v ->
             val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(v * max), 0)
             true
-        })
-        c.addView(brightness, LinearLayout.LayoutParams(-1, (56 * dp).toInt()).apply { topMargin = gap })
-        c.addView(volume, LinearLayout.LayoutParams(-1, (56 * dp).toInt()).apply { topMargin = (10 * dp).toInt() })
+        }).pour()
+        refreshables += brightness
+        refreshables += volume
+        val sliderH = px(155f + 3 * 72f + 3 * 12f) - 2 * circle - 2 * gap
+        for (s in listOf(brightness, volume)) {
+            val cell = FrameLayout(ctx)
+            cell.addView(s, FrameLayout.LayoutParams(px(67f), sliderH, Gravity.CENTER))
+            sliders.addView(cell, LinearLayout.LayoutParams(0, sliderH, 1f))
+        }
+        right.addView(sliders, LinearLayout.LayoutParams(-1, -2).apply { topMargin = gap })
+        columns.addView(right, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = colGap })
+        c.addView(columns, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
 
-        // Media.
-        val ms = FrameLayout(ctx)
-        mediaSlot = ms
-        c.addView(ms, LinearLayout.LayoutParams(-1, -2).apply { topMargin = gap })
-        bindMedia()
+        // The card of small toggles.
+        val card = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glass(ctx, 34f)
+            setPadding(px(10f), px(16f), px(10f), px(16f))
+            clipChildren = false
+        }.pour()
+        val small = px(43f)
+        listOf(listOf("airplane", "location", "hotspot", "nfc"), listOf("saver", "cast", "dark", "datasaver")).forEachIndexed { i, row ->
+            val r = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            for (id in row) {
+                val cell = FrameLayout(ctx)
+                val tile = CircleTile(ctx, spec(id), small = true)
+                refreshables += tile
+                cell.addView(tile, FrameLayout.LayoutParams(small, small, Gravity.CENTER))
+                r.addView(cell, LinearLayout.LayoutParams(0, small, 1f))
+            }
+            card.addView(r, LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = px(20f) })
+        }
+        c.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = gap })
 
         // Notifications.
         val ns = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         notificationSlot = ns
         c.addView(ns, LinearLayout.LayoutParams(-1, -2).apply { topMargin = gap })
         bindNotifications()
+
+        refreshTiles()
         return c
     }
 
     private fun bindMedia() {
         val slot = mediaSlot ?: return
         slot.removeAllViews()
-        if (media.controller == null) {
-            slot.visibility = View.GONE
-            return
-        }
-        slot.visibility = View.VISIBLE
-        val row = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = glassCard()
-            val p = (12 * dp).toInt()
-            setPadding(p, p, p, p)
-        }
-        val art = ImageView(ctx).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            clipToOutline = true
-            background = GradientDrawable().apply { cornerRadius = 14 * dp; setColor(0x33000000) }
-            media.art?.let { setImageBitmap(it) }
-        }
-        row.addView(art, LinearLayout.LayoutParams((52 * dp).toInt(), (52 * dp).toInt()))
-        val col = LinearLayout(ctx).apply {
+        val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding((12 * dp).toInt(), 0, (8 * dp).toInt(), 0)
+            background = glass(ctx, 36f)
+            setPadding(px(18f), px(16f), px(18f), px(12f))
+            setOnClickListener {
+                media.controller?.sessionActivity?.let { IslandAccessibilityService.sendAllowingStart(ctx, it) }
+                hide()
+            }
         }
-        col.addView(text(15f, bold = true).apply { text = media.title ?: "" })
-        col.addView(text(13f, alpha = 190).apply { text = media.artist ?: "" })
-        row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-        val size = (40 * dp).toInt()
-        row.addView(GlyphButton(ctx, Glyphs.PREV) { media.previous() }, LinearLayout.LayoutParams(size, size))
-        row.addView(
-            GlyphButton(ctx, if (media.isPlaying) Glyphs.PAUSE else Glyphs.PLAY) { media.playPause() },
-            LinearLayout.LayoutParams(size, size),
+        val hasMedia = media.controller != null
+        box.addView(text(15f, 600).apply { text = if (hasMedia) media.title ?: "" else "No media" })
+        box.addView(text(13f, 400, 180).apply { text = if (hasMedia) media.artist ?: "" else "" })
+        val controls = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val b = px(48f)
+        controls.addView(GlyphButton(ctx, Glyphs.PREV, 28f) { media.previous() }, LinearLayout.LayoutParams(b, b))
+        controls.addView(
+            GlyphButton(ctx, if (media.isPlaying) Glyphs.PAUSE else Glyphs.PLAY, 30f) { media.playPause() },
+            LinearLayout.LayoutParams(b, b).apply { leftMargin = px(10f); rightMargin = px(10f) },
         )
-        row.addView(GlyphButton(ctx, Glyphs.NEXT) { media.next() }, LinearLayout.LayoutParams(size, size))
-        slot.addView(row)
+        controls.addView(GlyphButton(ctx, Glyphs.NEXT, 28f) { media.next() }, LinearLayout.LayoutParams(b, b))
+        box.addView(controls, LinearLayout.LayoutParams(-1, 0, 1f))
+        slot.addView(box, FrameLayout.LayoutParams(-1, -1))
     }
 
     private fun bindNotifications() {
         val slot = notificationSlot ?: return
         slot.removeAllViews()
+        if (MediaListenerService.instance == null) {
+            slot.addView(text(13f, 400, 170).apply { text = "Allow notification access in BetterUi Island to see notifications here."; maxLines = 3 })
+            return
+        }
         val items = MediaListenerService.currentNotifications()
             .filter { it.packageName != ctx.packageName && !it.isOngoing }
             .filter { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE) != null }
             .sortedByDescending { it.postTime }
             .take(8)
-        if (MediaListenerService.instance == null) {
-            slot.addView(text(13f, alpha = 170).apply { text = "Allow notification access in BetterUi Island to see notifications here." ; maxLines = 3 })
-            return
-        }
         if (items.isEmpty()) return
         val head = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), (6 * dp).toInt())
+            setPadding(px(6f), 0, px(6f), px(6f))
         }
-        head.addView(text(14f, bold = true).apply { text = "Notifications" }, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(text(14f, 600).apply { text = "Notifications" }, LinearLayout.LayoutParams(0, -2, 1f))
         head.addView(
-            text(14f, alpha = 210).apply {
+            text(14f, 600, 210).apply {
                 text = "Clear"
-                setOnClickListener {
-                    runCatching { MediaListenerService.instance?.cancelAllNotifications() }
-                }
+                setOnClickListener { runCatching { MediaListenerService.instance?.cancelAllNotifications() } }
             },
         )
         slot.addView(head)
@@ -382,9 +432,8 @@ class ControlPanel(private val service: AccessibilityService, private val media:
             val n = sbn.notification
             val card = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
-                background = glassCard(22f)
-                val p = (12 * dp).toInt()
-                setPadding(p, p, p, p)
+                background = glass(ctx, 26f)
+                setPadding(px(14f), px(12f), px(14f), px(12f))
                 setOnClickListener {
                     n.contentIntent?.let { IslandAccessibilityService.sendAllowingStart(ctx, it) }
                     if ((n.flags and Notification.FLAG_AUTO_CANCEL) != 0) {
@@ -397,23 +446,23 @@ class ControlPanel(private val service: AccessibilityService, private val media:
                 runCatching { setImageIcon(n.smallIcon) }
                 setColorFilter(0xFFFFFFFF.toInt())
             }
-            card.addView(icon, LinearLayout.LayoutParams((20 * dp).toInt(), (20 * dp).toInt()).apply { topMargin = (2 * dp).toInt() })
+            card.addView(icon, LinearLayout.LayoutParams(px(20f), px(20f)).apply { topMargin = px(2f) })
             val col = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding((10 * dp).toInt(), 0, 0, 0)
+                setPadding(px(10f), 0, 0, 0)
             }
-            col.addView(text(14f, bold = true).apply { text = n.extras.getCharSequence(Notification.EXTRA_TITLE) })
+            col.addView(text(14f, 600).apply { text = n.extras.getCharSequence(Notification.EXTRA_TITLE) })
             n.extras.getCharSequence(Notification.EXTRA_TEXT)?.let { body ->
-                col.addView(text(13f, alpha = 200).apply { text = body; maxLines = 2 })
+                col.addView(text(13f, 400, 200).apply { text = body; maxLines = 2 })
             }
             card.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-            slot.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = (8 * dp).toInt() })
+            slot.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8f) })
         }
     }
 
     // ---- tiles -------------------------------------------------------------------------------
 
-    private fun refreshTiles() = tiles.forEach { it.refresh() }
+    private fun refreshTiles() = refreshables.forEach { it.refresh() }
 
     private fun startAndClose(intent: Intent) {
         try {
@@ -434,6 +483,11 @@ class ControlPanel(private val service: AccessibilityService, private val media:
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         val lm = ctx.getSystemService(LocationManager::class.java)
         val bt = ctx.getSystemService(BluetoothManager::class.java)
+        val audio = ctx.getSystemService(AudioManager::class.java)
+        val ui = ctx.getSystemService(android.app.UiModeManager::class.java)
+        val power = ctx.getSystemService(android.os.PowerManager::class.java)
+        val nfc = runCatching { android.nfc.NfcAdapter.getDefaultAdapter(ctx) }.getOrNull()
+        fun dndOn() = nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
         return listOf(
             TileSpec("wifi", "Wi-Fi", Glyphs.WIFI, { runCatching { wifi.isWifiEnabled }.getOrDefault(false) }) {
                 startAndClose(Intent(Settings.Panel.ACTION_WIFI))
@@ -448,7 +502,17 @@ class ControlPanel(private val service: AccessibilityService, private val media:
             }) {
                 startAndClose(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY))
             },
-            TileSpec("airplane", "Airplane", Glyphs.AIRPLANE, {
+            TileSpec("sound", "Sound", Glyphs.MUTE, { audio.ringerMode != AudioManager.RINGER_MODE_NORMAL }) {
+                // Sound <-> vibrate works without extra access; silent needs DND access.
+                runCatching {
+                    audio.ringerMode = if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+                        AudioManager.RINGER_MODE_VIBRATE
+                    } else {
+                        AudioManager.RINGER_MODE_NORMAL
+                    }
+                }
+            },
+            TileSpec("airplane", "Airplane mode", Glyphs.AIRPLANE, {
                 Settings.Global.getInt(ctx.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
             }) {
                 startAndClose(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS))
@@ -456,13 +520,10 @@ class ControlPanel(private val service: AccessibilityService, private val media:
             TileSpec("torch", "Torch", Glyphs.TORCH, { torchOn }) {
                 torchId?.let { id -> runCatching { camera.setTorchMode(id, !torchOn) } }
             },
-            TileSpec("dnd", "Do not disturb", Glyphs.MOON, {
-                nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
-            }) {
+            TileSpec("dnd", "Do not disturb", Glyphs.MOON, { dndOn() }, subtitle = { if (dndOn()) "On" else null }) {
                 if (nm.isNotificationPolicyAccessGranted) {
-                    val on = nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
                     nm.setInterruptionFilter(
-                        if (on) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+                        if (dndOn()) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY,
                     )
                 } else {
                     startAndClose(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
@@ -470,6 +531,8 @@ class ControlPanel(private val service: AccessibilityService, private val media:
             },
             TileSpec("rotate", "Auto rotate", Glyphs.ROTATE, {
                 Settings.System.getInt(ctx.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+            }, subtitle = {
+                if (Settings.System.getInt(ctx.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1) null else "Portrait"
             }) {
                 if (Settings.System.canWrite(ctx)) {
                     val on = Settings.System.getInt(ctx.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
@@ -480,6 +543,26 @@ class ControlPanel(private val service: AccessibilityService, private val media:
             },
             TileSpec("location", "Location", Glyphs.LOCATION, { lm.isLocationEnabled }) {
                 startAndClose(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            },
+            TileSpec("hotspot", "Hotspot", Glyphs.HOTSPOT, { false }) {
+                startAndClose(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+            },
+            TileSpec("nfc", "NFC", Glyphs.NFC, { nfc?.isEnabled == true }) {
+                startAndClose(Intent(Settings.ACTION_NFC_SETTINGS))
+            },
+            TileSpec("saver", "Power saving", Glyphs.BATTERY, { power.isPowerSaveMode }) {
+                startAndClose(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
+            },
+            TileSpec("cast", "Smart View", Glyphs.CAST, { false }) {
+                startAndClose(Intent(Settings.ACTION_CAST_SETTINGS))
+            },
+            TileSpec("dark", "Dark mode", Glyphs.MOON, { ui.nightMode == android.app.UiModeManager.MODE_NIGHT_YES }) {
+                startAndClose(Intent(Settings.ACTION_DISPLAY_SETTINGS))
+            },
+            TileSpec("datasaver", "Data saver", Glyphs.DATA, {
+                cm.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+            }) {
+                startAndClose(Intent(Settings.ACTION_DATA_ROAMING_SETTINGS))
             },
         )
     }

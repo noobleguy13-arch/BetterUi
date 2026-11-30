@@ -50,20 +50,25 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     /** Called when the tappable area changes, so the service can move its touch window. */
     var onTargetsChanged: (() -> Unit)? = null
 
-    private val side = Spring(0f, stiffness = 260f, dampingRatio = 0.48f, epsilon = 0.3f)
-    private val sideR = Spring(0f, stiffness = 340f, dampingRatio = 0.5f, epsilon = 0.2f)
-    private val discR = Spring(0f, stiffness = 230f, dampingRatio = 0.5f, epsilon = 0.3f)
-    private val discY = Spring(0f, stiffness = 320f, dampingRatio = 0.4f, epsilon = 0.3f)
+    private val side = Spring(0f, stiffness = 230f, dampingRatio = 0.42f, epsilon = 0.3f)
+    private val sideR = Spring(0f, stiffness = 420f, dampingRatio = 0.5f, epsilon = 0.2f)
+    private val discR = Spring(0f, stiffness = 210f, dampingRatio = 0.36f, epsilon = 0.3f)
+    private val discY = Spring(0f, stiffness = 190f, dampingRatio = 0.38f, epsilon = 0.3f)
 
     private var rotation = 0f
+    /** Set once the record has pinched off, so its bounce doesn't glue it back to the hole. */
+    private var discDetached = false
+    private var sideDetached = false
     private var clock = 0f
 
     val discRadius get() = 58f * dp
     private val gap get() = 12f * dp
-    private val sideDistance get() = punchR * 2.9f
-    private val sideRadius get() = punchR * 0.8f
+    // Side holes are as big as the camera hole, with a clear gap once they have popped apart.
+    private val sideDistance get() = punchR * 2.75f
+    private val sideRadius get() = punchR
+    /** Beyond this centre distance the side drops have pinched off (less than [sideDistance]). */
+    private val sideSnapDistance get() = punchR * 2.3f
 
-    private fun attachedY(r: Float) = punchY + (punchR + r) * 0.42f
     private val separatedY get() = punchY + punchR + gap + discRadius
 
     private val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
@@ -80,6 +85,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     fun setActive(show: Boolean) {
         if (show == active) return
         active = show
+        sideDetached = false
         if (show) {
             side.target = sideDistance
             sideR.target = sideRadius
@@ -116,9 +122,13 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     private fun open() {
         if (!active) return
+        if (phase == Phase.COLLAPSED) discY.snapTo(punchY)
+        discDetached = false
         phase = Phase.OPENING
+        // A dark drop pushes out of the camera hole, stretches into a teardrop, pinches off and
+        // drops into place while it swells into the record; the record's colour fades in last.
         discR.target = discRadius
-        discY.snapTo(attachedY(discR.value))
+        discY.target = separatedY
         onTargetsChanged?.invoke()
         kick()
     }
@@ -126,9 +136,21 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     fun close() {
         if (phase != Phase.OPENING && phase != Phase.OPEN) return
         phase = Phase.CLOSING_MERGE
-        discY.target = attachedY(discRadius)
+        discDetached = false
+        // Reverse: it darkens, rises, necks into the hole and gets swallowed.
+        discY.target = punchY
+        discR.target = 0f
         onTargetsChanged?.invoke()
         kick()
+    }
+
+    /** 0 while the drop is still at the hole, 1 once it has settled below (drives the colour). */
+    private fun reveal(): Float {
+        val travel = separatedY - punchY
+        if (travel <= 0f) return 1f
+        val t = ((discY.value - punchY) / travel).coerceIn(0f, 1.2f)
+        val x = ((t - 0.45f) / 0.5f).coerceIn(0f, 1f)
+        return x * x * (3f - 2f * x)
     }
 
     /** A small squeeze on the record, for play/pause taps. */
@@ -188,34 +210,23 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         lastFrameNanos = now
         clock += dt
 
-        var moving = side.step(dt) or sideR.step(dt) or discR.step(dt)
+        var moving = side.step(dt) or sideR.step(dt) or discR.step(dt) or discY.step(dt)
         when (phase) {
             Phase.OPENING -> {
-                // Still attached: the drop swells out of the punch.
-                discY.snapTo(attachedY(discR.value))
-                if (discR.value >= discRadius * 0.92f) {
-                    phase = Phase.OPEN
-                    discY.target = separatedY // pinch off and drop under the punch
-                }
+                // The radius lags the drop a little at first, so it leaves as a small dark bead.
+                if (discY.value - punchY > (separatedY - punchY) * 0.8f) phase = Phase.OPEN
                 moving = true
             }
-            Phase.CLOSING_MERGE -> {
-                moving = discY.step(dt) or true
-                if (abs(discY.value - attachedY(discRadius)) < 3f * dp) {
-                    phase = Phase.CLOSING_SHRINK
-                    discR.target = 0f
-                }
-            }
-            Phase.CLOSING_SHRINK -> {
-                discY.snapTo(attachedY(discR.value))
-                if (discR.value < 1f) {
+            Phase.CLOSING_MERGE, Phase.CLOSING_SHRINK -> {
+                if (discR.value < 1f && abs(discY.value - punchY) < punchR) {
                     discR.snapTo(0f)
+                    discY.snapTo(punchY)
                     phase = if (active) Phase.COLLAPSED else Phase.HIDDEN
                     onTargetsChanged?.invoke()
                 }
                 moving = true
             }
-            Phase.OPEN -> moving = discY.step(dt) or moving
+            Phase.OPEN -> Unit
             Phase.COLLAPSED -> if (!active && sideR.isAtRest && sideR.value == 0f) {
                 phase = Phase.HIDDEN
                 onTargetsChanged?.invoke()
@@ -261,9 +272,13 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
         // Side punches, bridged to the main one while they are close (the drop pinching off).
         if (sr > 0.5f) {
-            val maxD = (pr + sr) * 1.65f
-            if (Metaball.bridge(bridge, px, py, pr, px - sd, py, sr, maxD)) canvas.drawPath(bridge, black)
-            if (Metaball.bridge(bridge, px, py, pr, px + sd, py, sr, maxD)) canvas.drawPath(bridge, black)
+            // Joined only while they squeeze out; once they pop free they stay apart.
+            if (active && sd > sideSnapDistance) sideDetached = true
+            if (!sideDetached) {
+                val maxD = sideSnapDistance
+                if (Metaball.bridge(bridge, px, py, pr, px - sd, py, sr, maxD)) canvas.drawPath(bridge, black)
+                if (Metaball.bridge(bridge, px, py, pr, px + sd, py, sr, maxD)) canvas.drawPath(bridge, black)
+            }
             canvas.drawCircle(px - sd, py, sr, black)
             canvas.drawCircle(px + sd, py, sr, black)
         }
@@ -272,8 +287,15 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         val dr = discR.value.coerceAtLeast(0f)
         val dy = discY.value
         if (dr > 0.5f) {
-            val maxD = pr + dr + gap * 0.7f
-            if (Metaball.bridge(bridge, px, py, pr, px, dy, dr, maxD, v = 0.55f)) canvas.drawPath(bridge, black)
+            val maxD = pr + dr + gap * 0.75f
+            val opening = phase == Phase.OPENING || phase == Phase.OPEN
+            if (!(opening && discDetached)) {
+                if (Metaball.bridge(bridge, px, py, pr, px, dy, dr, maxD, v = 0.6f)) {
+                    canvas.drawPath(bridge, black)
+                } else if (opening && dy > py + pr) {
+                    discDetached = true
+                }
+            }
             // Squash and stretch along the motion.
             val stretch = (discY.velocity / 3500f).coerceIn(-0.16f, 0.16f)
             val sy = 1f + abs(stretch)
@@ -285,7 +307,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         canvas.drawCircle(px, py, pr, black)
 
         if (sr > punchR * 0.3f) drawSideContent(canvas, px - sd, px + sd, py, sr)
-        if (dr > discRadius * 0.55f) drawRecord(canvas, px, dy, dr)
+        if (dr > discRadius * 0.3f) drawRecord(canvas, px, dy, dr)
 
         canvas.restore()
     }
@@ -323,11 +345,26 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     }
 
     private fun drawRecord(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        val detail = ((r / discRadius - 0.55f) / 0.45f).coerceIn(0f, 1f) *
-            if (phase == Phase.OPEN || phase == Phase.CLOSING_MERGE) 1f else 0.6f
+        val detail = reveal() * ((r / discRadius - 0.3f) / 0.5f).coerceIn(0f, 1f)
+        if (detail <= 0.01f) return
 
         canvas.save()
         canvas.rotate(rotation, cx, cy)
+        // The vinyl takes its tint from the album art, kept dark, like a real coloured record.
+        val art = media.art
+        if (art != null) {
+            clip.reset()
+            clip.addCircle(cx, cy, r, Path.Direction.CW)
+            canvas.save()
+            canvas.clipPath(clip)
+            bitmapPaint.alpha = (255 * detail).toInt()
+            oval.set(cx - r, cy - r, cx + r, cy + r)
+            canvas.drawBitmap(art, null, oval, bitmapPaint)
+            black.alpha = (175 * detail + 80 * (1f - detail)).toInt().coerceAtMost(255)
+            canvas.drawCircle(cx, cy, r, black)
+            black.alpha = 255
+            canvas.restore()
+        }
         // Grooves.
         stroke.strokeWidth = 0.8f * dp
         for (i in 0..5) {
@@ -336,7 +373,6 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         }
         // Label: the album art.
         val lr = r * 0.36f
-        val art = media.art
         if (art != null) {
             clip.reset()
             clip.addCircle(cx, cy, lr, Path.Direction.CW)
