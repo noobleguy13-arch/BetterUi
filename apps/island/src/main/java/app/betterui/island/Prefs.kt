@@ -67,6 +67,14 @@ object Prefs {
     const val PANEL_GLASS = "panel_glass"
     const val PANEL_REFRACTION = "panel_refraction"
     const val WIDE_TILE_PREFIX = "wide_"
+    /** [BACKDROP_BLUR] (frosted, see-through) or [BACKDROP_SOLID] (a plain colour, easiest to read). */
+    const val PANEL_BACKDROP = "panel_backdrop"
+    const val BACKDROP_BLUR = "blur"
+    const val BACKDROP_SOLID = "solid"
+    const val PANEL_SOLID_COLOR = "panel_solid_color"
+
+    // Notification shade.
+    const val SHADE_ENABLED = "shade_enabled"
 
     fun get(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences("island", Context.MODE_PRIVATE)

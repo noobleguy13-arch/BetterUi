@@ -135,7 +135,7 @@ class SetupActivity : Activity() {
             nav(it, "Camera punch", "Calibrate, or make it look bigger") { open(::punchPage) }
         }
         card(list) {
-            nav(it, "Quick panel", panelSummary()) { open(::panelPage) }
+            nav(it, "Quick panel and notifications", panelSummary()) { open(::panelPage) }
         }
         card(list) {
             nav(it, "Permissions", "${permissions().size - missing} of ${permissions().size} allowed") { open(::permissionsPage) }
@@ -242,6 +242,7 @@ class SetupActivity : Activity() {
     private fun panelPage(): View {
         val list = pageList()
         titleBar(list, "Quick panel")
+        // (also holds the notification shade's switch)
         card(list) {
             switch(it, "Quick panel", "Swipe down from the top right", Prefs.PANEL_ENABLED, true)
             slider(it, "Pull-down area", Prefs.PANEL_TRIGGER_WIDTH, 40, 20, 60, "% of the top edge")
@@ -260,6 +261,17 @@ class SetupActivity : Activity() {
             slider(it, "Speed", Prefs.PANEL_SPEED, 50, 0, 100, "", "Slow", "Fast")
             slider(it, "Bounciness", Prefs.PANEL_BOUNCE, 50, 0, 100, "", "Calm", "Jelly")
         }
+        caption(list, "Background")
+        card(list) {
+            choice(
+                it, "Behind the panel", Prefs.PANEL_BACKDROP, Prefs.BACKDROP_BLUR,
+                listOf(Prefs.BACKDROP_BLUR to "Blur (see-through glass)", Prefs.BACKDROP_SOLID to "Solid colour (easiest to read)"),
+            )
+            if (prefs.getString(Prefs.PANEL_BACKDROP, Prefs.BACKDROP_BLUR) == Prefs.BACKDROP_SOLID) {
+                colors(it, Prefs.PANEL_SOLID_COLOR, 0xFF0E0E10.toInt(), intArrayOf(0xFF0E0E10.toInt(), 0xFF000000.toInt(), 0xFF1C1C1E.toInt(), 0xFF0B1A33.toInt(), 0xFF1E1426.toInt(), 0xFF10221A.toInt()))
+            }
+        }
+        tip(list, "Solid colour hides whatever app is behind, so tiles and notifications are always readable. It also applies to the notification shade.")
         caption(list, "Liquid glass")
         card(list) {
             slider(it, "Background blur", Prefs.PANEL_BLUR, 50, 0, 100, "%")
@@ -267,8 +279,13 @@ class SetupActivity : Activity() {
             slider(it, "Glass darkness", Prefs.PANEL_GLASS, 15, 0, 100, "%")
             slider(it, "Refraction", Prefs.PANEL_REFRACTION, 50, 0, 100, "%")
         }
+        caption(list, "Notification shade")
         card(list) {
-            button(it, "Try it") { IslandAccessibilityService.instance?.showPanel() ?: needAccessibility() }
+            switch(it, "Notification shade", "Swipe down from the top left, left of the camera. Same animation and background as the panel.", Prefs.SHADE_ENABLED, true)
+        }
+        card(list) {
+            button(it, "Try the quick panel") { IslandAccessibilityService.instance?.showPanel() ?: needAccessibility() }
+            button(it, "Try the notification shade") { IslandAccessibilityService.instance?.showShade() ?: needAccessibility() }
         }
         return scroll(list)
     }

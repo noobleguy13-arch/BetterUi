@@ -47,6 +47,8 @@ class IslandAccessibilityService : AccessibilityService() {
     private var touchView: View? = null
     private var triggerView: View? = null
     private var panel: ControlPanel? = null
+    private var shade: ControlPanel? = null
+    private var shadeTrigger: View? = null
     private val touchRect = Rect()
 
     private var live: LiveEvents? = null
@@ -78,8 +80,10 @@ class IslandAccessibilityService : AccessibilityService() {
         media = MediaWatcher(this) {
             updateIsland()
             panel?.onMediaChanged()
+            shade?.onMediaChanged()
         }
         panel = ControlPanel(this, media)
+        shade = ControlPanel(this, media, ControlPanel.Kind.NOTIFICATIONS)
         addIslandWindows()
         island?.applyConfig(prefs)
         island?.pill?.onContentChanged = { updateIsland() }
@@ -106,10 +110,12 @@ class IslandAccessibilityService : AccessibilityService() {
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         if (::media.isInitialized) media.stop()
         panel?.hideNow()
-        listOfNotNull(island, touchView, triggerView).forEach { runCatching { wm.removeView(it) } }
+        shade?.hideNow()
+        listOfNotNull(island, touchView, triggerView, shadeTrigger).forEach { runCatching { wm.removeView(it) } }
         island = null
         touchView = null
         triggerView = null
+        shadeTrigger = null
         super.onDestroy()
     }
 
@@ -210,26 +216,40 @@ class IslandAccessibilityService : AccessibilityService() {
         runCatching { wm.updateViewLayout(view, lp) }
     }
 
-    /** The control panel opens with a swipe down from the right part of the status bar. */
-    @SuppressLint("ClickableViewAccessibility")
+    /**
+     * Swipe down from the right part of the status bar opens the quick panel; from the left part
+     * (up to the camera) opens the notification shade. Each strip is its own small window.
+     */
     private fun updateTrigger() {
-        val enabled = prefs.getBoolean(Prefs.PANEL_ENABLED, true) && isPortrait()
-        if (!enabled) {
-            triggerView?.let { runCatching { wm.removeView(it) } }
-            triggerView = null
-            return
-        }
+        val portrait = isPortrait()
         val metrics = wm.currentWindowMetrics
         val statusBar = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
             .coerceAtLeast((24 * dp).toInt())
-        val width = (metrics.bounds.width() * prefs.getInt(Prefs.PANEL_TRIGGER_WIDTH, 40) / 100f).toInt()
-        val lp = overlayParams(width, statusBar, true).apply {
-            gravity = Gravity.TOP or Gravity.END
+        val screenW = metrics.bounds.width()
+        val rightW = (screenW * prefs.getInt(Prefs.PANEL_TRIGGER_WIDTH, 40) / 100f).toInt()
+        triggerView = placeTrigger(
+            triggerView, prefs.getBoolean(Prefs.PANEL_ENABLED, true) && portrait,
+            rightW, statusBar, Gravity.END, panel,
+        )
+        // The left strip stops short of the camera, so taps on the punch still reach the island.
+        val punchLeft = island?.let { (it.punchX - it.visualR - 26 * dp).toInt() } ?: (screenW / 2)
+        val leftW = minOf(screenW - rightW, punchLeft).coerceAtLeast(0)
+        shadeTrigger = placeTrigger(
+            shadeTrigger, prefs.getBoolean(Prefs.SHADE_ENABLED, true) && portrait && leftW > 0,
+            leftW, statusBar, Gravity.START, shade,
+        )
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun placeTrigger(existing: View?, enabled: Boolean, width: Int, height: Int, side: Int, target: ControlPanel?): View? {
+        if (!enabled) {
+            existing?.let { runCatching { wm.removeView(it) } }
+            return null
         }
-        val existing = triggerView
+        val lp = overlayParams(width, height, true).apply { gravity = Gravity.TOP or side }
         if (existing != null) {
             runCatching { wm.updateViewLayout(existing, lp) }
-            return
+            return existing
         }
         val v = View(this)
         var downY = 0f
@@ -248,15 +268,17 @@ class IslandAccessibilityService : AccessibilityService() {
                     if (!fired && e.rawY - downY > 10 * dp) {
                         fired = true
                         v.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
-                        // The panel follows the finger (ColorOS-style) when that's on.
-                        if (prefs.getBoolean(Prefs.PANEL_FOLLOW, true)) panel?.beginDrag() else panel?.show()
+                        // Only one of the two at a time.
+                        (if (target === panel) shade else panel)?.hideNow()
+                        // It follows the finger (ColorOS-style) when that's on.
+                        if (prefs.getBoolean(Prefs.PANEL_FOLLOW, true)) target?.beginDrag() else target?.show()
                     }
-                    if (fired) panel?.dragTo(e.rawY - downY)
+                    if (fired) target?.dragTo(e.rawY - downY)
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     tracker?.addMovement(e)
                     tracker?.computeCurrentVelocity(1000)
-                    if (fired) panel?.endDrag(tracker?.yVelocity ?: 0f, e.actionMasked == MotionEvent.ACTION_CANCEL)
+                    if (fired) target?.endDrag(tracker?.yVelocity ?: 0f, e.actionMasked == MotionEvent.ACTION_CANCEL)
                     tracker?.recycle()
                     tracker = null
                 }
@@ -264,7 +286,7 @@ class IslandAccessibilityService : AccessibilityService() {
             true
         }
         wm.addView(v, lp)
-        triggerView = v
+        return v
     }
 
     // ---- island ------------------------------------------------------------------------------
@@ -328,7 +350,13 @@ class IslandAccessibilityService : AccessibilityService() {
 
     /** For the quick actions. */
     fun showPanel() {
+        shade?.hideNow()
         panel?.show()
+    }
+
+    fun showShade() {
+        panel?.hideNow()
+        shade?.show()
     }
 
     private fun autoCloseMs() = prefs.getInt(Prefs.AUTO_CLOSE, 12) * 1000L

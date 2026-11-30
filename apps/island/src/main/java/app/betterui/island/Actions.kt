@@ -77,7 +77,11 @@ object Actions {
             }
             SCREENSHOT -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
             LOCK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
-            NOTIFICATIONS -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
+            NOTIFICATIONS -> if (Prefs.get(service).getBoolean(Prefs.SHADE_ENABLED, true)) {
+                service.showShade()
+            } else {
+                service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
+            }
             PANEL -> service.showPanel()
             PLAY_PAUSE -> media?.playPause()
             ASSISTANT -> start(service, Intent(Intent.ACTION_VOICE_COMMAND))

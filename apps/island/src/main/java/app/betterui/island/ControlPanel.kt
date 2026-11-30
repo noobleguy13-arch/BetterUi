@@ -59,7 +59,14 @@ import kotlin.math.hypot
  * system panel or page. Torch, Do not disturb, auto-rotate, brightness and volume work directly
  * (the last three need the matching permission, which the app asks for).
  */
-class ControlPanel(private val service: AccessibilityService, private val media: MediaWatcher) {
+class ControlPanel(
+    private val service: AccessibilityService,
+    private val media: MediaWatcher,
+    /** The quick panel (top right) or the notification shade (top left). */
+    private val kind: Kind = Kind.QUICK,
+) {
+    enum class Kind { QUICK, NOTIFICATIONS }
+
 
     private val ctx: Context = service
     private val wm = ctx.getSystemService(WindowManager::class.java)
@@ -178,9 +185,35 @@ class ControlPanel(private val service: AccessibilityService, private val media:
         if (root != null) return
         PanelStyle.apply(prefs)
         val r = PanelRoot(ctx) { hide() }
-        val c = buildContent()
-        r.addView(c, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
-        r.content = c
+        val c = if (kind == Kind.NOTIFICATIONS) buildShade() else buildContent()
+        // Scrolls inside the panel, so a drag never falls through to the system shade.
+        val sc = android.widget.ScrollView(ctx).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipChildren = false
+            clipToPadding = false
+            addView(c)
+        }
+        r.addView(sc, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+        r.content = sc
+        if (kind == Kind.NOTIFICATIONS) {
+            // One UI's "Notification settings" pill, bottom left.
+            val pill = text(16f, 700).apply {
+                text = "Notification settings"
+                gravity = Gravity.CENTER
+                setPadding(px(22f), 0, px(22f), 0)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 24f * dp
+                    setColor(0x99202020.toInt())
+                }
+                setOnClickListener { startAndClose(Intent("android.settings.NOTIFICATION_SETTINGS")) }
+            }
+            val nav = wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.navigationBars()).bottom
+            r.addView(row(pill, 1f), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(46f), Gravity.BOTTOM or Gravity.START).apply {
+                leftMargin = px(16f)
+                bottomMargin = nav + px(22f)
+            })
+        }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -298,8 +331,14 @@ class ControlPanel(private val service: AccessibilityService, private val media:
         val r = root ?: return
         val lp = r.layoutParams as? WindowManager.LayoutParams ?: return
         val q = p.coerceIn(0f, 1f)
-        val blur = (maxBlurPx * q).toInt()
-        val dim = maxDim * q
+        val solid = prefs.getString(Prefs.PANEL_BACKDROP, Prefs.BACKDROP_BLUR) == Prefs.BACKDROP_SOLID
+        if (solid) {
+            // A solid colour behind everything: nothing from the app below shows through.
+            val color = prefs.getInt(Prefs.PANEL_SOLID_COLOR, 0xFF0E0E10.toInt())
+            r.setBackgroundColor(android.graphics.Color.argb((255 * q).toInt(), android.graphics.Color.red(color), android.graphics.Color.green(color), android.graphics.Color.blue(color)))
+        }
+        val blur = if (solid) 0 else (maxBlurPx * q).toInt()
+        val dim = if (solid) 0f else maxDim * q
         // Only touch the window when the values really change, to keep the drag smooth.
         if (kotlin.math.abs(blur - lastBlur) < 3 && kotlin.math.abs(dim - lastDim) < 0.02f && q in 0.01f..0.99f) return
         lastBlur = blur
@@ -564,6 +603,41 @@ class ControlPanel(private val service: AccessibilityService, private val media:
         return c
     }
 
+    /** The notification shade (NOTIFICATION_PANEL capture): time and date, then the cards. */
+    private fun buildShade(): LinearLayout {
+        rows.clear()
+        tiles.clear()
+        refreshables.clear()
+        val status = wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top / dp
+        val c = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(16f), px(maxOf(67f, status + 20f)), px(16f), px(96f))
+            clipChildren = false
+            clipToPadding = false
+        }
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(10f), 0, px(2f), 0)
+            minimumHeight = px(48f)
+        }
+        header.addView(text(22f, 700).apply { text = DateFormat.getTimeFormat(ctx).format(Date()) })
+        header.addView(text(14f, 700).apply {
+            text = DateFormat.format("EEE d MMM", Date())
+            setPadding(px(6f), px(4f), 0, 0)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        c.addView(row(header, 0f))
+        val ns = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+        }
+        notificationSlot = ns
+        c.addView(ns, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) })
+        bindNotifications()
+        if (rows.size == 1) row(ns, 0.3f)
+        return c
+    }
+
     /** One UI's media card: play glyph top-left, output top-right, prev/play/next ~92dp down. */
     private fun bindMedia() {
         val slot = mediaSlot ?: return
@@ -618,22 +692,35 @@ class ControlPanel(private val service: AccessibilityService, private val media:
     private fun bindNotifications() {
         val slot = notificationSlot ?: return
         slot.removeAllViews()
+        rows.removeAll { it.parent == null && it !== root }
         if (MediaListenerService.instance == null) {
             slot.addView(text(13f, 400, 170).apply { text = "Allow notification access in BetterUi Island to see notifications here."; maxLines = 3 })
             return
         }
+        val shade = kind == Kind.NOTIFICATIONS
         val items = MediaListenerService.currentNotifications()
-            .filter { it.packageName != ctx.packageName && !it.isOngoing }
+            .filter { it.packageName != ctx.packageName && (shade || !it.isOngoing) }
+            .filter { (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0 }
             .filter { it.notification.extras.getCharSequence(Notification.EXTRA_TITLE) != null }
-            .sortedByDescending { it.postTime }
-            .take(8)
-        if (items.isEmpty()) return
+            .sortedWith(compareByDescending<android.service.notification.StatusBarNotification> { it.isOngoing }.thenByDescending { it.postTime })
+            .take(if (shade) 40 else 8)
+        if (items.isEmpty()) {
+            if (shade) {
+                // One UI: "No notifications", centred on the screen.
+                val h = ctx.resources.displayMetrics.heightPixels
+                slot.addView(text(17f, 700, 225).apply {
+                    text = "No notifications"
+                    gravity = Gravity.CENTER
+                }, LinearLayout.LayoutParams(-1, (h * 0.62f).toInt()))
+            }
+            return
+        }
         val head = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(px(6f), 0, px(6f), px(6f))
         }
-        head.addView(text(14f, 600).apply { text = "Notifications" }, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(text(14f, 600).apply { text = if (shade) "" else "Notifications" }, LinearLayout.LayoutParams(0, -2, 1f))
         head.addView(
             text(14f, 600, 210).apply {
                 text = "Clear"
@@ -641,7 +728,8 @@ class ControlPanel(private val service: AccessibilityService, private val media:
             },
         )
         slot.addView(head)
-        for (sbn in items) {
+        val pm = ctx.packageManager
+        for ((index, sbn) in items.withIndex()) {
             val n = sbn.notification
             val card = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -664,11 +752,35 @@ class ControlPanel(private val service: AccessibilityService, private val media:
                 orientation = LinearLayout.VERTICAL
                 setPadding(px(10f), 0, 0, 0)
             }
-            col.addView(text(14f, 600).apply { text = n.extras.getCharSequence(Notification.EXTRA_TITLE) })
+            // App name · time, like One UI's notification header.
+            val app = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(sbn.packageName, 0)) }.getOrDefault(sbn.packageName)
+            val time = android.text.format.DateUtils.getRelativeTimeSpanString(sbn.postTime, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS)
+            col.addView(text(12f, 500, 170).apply { text = "$app · $time" })
+            col.addView(text(14.5f, 600).apply {
+                text = n.extras.getCharSequence(Notification.EXTRA_TITLE)
+                setPadding(0, px(3f), 0, 0)
+            })
             n.extras.getCharSequence(Notification.EXTRA_TEXT)?.let { body ->
                 col.addView(text(13f, 400, 200).apply { text = body; maxLines = 2 })
             }
             card.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            n.getLargeIcon()?.let { large ->
+                card.addView(ImageView(ctx).apply {
+                    runCatching { setImageIcon(large) }
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    clipToOutline = true
+                    outlineProvider = object : android.view.ViewOutlineProvider() {
+                        override fun getOutline(view: View, outline: android.graphics.Outline) {
+                            outline.setRoundRect(0, 0, view.width, view.height, 10f * dp)
+                        }
+                    }
+                }, LinearLayout.LayoutParams(px(40f), px(40f)).apply { leftMargin = px(10f) })
+            }
+            if (sbn.isClearable) {
+                // Swipe a card sideways to dismiss it.
+                card.setOnTouchListener(SwipeToDismiss(card) { runCatching { MediaListenerService.instance?.cancelNotification(sbn.key) } })
+            }
+            if (shade) row(card, (0.1f + index * 0.08f).coerceAtMost(0.9f))
             slot.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8f) })
         }
     }
@@ -828,7 +940,8 @@ class ControlPanel(private val service: AccessibilityService, private val media:
         override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> downY = ev.y
-                MotionEvent.ACTION_MOVE -> if (downY - ev.y > slop) return true
+                // Swiping up closes, unless the list still has more to scroll.
+                MotionEvent.ACTION_MOVE -> if (downY - ev.y > slop && content?.canScrollVertically(1) != true) return true
             }
             return false
         }
@@ -844,6 +957,47 @@ class ControlPanel(private val service: AccessibilityService, private val media:
                 }
             }
             return true
+        }
+    }
+
+    /** Horizontal swipe on a notification card dismisses it. */
+    private class SwipeToDismiss(private val v: View, private val onDismiss: () -> Unit) : View.OnTouchListener {
+        private var downX = 0f
+        private var downY = 0f
+        private var swiping = false
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouch(view: View, e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX
+                    downY = e.rawY
+                    swiping = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX
+                    if (!swiping && kotlin.math.abs(dx) > 24 * v.resources.displayMetrics.density && kotlin.math.abs(dx) > kotlin.math.abs(e.rawY - downY)) {
+                        swiping = true
+                        v.parent.requestDisallowInterceptTouchEvent(true)
+                    }
+                    if (swiping) {
+                        v.translationX = dx
+                        v.alpha = 1f - (kotlin.math.abs(dx) / v.width).coerceIn(0f, 0.8f)
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (swiping) {
+                    val dx = e.rawX - downX
+                    if (kotlin.math.abs(dx) > v.width * 0.35f && e.actionMasked == MotionEvent.ACTION_UP) {
+                        v.animate().translationX(if (dx > 0) v.width.toFloat() else -v.width.toFloat()).alpha(0f).setDuration(160)
+                            .withEndAction(onDismiss).start()
+                    } else {
+                        v.animate().translationX(0f).alpha(1f).setDuration(200).start()
+                    }
+                    return true
+                }
+            }
+            return false
         }
     }
 
