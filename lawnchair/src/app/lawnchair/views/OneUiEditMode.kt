@@ -108,6 +108,14 @@ object OneUiEditMode {
         }
     }
 
+    /** BetterUi: the Themes slot opens Adjust (app-open animation, refresh rate). */
+    internal fun openAdjust(launcher: Launcher) {
+        launcher.startActivity(
+            Intent(launcher, app.lawnchair.adjust.AdjustActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+
     internal fun openThemes(launcher: Launcher, v: View) {
         val intent = launcher.packageManager.getLaunchIntentForPackage(GALAXY_THEMES_PACKAGE)
         if (intent != null) {
@@ -176,7 +184,7 @@ class OneUiEditBottomBar @JvmOverloads constructor(
             OptionsPopupView.startWallpaperPicker(it)
         }
         findViewById<View>(R.id.oneui_edit_themes).setOnClickListener {
-            OneUiEditMode.openThemes(Launcher.getLauncher(context), it)
+            OneUiEditMode.openAdjust(Launcher.getLauncher(context))
         }
         findViewById<View>(R.id.oneui_edit_widgets).setOnClickListener {
             OptionsPopupView.onWidgetsClicked(it)

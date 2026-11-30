@@ -436,6 +436,17 @@ class LawnchairLauncher : QuickstepLauncher() {
     }
 
     override fun getActivityLaunchOptions(v: View?, item: ItemInfo?): ActivityOptionsWrapper {
+        // BetterUi Adjust: tuned app-open animation (speed, curve, start point).
+        if (v != null) {
+            app.lawnchair.adjust.Adjust.launchOptions(this, v)?.let { options ->
+                Utilities.allowBGLaunch(options)
+                if (Utilities.ATLEAST_T) {
+                    options.splashScreenStyle = SplashScreen.SPLASH_SCREEN_STYLE_ICON
+                }
+                options.launchDisplayId = v.display?.displayId ?: Display.DEFAULT_DISPLAY
+                return ActivityOptionsWrapper(options, RunnableList())
+            }
+        }
         return runCatching {
             super.getActivityLaunchOptions(v, item)
         }.getOrElse {
@@ -478,6 +489,7 @@ class LawnchairLauncher : QuickstepLauncher() {
 
     override fun onResume() {
         super.onResume()
+        app.lawnchair.adjust.Adjust.applyRefreshRate(this)
         restartIfPending()
         refreshPredictionContainersFromModel()
 

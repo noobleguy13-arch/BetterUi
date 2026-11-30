@@ -183,7 +183,7 @@
                     android:layout_width="26dp"
                     android:layout_height="26dp"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_palette"
+                    android:src="@drawable/ic_oneui_adjust"
                     android:tint="#FFFFFFFF" />
 
                 <TextView
