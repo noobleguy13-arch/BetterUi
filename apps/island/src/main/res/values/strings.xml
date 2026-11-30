@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BetterUi Island</string>
+    <string name="accessibility_description">Draws the BetterUi music island next to the camera cutout and the BetterUi control panel. It reads no screen content.</string>
+</resources>
