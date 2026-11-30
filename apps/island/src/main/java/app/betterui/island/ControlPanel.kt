@@ -119,6 +119,9 @@ class ControlPanel(
     /** Opens without a finger (quick action, or "follow the finger" off). */
     fun show() {
         if (root != null && !closing) return
+        // Reopened mid-close: stop the closing animation, or its end would remove the panel.
+        content?.animate()?.cancel()
+        anim?.cancel()
         attach()
         if (style == Prefs.ANIM_POUR) {
             content?.let { c -> c.alpha = 0f; c.post { pourIn(c) } }

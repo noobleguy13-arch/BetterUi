@@ -241,6 +241,10 @@ class IslandAccessibilityService : AccessibilityService() {
             }
             override fun onLongPress(e: MotionEvent) = onIslandLongPress(e.rawX, e.rawY)
         })
+        // A pull down on the island drags a panel down with the finger, at any speed: right of
+        // the camera the control panel, left of it the shade, on the camera the swipe action
+        // when that is the panel or the shade. A quick flick still runs any other swipe action.
+        val pull = Pull(touch, flickOpens = false) { pullTargetAt(it) }
         touch.setOnTouchListener { _, e ->
             // With the record out, a touch anywhere else on the screen puts it away (the touch
             // still reaches whatever is under it).
@@ -248,7 +252,15 @@ class IslandAccessibilityService : AccessibilityService() {
                 island?.takeIf { it.isDiscOpen }?.close()
                 true
             } else {
-                detector.onTouchEvent(e)
+                val wasPulling = pull.pulling
+                pull.onTouch(e, start = !(island?.isDiscOpen ?: false))
+                if (pull.pulling && !wasPulling) {
+                    // Hand the gesture over: the detector must not also tap or fling.
+                    val cancel = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
+                    detector.onTouchEvent(cancel)
+                    cancel.recycle()
+                }
+                if (pull.pulling || wasPulling) true else detector.onTouchEvent(e)
             }
         }
         wm.addView(touch, overlayParams(1, 1, false).apply {
@@ -344,42 +356,97 @@ class IslandAccessibilityService : AccessibilityService() {
             return existing
         }
         val v = View(this)
-        var downY = 0f
-        var fired = false
-        var tracker: VelocityTracker? = null
+        val pull = Pull(v) { target }
         v.setOnTouchListener { _, e ->
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downY = e.rawY
-                    fired = false
-                    tracker?.recycle()
-                    tracker = VelocityTracker.obtain().also { it.addMovement(e) }
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    tracker?.addMovement(e)
-                    if (!fired && e.rawY - downY > 10 * dp) {
-                        fired = true
-                        v.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
-                        // Only one of the two at a time.
-                        (if (target === panel) shade else panel)?.hideNow()
-                        // It follows the finger (ColorOS-style) when that's on.
-                        if (prefs.getBoolean(Prefs.PANEL_FOLLOW, true)) target?.beginDrag() else target?.show()
-                    }
-                    if (fired) target?.dragTo(e.rawY - downY)
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    tracker?.addMovement(e)
-                    tracker?.computeCurrentVelocity(1000)
-                    if (fired) target?.endDrag(tracker?.yVelocity ?: 0f, e.actionMasked == MotionEvent.ACTION_CANCEL)
-                    tracker?.recycle()
-                    tracker = null
-                }
-            }
+            pull.onTouch(e, start = true)
             true
         }
         wm.addView(v, lp)
         triggerAdded = true
         return v
+    }
+
+    /** Which panel a pull on the island at screen x opens, or null for none. */
+    private fun pullTargetAt(x: Float): ControlPanel? {
+        val isl = island ?: return null
+        val onCamera = abs(x - isl.punchX) <= isl.visualR + 14 * dp
+        if (!onCamera) {
+            return if (x > isl.punchX) panel.takeIf { prefs.getBoolean(Prefs.PANEL_ENABLED, true) }
+            else shade.takeIf { prefs.getBoolean(Prefs.SHADE_ENABLED, true) }
+        }
+        return when (Actions.get(this, Prefs.ACTION_SWIPE_DOWN)) {
+            Actions.PANEL -> panel
+            Actions.NOTIFICATIONS -> shade.takeIf { prefs.getBoolean(Prefs.SHADE_ENABLED, true) }
+            else -> null
+        }
+    }
+
+    /**
+     * Drives a panel from a pull down. It starts after a short, mostly downward travel, so a
+     * slow scroll opens the panel as surely as a flick, and the panel then follows the finger.
+     */
+    private inner class Pull(
+        private val view: View,
+        /** Whether a flick too short to start the pull opens the panel (the island has its own fling). */
+        private val flickOpens: Boolean = true,
+        private val targetAt: (Float) -> ControlPanel?,
+    ) {
+        private var downX = 0f
+        private var downY = 0f
+        private var target: ControlPanel? = null
+        private var tracker: VelocityTracker? = null
+        var pulling = false
+            private set
+        private var armed = false
+
+        fun onTouch(e: MotionEvent, start: Boolean) {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX
+                    downY = e.rawY
+                    pulling = false
+                    armed = start
+                    target = null
+                    tracker?.recycle()
+                    tracker = VelocityTracker.obtain().also { it.addMovement(e) }
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    tracker?.addMovement(e)
+                    val dy = e.rawY - downY
+                    val dx = e.rawX - downX
+                    if (armed && !pulling && dy > 6 * dp && dy > abs(dx) * 0.8f) {
+                        armed = false
+                        val t = targetAt(downX) ?: return
+                        target = t
+                        pulling = true
+                        view.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
+                        // Only one of the two at a time.
+                        (if (t === panel) shade else panel)?.hideNow()
+                        // It follows the finger (ColorOS-style) when that's on.
+                        if (prefs.getBoolean(Prefs.PANEL_FOLLOW, true)) t.beginDrag() else t.show()
+                    }
+                    if (pulling) target?.dragTo(dy)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    tracker?.addMovement(e)
+                    tracker?.computeCurrentVelocity(1000)
+                    val vy = tracker?.yVelocity ?: 0f
+                    if (pulling) {
+                        target?.endDrag(vy, e.actionMasked == MotionEvent.ACTION_CANCEL)
+                    } else if (flickOpens && armed && e.actionMasked == MotionEvent.ACTION_UP && vy > 300 * dp && e.rawY - downY > 2 * dp) {
+                        // A flick too short to have started the pull still opens it.
+                        targetAt(downX)?.let { t ->
+                            (if (t === panel) shade else panel)?.hideNow()
+                            t.show()
+                        }
+                    }
+                    pulling = false
+                    armed = false
+                    tracker?.recycle()
+                    tracker = null
+                }
+            }
+        }
     }
 
     // ---- island ------------------------------------------------------------------------------
