@@ -37,12 +37,23 @@ object PanelStyle {
     var refraction = 0.5f
     /** How much the see-through glass body is darkened, for readable white text on top. */
     var glassDim = 0.45f
+    // GlassLayer's glass style (1 = its default, up to 2).
+    var blur = 1f
+    var refract = 1f
+    var reflect = 1f
+    var rim = 1f
+    var shadow = 1f
 
     fun apply(p: android.content.SharedPreferences) {
         val opacity = p.getInt(Prefs.PANEL_GLASS, 15).coerceIn(0, 100)
         surface = Color.argb((255 * opacity / 100f).toInt(), 0, 0, 0)
         refraction = p.getInt(Prefs.PANEL_REFRACTION, 50) / 100f
         glassDim = (0.3f + opacity / 100f).coerceIn(0f, 0.9f)
+        blur = p.getInt(Prefs.GLASS_BLUR, 100) / 100f
+        refract = p.getInt(Prefs.GLASS_REFRACT, 100) / 100f
+        reflect = p.getInt(Prefs.GLASS_REFLECT, 100) / 100f
+        rim = p.getInt(Prefs.GLASS_RIM, 100) / 100f
+        shadow = p.getInt(Prefs.GLASS_SHADOW, 100) / 100f
         edge = Color.argb((255 * (0.06f + 0.16f * refraction)).toInt(), 255, 255, 255)
     }
 }
@@ -109,11 +120,11 @@ private class GlassCard(
     override fun draw(canvas: Canvas) {
         rect.set(bounds)
         (callback as? View)?.let { host ->
-            PanelGlass.drawBody(canvas, host, rect, radius, PanelStyle.refraction, PanelStyle.glassDim)
+            PanelGlass.drawBody(canvas, host, rect, radius, PanelStyle.refract * 0.5f, PanelStyle.glassDim)
         }
         base.bounds = bounds
         base.draw(canvas)
-        if (!shader.draw(canvas, rect, radius, dp, 0.35f + 0.9f * PanelStyle.refraction, 0.4f + PanelStyle.refraction)) {
+        if (!shader.draw(canvas, rect, radius, dp, PanelStyle.rim, PanelStyle.reflect, PanelStyle.shadow, PanelStyle.refract)) {
             fallback.draw(canvas)
         }
     }
@@ -244,11 +255,11 @@ class PillTile(context: Context, val spec: TileSpec, private val bareGlyph: Bool
         val h = height.toFloat()
         val w = if (compact) h else width.toFloat()
         rect.set(0f, 0f, w, h)
-        PanelGlass.drawBody(canvas, this, rect, h / 2f, PanelStyle.refraction, PanelStyle.glassDim)
+        PanelGlass.drawBody(canvas, this, rect, h / 2f, PanelStyle.refract * 0.5f, PanelStyle.glassDim)
         bg.color = PanelStyle.surface
         canvas.drawRoundRect(rect, h / 2f, h / 2f, bg)
         edge.color = PanelStyle.edge
-        if (!glassShader.draw(canvas, rect, h / 2f, dp, 0.35f + 0.9f * PanelStyle.refraction, 0.4f + PanelStyle.refraction)) {
+        if (!glassShader.draw(canvas, rect, h / 2f, dp, PanelStyle.rim, PanelStyle.reflect, PanelStyle.shadow, PanelStyle.refract)) {
             rect.inset(0.5f, 0.5f)
             canvas.drawRoundRect(rect, h / 2f, h / 2f, edge)
         }

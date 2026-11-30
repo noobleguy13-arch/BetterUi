@@ -311,7 +311,16 @@ class SetupActivity : Activity() {
                 "it starts and shows its recording icon. Nothing is saved or sent. Until it's started (or after Android " +
                 "stops it, e.g. when the phone locks), the panel uses the solid colour above.",
         )
-        caption(list, "Glass")
+        caption(list, "Glass style")
+        card(list) {
+            // Same knobs as GlassLayer's "Glass style" page, 0 to 200% (100% = its default look).
+            slider(it, "Blur", Prefs.GLASS_BLUR, 100, 0, 200, "%")
+            slider(it, "Refraction", Prefs.GLASS_REFRACT, 100, 0, 200, "%")
+            slider(it, "Reflection", Prefs.GLASS_REFLECT, 100, 0, 200, "%")
+            slider(it, "Rim", Prefs.GLASS_RIM, 100, 0, 200, "%")
+            slider(it, "Shadow", Prefs.GLASS_SHADOW, 100, 0, 200, "%")
+        }
+        caption(list, "Background")
         card(list) {
             slider(it, "Background blur", Prefs.PANEL_BLUR, 50, 0, 100, "%")
             slider(it, "Background dim", Prefs.PANEL_DIM, 40, 0, 100, "%")

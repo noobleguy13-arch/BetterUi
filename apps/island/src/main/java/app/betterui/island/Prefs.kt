@@ -79,6 +79,12 @@ object Prefs {
     const val BACKDROP_SOLID = "solid"
     /** See-through liquid glass: the screen behind, frosted and bent by the cards (screen capture). */
     const val BACKDROP_GLASS = "glass"
+    // GlassLayer's glass style, each 0..200% (100 = GlassLayer's default).
+    const val GLASS_BLUR = "glass_style_blur"
+    const val GLASS_REFRACT = "glass_style_refraction"
+    const val GLASS_REFLECT = "glass_style_reflection"
+    const val GLASS_RIM = "glass_style_rim"
+    const val GLASS_SHADOW = "glass_style_shadow"
     const val PANEL_SOLID_COLOR = "panel_solid_color"
 
     // Notification shade.

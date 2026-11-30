@@ -31,7 +31,12 @@ class GlassShader {
      * [strength] scales the rim and reflection (1 = GlassLayer's default look), [bend] scales the
      * width of the curved band (the "refraction" setting in BetterUi).
      */
-    fun draw(canvas: Canvas, rect: RectF, radius: Float, density: Float, strength: Float, bend: Float = 1f): Boolean {
+    fun draw(canvas: Canvas, rect: RectF, radius: Float, density: Float, strength: Float, bend: Float = 1f): Boolean =
+        draw(canvas, rect, radius, density, strength, strength, strength, bend)
+
+    /** GlassLayer's separate style knobs: [rim], [reflection] and [shadow] (1 = its default). */
+    fun draw(canvas: Canvas, rect: RectF, radius: Float, density: Float, rim: Float, reflection: Float, shadow: Float, bend: Float): Boolean {
+        val strength = maxOf(rim, reflection, shadow)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !canvas.isHardwareAccelerated) return false
         if (rect.width() < 1f || rect.height() < 1f || strength <= 0f) return true
         val s = (shader as? RuntimeShader) ?: try {
@@ -49,9 +54,9 @@ class GlassShader {
         s.setFloatUniform("radius", r)
         s.setFloatUniform("edge", edge)
         s.setFloatUniform("rimWidth", (RIM_WIDTH_DP * density).coerceAtLeast(1f))
-        s.setFloatUniform("rim", strength)
-        s.setFloatUniform("reflection", strength)
-        s.setFloatUniform("shadow", strength)
+        s.setFloatUniform("rim", rim)
+        s.setFloatUniform("reflection", reflection)
+        s.setFloatUniform("shadow", shadow)
         s.setFloatUniform("lightDir", LIGHT_X, LIGHT_Y)
         paint.shader = s
         canvas.drawRoundRect(rect, r, r, paint)

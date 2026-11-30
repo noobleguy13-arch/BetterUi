@@ -101,7 +101,7 @@ object PanelGlass {
         s.setFloatUniform("refraction", edge * (0.5f + 1.2f * refraction))
         s.setFloatUniform("dispersion", 0.06f)
         s.setFloatUniform("saturation", 1.15f)
-        s.setFloatUniform("frost", 14f * density)
+        s.setFloatUniform("frost", 14f * density * PanelStyle.blur)
         s.setFloatUniform("dim", dimAlpha.coerceIn(0f, 1f))
         paint.shader = s
         canvas.drawRoundRect(rect, r, r, paint)
