@@ -111,6 +111,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         recordScale = p.getInt(Prefs.RECORD_SIZE, 100) / 100f
         glass = p.getBoolean(Prefs.ISLAND_GLASS, true)
         refraction = p.getInt(Prefs.ISLAND_REFRACTION, 50) / 100f
+        pill.captureGlass = p.getString(Prefs.ISLAND_GLASS_MODE, Prefs.GLASS_SMOKED) == Prefs.GLASS_CAPTURE
         bigPunchPx = p.getInt(Prefs.BIG_PUNCH, 0) * dp / 2f
         calibrating = p.getBoolean(Prefs.CALIBRATING, false)
         black.color = fillColor
@@ -314,8 +315,18 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         }
     }
 
+    /** A new screen capture frame: redraw while the pill shows see-through glass. */
+    private val onFrame: () -> Unit = { if (pill.liveGlass) invalidate() }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        CaptureHub.addListener(onFrame)
+    }
+
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        CaptureHub.removeListener(onFrame)
+        CaptureHub.wanted = false
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         running = false
     }

@@ -13,3 +13,7 @@ integration and root screen capture are not included: BetterUi is rootless.
 ## AndroidLiquidGlass
 GlassLayer builds on AndroidLiquidGlass by Kyant, https://github.com/Kyant0/AndroidLiquidGlass,
 licensed under the Apache License 2.0. See `third_party/glasslayer/LICENSE-AndroidLiquidGlass-Apache-2.0.txt`.
+
+The island's see-through glass (`apps/island/.../CaptureGlass.kt`, `RefractShader`) adapts
+GlassLayer's refraction pass (dispersion, saturation, edge band). GlassLayer captures the screen
+with root; BetterUi uses Android's MediaProjection with the user's consent instead.

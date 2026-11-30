@@ -26,6 +26,10 @@ object Prefs {
     const val AUTO_CLOSE = "auto_close"
     const val ISLAND_GLASS = "island_glass"
     const val ISLAND_REFRACTION = "island_refraction"
+    /** Pill glass: [GLASS_SMOKED] (no permissions) or [GLASS_CAPTURE] (see-through, uses screen capture). */
+    const val ISLAND_GLASS_MODE = "island_glass_mode"
+    const val GLASS_SMOKED = "smoked"
+    const val GLASS_CAPTURE = "capture"
 
     // The camera punch.
     /** Punch size calibration, percent of the cutout's reported size. */

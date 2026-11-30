@@ -251,7 +251,13 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     // ---- drawing -----------------------------------------------------------------------------
 
     fun draw(canvas: Canvas) {
-        if (w.value <= pr * 2f + 0.5f && shown == null) return
+        if (w.value <= pr * 2f + 0.5f && shown == null) {
+            if (liveGlass) {
+                liveGlass = false
+                CaptureHub.wanted = false
+            }
+            return
+        }
         bounds(rect)
         val radius = minOf(rect.height() / 2f, 34f * dp)
         // Glass: a smoked, slightly see-through body (85%) so the pill reads as a lens, not a hole.
@@ -278,9 +284,27 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     }
 
     private val glassShader = GlassShader()
+    private val refractShader = RefractShader()
+    private val screenLoc = IntArray(2)
+    /** See-through glass (screen capture) chosen in settings. Falls back to smoked when not running. */
+    var captureGlass = false
+    /** True while the pill is drawing see-through glass, so new capture frames redraw it. */
+    var liveGlass = false
+        private set
     private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private fun drawGlass(canvas: Canvas, r: RectF, radius: Float) {
+        // See-through: the screen around the pill bends into its edge (GlassLayer refraction).
+        val frame = CaptureHub.frame
+        val live = captureGlass && CaptureHub.running
+        if (live != liveGlass) {
+            liveGlass = live
+            CaptureHub.wanted = live
+        }
+        if (live && frame != null && CaptureHub.screenWidth == host.context.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds.width()) {
+            host.getLocationOnScreen(screenLoc)
+            refractShader.draw(canvas, r, radius, dp, frame, screenLoc[0].toFloat(), screenLoc[1].toFloat(), refraction)
+        }
         // Inner sheen: light pooling under the top of the lens.
         sheen.shader = LinearGradient(
             0f, r.top, 0f, r.top + minOf(r.height(), 60f * dp),

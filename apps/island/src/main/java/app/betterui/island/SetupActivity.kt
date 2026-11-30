@@ -9,6 +9,7 @@ import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Build
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.Typeface
@@ -178,10 +179,40 @@ class SetupActivity : Activity() {
         }
         caption(list, "Liquid glass")
         card(list) {
-            switch(it, "Glass edge", "A lit rim, like light through a glass lens", Prefs.ISLAND_GLASS, true)
+            switch(it, "Glass", "Liquid glass on the pill (punches stay plain black)", Prefs.ISLAND_GLASS, true)
+            choice(
+                it, "Glass type", Prefs.ISLAND_GLASS_MODE, Prefs.GLASS_SMOKED,
+                listOf(
+                    Prefs.GLASS_SMOKED to "Smoked (no permissions)",
+                    Prefs.GLASS_CAPTURE to "See-through (uses screen capture)",
+                ),
+            )
             slider(it, "Refraction", Prefs.ISLAND_REFRACTION, 50, 0, 100, "%")
+            if (prefs.getString(Prefs.ISLAND_GLASS_MODE, Prefs.GLASS_SMOKED) == Prefs.GLASS_CAPTURE) {
+                if (CaptureHub.running) {
+                    button(it, "Stop see-through glass") {
+                        CaptureService.stop(this)
+                        it.postDelayed({ show(stack[stack.size - 1], 0) }, 300)
+                    }
+                } else {
+                    button(it, "Start see-through glass") {
+                        if (Build.VERSION.SDK_INT >= 33 &&
+                            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) {
+                            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 3)
+                        }
+                        startActivity(Intent(this, CaptureConsentActivity::class.java))
+                    }
+                }
+            }
         }
-        tip(list, "The island stays solid so it blends into the real camera hole. Glass adds the lit edge on top.")
+        tip(
+            list,
+            "Smoked: a dark lens with GlassLayer's lit rim. See-through: the screen around the pill bends into its " +
+                "edge, like real glass. It needs Android's screen capture, so Android asks each time it starts and shows " +
+                "its recording icon. Nothing is saved or sent. If Android stops it (for example when the phone locks), " +
+                "the pill falls back to smoked until you start it again.",
+        )
         return scroll(list)
     }
 
