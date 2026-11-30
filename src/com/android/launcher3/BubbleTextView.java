@@ -942,7 +942,8 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         }
         float depth = PreferenceCacheExtensionsKt.firstCached(
                 PreferenceManager2.getInstance(getContext()).getIconDepth());
-        if (depth <= 0f) {
+        float glass = app.lawnchair.adjust.Adjust.glassIconLevel(getContext());
+        if (depth <= 0f && glass <= 0f) {
             return;
         }
         getIconBounds(mDepthBounds);
@@ -954,7 +955,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
                 ThemeManager.INSTANCE.get(getContext()).getIconShape(), depth,
                 (getResources().getConfiguration().uiMode
                         & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                        == android.content.res.Configuration.UI_MODE_NIGHT_YES);
+                        == android.content.res.Configuration.UI_MODE_NIGHT_YES, glass);
         canvas.translate(-scrollX, -scrollY);
     }
 

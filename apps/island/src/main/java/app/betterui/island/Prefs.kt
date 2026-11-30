@@ -34,6 +34,8 @@ object Prefs {
     const val PUNCH_OFFSET_Y = "punch_offset_y"
     /** Extra black ring drawn around the real punch so it looks bigger, in dp (0 = off). */
     const val BIG_PUNCH = "big_punch"
+    /** True while the Camera punch settings page is open: the punch is drawn with a bright guide. */
+    const val CALIBRATING = "calibrating"
 
     // Quick actions on the punch.
     const val ACTION_TAP = "action_tap"

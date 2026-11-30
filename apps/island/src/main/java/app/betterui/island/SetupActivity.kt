@@ -55,6 +55,15 @@ class SetupActivity : Activity() {
         open(::mainPage, animate = false)
     }
 
+    override fun onPause() {
+        super.onPause()
+        setCalibrating(false)
+    }
+
+    private fun setCalibrating(on: Boolean) {
+        if (prefs.getBoolean(Prefs.CALIBRATING, false) != on) prefs.edit().putBoolean(Prefs.CALIBRATING, on).apply()
+    }
+
     override fun onResume() {
         super.onResume()
         // Permission states may have changed while the user was in Settings.
@@ -78,9 +87,14 @@ class SetupActivity : Activity() {
     }
 
     /** dir: 1 forward, -1 back, 0 in place. One UI pages slide a little and fade. */
+    /** Set by [punchPage] while it builds, so the island can show its calibration guide. */
+    private var buildingPunchPage = false
+
     private fun show(page: () -> View, dir: Int) {
         val old = if (host.childCount > 0) host.getChildAt(0) else null
+        buildingPunchPage = false
         val v = page()
+        setCalibrating(buildingPunchPage)
         host.addView(v, FrameLayout.LayoutParams(-1, -1))
         if (old != null) {
             if (dir == 0) {
@@ -216,6 +230,7 @@ class SetupActivity : Activity() {
     }
 
     private fun punchPage(): View {
+        buildingPunchPage = true
         val list = pageList()
         titleBar(list, "Camera punch")
         caption(list, "Bigger punch")
@@ -235,7 +250,7 @@ class SetupActivity : Activity() {
                 show(stack[stack.size - 1], 0)
             }
         }
-        tip(list, "Changes show on the real punch right away. Bigger punch draws a black ring around your camera, so it looks like a larger cutout.")
+        tip(list, "While this page is open, a green ring shows the edge of the punch BetterUi draws and a red crosshair marks its centre, so you can line it up even on a black background. With a bigger punch, the orange ring is the calibrated camera hole. Changes show right away.")
         return scroll(list)
     }
 

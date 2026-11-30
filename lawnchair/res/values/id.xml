@@ -27,4 +27,6 @@
     <item type="id" name="qsbIconTintSecondary" />
     <item type="id" name="qsbIconTintTertiary" />
     <item type="id" name="qsbIconTintQuaternary" />
+    <!-- BetterUi: marks the Home dock once its glass setting is applied. -->
+    <item type="id" name="bu_glass_dock" />
 </resources>

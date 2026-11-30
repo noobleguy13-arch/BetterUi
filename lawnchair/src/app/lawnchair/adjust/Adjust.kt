@@ -29,6 +29,9 @@ object Adjust {
     const val KEY_UNLOCK_ANIM = "unlock_anim"
     const val KEY_UNLOCK_SPEED = "unlock_speed"
     const val KEY_ICON_SQUEEZE = "icon_squeeze"
+    const val KEY_GLASS_ICONS = "glass_icons"
+    const val KEY_GLASS_LEVEL = "glass_level"
+    const val KEY_GLASS_DOCK = "glass_dock"
 
     const val CURVE_SMOOTH = 0
     const val CURVE_BOUNCY = 1
@@ -51,10 +54,66 @@ object Adjust {
     fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences("betterui_adjust", Context.MODE_PRIVATE)
 
+    // ---- liquid glass on Home ----------------------------------------------------------------
+
+    @Volatile private var glassLevel = -1f
+    /** Bumped whenever a glass setting changes, so Home knows to redraw. */
+    @Volatile var glassVersion = 0
+        private set
+    private var listening = false
+    private val glassListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == KEY_GLASS_ICONS || key == KEY_GLASS_LEVEL || key == KEY_GLASS_DOCK) {
+            glassLevel = -1f
+            glassVersion++
+        }
+    }
+
+    /** 0 = no glass on icons, up to 1 = strongest. Cheap: called while drawing every icon. */
+    @JvmStatic
+    fun glassIconLevel(context: Context): Float {
+        val cached = glassLevel
+        if (cached >= 0f) return cached
+        val p = prefs(context)
+        if (!listening) {
+            p.registerOnSharedPreferenceChangeListener(glassListener)
+            listening = true
+        }
+        val v = if (p.getBoolean(KEY_GLASS_ICONS, true)) p.getInt(KEY_GLASS_LEVEL, 50) / 100f else 0f
+        glassLevel = v
+        return v
+    }
+
+    private var appliedVersion = -1
+
+    /** Applies the dock platter and redraws icons if a glass setting changed. Call on resume. */
+    fun applyHomeGlass(launcher: com.android.launcher3.Launcher) {
+        glassIconLevel(launcher)
+        if (appliedVersion == glassVersion && launcher.hotseat?.getTag(R.id.bu_glass_dock) != null) return
+        appliedVersion = glassVersion
+        val hotseat = launcher.hotseat ?: return
+        val p = prefs(launcher)
+        hotseat.post {
+            val dock = p.getBoolean(KEY_GLASS_DOCK, false)
+            hotseat.background = if (dock) app.lawnchair.glass.GlassPlatter(launcher, hotseat) else null
+            hotseat.setTag(R.id.bu_glass_dock, dock)
+        }
+        invalidateAll(launcher.dragLayer)
+    }
+
+    private fun invalidateAll(v: View?) {
+        if (v == null) return
+        v.invalidate()
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) invalidateAll(v.getChildAt(i))
+    }
+
     fun speedBucket(speed: Int) = (speed / 20).coerceIn(0, 4)
 
     /** Custom launch animation for a tap on [v], or null to keep the default. */
-    fun launchOptions(activity: Activity, v: View): ActivityOptions? {
+    fun launchOptions(activity: Activity, v: View): ActivityOptions? =
+        launchAnims(activity, v)?.let { (enter, exit) -> ActivityOptions.makeCustomAnimation(activity, enter, exit) }
+
+    /** The (enter, exit) animation resources for a tap on [v], or null to keep the default. */
+    fun launchAnims(activity: Activity, v: View): Pair<Int, Int>? {
         val p = prefs(activity)
         if (!p.getBoolean(KEY_TUNED, true)) return null
         val s = speedBucket(p.getInt(KEY_SPEED, 50))
@@ -76,14 +135,19 @@ object Adjust {
         val exit = res.getIdentifier(exitName, "anim", pkg)
         if (enter == 0) return null
         if (p.getBoolean(KEY_ICON_SQUEEZE, true)) squeeze(v)
-        return ActivityOptions.makeCustomAnimation(activity, enter, exit)
+        return enter to exit
     }
 
     /** The tapped icon gives a quick squeeze, like it's being pulled into the app. */
     private fun squeeze(v: View) {
         v.animate().cancel()
-        v.animate().scaleX(0.86f).scaleY(0.86f).setDuration(110).withEndAction {
-            v.animate().scaleX(1f).scaleY(1f).setStartDelay(220).setDuration(200).start()
+        v.animate().scaleX(0.86f).scaleY(0.86f).setStartDelay(0).setDuration(110).withEndAction {
+            v.animate().scaleX(1f).scaleY(1f).setStartDelay(220).setDuration(200).withEndAction {
+                // Never leave the icon half-squeezed (e.g. Home came back mid-animation).
+                v.scaleX = 1f
+                v.scaleY = 1f
+                v.animate().setStartDelay(0)
+            }.start()
         }.start()
     }
 

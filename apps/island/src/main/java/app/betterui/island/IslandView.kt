@@ -61,6 +61,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     private var recordScale = 1f
     private var glass = false
     private var refraction = 0.5f
+    private var calibrating = false
 
     var phase = Phase.HIDDEN
         private set
@@ -111,6 +112,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         glass = p.getBoolean(Prefs.ISLAND_GLASS, false)
         refraction = p.getInt(Prefs.ISLAND_REFRACTION, 50) / 100f
         bigPunchPx = p.getInt(Prefs.BIG_PUNCH, 0) * dp / 2f
+        calibrating = p.getBoolean(Prefs.CALIBRATING, false)
         black.color = fillColor
 
         val speed = Prefs.speed(p, Prefs.ISLAND_SPEED)
@@ -322,7 +324,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     override fun onDraw(canvas: Canvas) {
         if (!portrait) return
-        if (phase == Phase.HIDDEN && sideR.value <= 0f && discR.value <= 0f && bigPunchPx <= 0f && !pill.isVisible) return
+        if (phase == Phase.HIDDEN && sideR.value <= 0f && discR.value <= 0f && bigPunchPx <= 0f && !pill.isVisible && !calibrating) return
         getLocationOnScreen(loc)
         canvas.save()
         canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
@@ -382,7 +384,30 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         // The pill (Apple style and live events) sits on top of everything.
         pill.draw(canvas)
 
+        if (calibrating) drawCalibrationGuide(canvas, px, py)
+
         canvas.restore()
+    }
+
+    /**
+     * While calibrating: a bright ring on the edge of BetterUi's punch and a crosshair on its
+     * centre, so it can be lined up with the real camera hole even on a black background.
+     */
+    private fun drawCalibrationGuide(canvas: Canvas, px: Float, py: Float) {
+        stroke.strokeWidth = 1.5f * dp
+        // The drawn punch (real size plus the bigger ring).
+        stroke.color = 0xFF30D158.toInt()
+        canvas.drawCircle(px, py, visualR + 0.5f * dp, stroke)
+        // The calibrated real punch, when the bigger ring is on.
+        if (bigPunchPx > 0f) {
+            stroke.color = 0xFFFF9F0A.toInt()
+            canvas.drawCircle(px, py, punchR, stroke)
+        }
+        stroke.color = 0xFFFF375F.toInt()
+        val arm = visualR + 10f * dp
+        canvas.drawLine(px - arm, py, px - visualR - 2f * dp, py, stroke)
+        canvas.drawLine(px + visualR + 2f * dp, py, px + arm, py, stroke)
+        canvas.drawLine(px, py + visualR + 2f * dp, px, py + arm, stroke)
     }
 
     private fun glassRim(canvas: Canvas, cx: Float, cy: Float, r: Float) {

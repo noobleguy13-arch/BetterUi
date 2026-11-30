@@ -1402,6 +1402,38 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         return activityOptions;
     }
 
+    /**
+     * BetterUi: launch options for a custom (resource) app-open animation, wired up like the
+     * stock remote-animation launch so Launcher's launch bookkeeping still completes: the end
+     * callbacks run when the transition finishes or aborts (or when Launcher resumes, whichever
+     * comes first), and the launch cookie ties the task to its icon for the way home.
+     */
+    public ActivityOptionsWrapper makeCustomLaunchOptions(View v, @Nullable ItemInfo item,
+            int enterResId, int exitResId) {
+        RunnableList callbacks = new RunnableList();
+        ActivityOptions options = ActivityOptions.makeCustomAnimation(this, enterResId, exitResId);
+        IRemoteCallback endCallback = completeRunnableListCallback(callbacks, this);
+        options.setOnAnimationAbortListener(endCallback);
+        options.setOnAnimationFinishedListener(endCallback);
+        ItemInfo info = item != null ? item : (v != null && v.getTag() instanceof ItemInfo
+                ? (ItemInfo) v.getTag() : null);
+        if (info != null) {
+            options.setLaunchCookie(StableViewInfo.toLaunchCookie(info));
+        }
+        if (mLastTouchUpTime > 0) {
+            options.setSourceInfo(ActivityOptions.SourceInfo.TYPE_LAUNCHER, mLastTouchUpTime);
+        }
+        if (ATLEAST_T) {
+            options.setSplashScreenStyle(SplashScreen.SPLASH_SCREEN_STYLE_ICON);
+        }
+        options.setLaunchDisplayId(v != null && v.getDisplay() != null
+                ? v.getDisplay().getDisplayId() : DEFAULT_DISPLAY);
+        Utilities.allowBGLaunch(options);
+        addEventCallback(com.android.launcher3.BaseActivity.EVENT_RESUMED,
+                callbacks::executeAllAndDestroy);
+        return new ActivityOptionsWrapper(options, callbacks);
+    }
+
     @Override
     public ActivityOptionsWrapper makeDefaultActivityOptions(int splashScreenStyle) {
         RunnableList callbacks = new RunnableList();

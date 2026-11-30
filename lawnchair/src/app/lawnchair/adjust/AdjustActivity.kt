@@ -119,6 +119,44 @@ class AdjustActivity : Activity() {
         }
         curveCard.addView(squeeze)
 
+        // Liquid glass on Home.
+        val glassCard = card()
+        @Suppress("DEPRECATION")
+        val glassIcons = Switch(this).apply {
+            text = "Liquid glass icons"
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean(Adjust.KEY_GLASS_ICONS, true)
+            setOnCheckedChangeListener { _, c -> prefs.edit().putBoolean(Adjust.KEY_GLASS_ICONS, c).apply() }
+        }
+        glassCard.addView(glassIcons)
+        glassCard.addView(text("Every app icon gets a curved glass cap: a highlight at the top left and a lit rim.", 13f, 400, 0x99FFFFFF.toInt()))
+        glassCard.addView(text("Strength", 15f, 600).apply { setPadding(0, (12 * dp).toInt(), 0, 0) })
+        glassCard.addView(android.widget.SeekBar(this).apply {
+            max = 100
+            progress = prefs.getInt(Adjust.KEY_GLASS_LEVEL, 50)
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: android.widget.SeekBar, v: Int, user: Boolean) {
+                    if (user) prefs.edit().putInt(Adjust.KEY_GLASS_LEVEL, v).apply()
+                }
+                override fun onStartTrackingTouch(sb: android.widget.SeekBar) = Unit
+                override fun onStopTrackingTouch(sb: android.widget.SeekBar) = Unit
+            })
+        })
+        @Suppress("DEPRECATION")
+        val glassDock = Switch(this).apply {
+            text = "Glass dock"
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean(Adjust.KEY_GLASS_DOCK, false)
+            setOnCheckedChangeListener { _, c -> prefs.edit().putBoolean(Adjust.KEY_GLASS_DOCK, c).apply() }
+            setPadding(0, (10 * dp).toInt(), 0, 0)
+        }
+        glassCard.addView(glassDock)
+        glassCard.addView(text("A glass platter behind the dock icons. Folders and the Apps search bar always have the glass edge.", 13f, 400, 0x99FFFFFF.toInt()))
+        list.addView(text("Liquid glass", 14f, 600, 0x99FFFFFF.toInt()).apply { setPadding((8 * dp).toInt(), (8 * dp).toInt(), 0, (6 * dp).toInt()) })
+        list.addView(glassCard)
+
         // Unlock reveal.
         val unlockCard = card()
         @Suppress("DEPRECATION")
