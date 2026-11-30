@@ -58,14 +58,14 @@ class SetupActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // Permission states may have changed while the user was in Settings.
-        if (stack.isNotEmpty()) show(stack.last(), 0)
+        if (stack.isNotEmpty()) show(stack[stack.size - 1], 0)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (stack.size > 1) {
             stack.removeAt(stack.size - 1)
-            show(stack.last(), -1)
+            show(stack[stack.size - 1], -1)
         } else {
             @Suppress("DEPRECATION")
             super.onBackPressed()
@@ -223,7 +223,7 @@ class SetupActivity : Activity() {
             slider(it, "Size", Prefs.BIG_PUNCH, 0, 0, 40, "", "Real", "Big")
             button(it, "Revert to the real size") {
                 prefs.edit().putInt(Prefs.BIG_PUNCH, 0).apply()
-                show(stack.last(), 0)
+                show(stack[stack.size - 1], 0)
             }
         }
         caption(list, "Line up with the camera")
@@ -232,7 +232,7 @@ class SetupActivity : Activity() {
             slider(it, "Up / down", Prefs.PUNCH_OFFSET_Y, 0, -30, 30, " px")
             button(it, "Revert calibration") {
                 prefs.edit().putInt(Prefs.PUNCH_SCALE, 100).putInt(Prefs.PUNCH_OFFSET_Y, 0).apply()
-                show(stack.last(), 0)
+                show(stack[stack.size - 1], 0)
             }
         }
         tip(list, "Changes show on the real punch right away. Bigger punch draws a black ring around your camera, so it looks like a larger cutout.")
@@ -475,7 +475,7 @@ class SetupActivity : Activity() {
                 .setSingleChoiceItems(options.map { it.second }.toTypedArray(), idx) { d, which ->
                     prefs.edit().putString(key, options[which].first).apply()
                     d.dismiss()
-                    show(stack.last(), 0)
+                    show(stack[stack.size - 1], 0)
                 }
                 .setNegativeButton("Cancel", null)
                 .show()
@@ -498,11 +498,11 @@ class SetupActivity : Activity() {
                     if (ids[which] == Actions.APP) {
                         pickApp { pkg ->
                             prefs.edit().putString(key, Actions.APP).putString(key + Prefs.ACTION_APP_SUFFIX, pkg).apply()
-                            show(stack.last(), 0)
+                            show(stack[stack.size - 1], 0)
                         }
                     } else {
                         prefs.edit().putString(key, ids[which]).apply()
-                        show(stack.last(), 0)
+                        show(stack[stack.size - 1], 0)
                     }
                 }
                 .setNegativeButton("Cancel", null)
