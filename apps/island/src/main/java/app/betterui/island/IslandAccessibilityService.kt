@@ -9,6 +9,8 @@ import android.annotation.SuppressLint
 import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.PixelFormat
@@ -52,6 +54,36 @@ class IslandAccessibilityService : AccessibilityService() {
     private val touchRect = Rect()
 
     private var live: LiveEvents? = null
+
+    /**
+     * Keeps the island's windows healthy over time: after the screen turns on or the phone is
+     * unlocked, and every half minute, it re-reads the cutout, re-adds any window the system
+     * dropped, and puts the touch window back on top.
+     */
+    private val screenReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) = heal()
+    }
+    private val watchdog = object : Runnable {
+        override fun run() {
+            heal()
+            handler.postDelayed(this, WATCHDOG_MS)
+        }
+    }
+
+    private fun heal() {
+        val v = island
+        if (v != null && !v.isAttachedToWindow) {
+            runCatching { wm.addView(v, overlayParams(WindowManager.LayoutParams.MATCH_PARENT, (230 * dp).toInt(), false)) }
+        }
+        val t = touchView
+        if (t != null && !t.isAttachedToWindow) {
+            runCatching { wm.addView(t, overlayParams(1, 1, false)) }
+        }
+        updateGeometry()
+        updateIsland()
+        updateTrigger()
+        updateTouchWindow()
+    }
     private val punchRect = Rect()
 
     private val recheck = Runnable { updateIsland() }
@@ -100,10 +132,17 @@ class IslandAccessibilityService : AccessibilityService() {
         if (!media.start()) Hub.onListenerConnected(listenerConnected)
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         updateIsland()
+        val screen = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, screen, Context.RECEIVER_EXPORTED) else registerReceiver(screenReceiver, screen)
+        handler.postDelayed(watchdog, WATCHDOG_MS)
     }
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        runCatching { unregisterReceiver(screenReceiver) }
         handler.removeCallbacksAndMessages(null)
         live?.stop()
         Hub.remove(listenerConnected)
@@ -245,8 +284,14 @@ class IslandAccessibilityService : AccessibilityService() {
             shadeTrigger, prefs.getBoolean(Prefs.SHADE_ENABLED, true) && portrait && leftW > 0,
             leftW, statusBar, Gravity.START, shade,
         )
-        raiseTouchWindow()
+        if (triggerAdded) {
+            triggerAdded = false
+            raiseTouchWindow()
+        }
     }
+
+    /** Set when a strip window was newly added (it then sits above the touch window). */
+    private var triggerAdded = false
 
     /** Keeps the island's touch window above the status bar strips. */
     private fun raiseTouchWindow() {
@@ -304,6 +349,7 @@ class IslandAccessibilityService : AccessibilityService() {
             true
         }
         wm.addView(v, lp)
+        triggerAdded = true
         return v
     }
 
@@ -428,6 +474,7 @@ class IslandAccessibilityService : AccessibilityService() {
             private set
 
         private const val LINGER_MS = 8_000L
+        private const val WATCHDOG_MS = 30_000L
 
         /** Sends another app's PendingIntent, letting it start its activity from here. */
         fun sendAllowingStart(context: Context, pi: PendingIntent) {
