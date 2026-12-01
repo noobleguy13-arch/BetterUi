@@ -153,7 +153,45 @@ class IslandAccessibilityService : AccessibilityService() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, screen, Context.RECEIVER_EXPORTED) else registerReceiver(screenReceiver, screen)
         handler.postDelayed(watchdog, WATCHDOG_MS)
         aodOverlay = AodOverlay(this).also { it.start() }
-        flashlight = FlashlightIsland(this).also { it.start() }
+        flashlight = FlashlightIsland(this).also {
+            it.onTorchChanged = { updateIsland() }
+            it.start()
+        }
+        Hub.onPosted(recPosted)
+        Hub.onRemoved(recRemoved)
+    }
+
+    /** The screen recorder's ongoing notification, while a recording runs. */
+    private var recording: android.service.notification.StatusBarNotification? = null
+
+    /**
+     * Best guess at "this is a screen recording": an ongoing notification from a screen recorder
+     * (Samsung's, AOSP's or one that says so). There is no public rootless API for other apps'
+     * recordings, so this reads the notification.
+     */
+    private fun isScreenRecording(sbn: android.service.notification.StatusBarNotification): Boolean {
+        if (!sbn.isOngoing) return false
+        val pkg = sbn.packageName.lowercase()
+        if ("screenrecord" in pkg || pkg == "com.samsung.android.app.smartcapture") return true
+        val n = sbn.notification
+        val ch = (n.channelId ?: "").lowercase()
+        if ("screen_record" in ch || "screenrecord" in ch) return true
+        val text = (n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() ?: "").lowercase() + " " +
+            (n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString() ?: "").lowercase()
+        return "screen record" in text
+    }
+
+    private val recPosted: (android.service.notification.StatusBarNotification) -> Unit = { sbn ->
+        if (isScreenRecording(sbn)) {
+            recording = sbn
+            updateIsland()
+        }
+    }
+    private val recRemoved: (android.service.notification.StatusBarNotification) -> Unit = { sbn ->
+        if (recording?.key == sbn.key) {
+            recording = null
+            updateIsland()
+        }
     }
 
     private var flashlight: FlashlightIsland? = null
@@ -191,6 +229,8 @@ class IslandAccessibilityService : AccessibilityService() {
         handler.removeCallbacksAndMessages(null)
         live?.stop()
         Hub.remove(listenerConnected)
+        Hub.removePosted(recPosted)
+        Hub.removeRemoved(recRemoved)
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         if (::media.isInitialized) media.stop()
         panel?.hideNow()
@@ -271,6 +311,14 @@ class IslandAccessibilityService : AccessibilityService() {
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
                 if (vy > 600 * dp && vy > abs(vx)) {
                     Actions.run(this@IslandAccessibilityService, Prefs.ACTION_SWIPE_DOWN, media)
+                    return true
+                }
+                // Sideways swipe on the island: right is the next song, left the previous one.
+                if (abs(vx) > 450 * dp && abs(vx) > abs(vy) * 1.2f && media.controller != null) {
+                    val forward = vx > 0
+                    if (forward) media.next() else media.previous()
+                    island?.nudge(forward)
+                    touchView?.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                     return true
                 }
                 return false
@@ -527,6 +575,18 @@ class IslandAccessibilityService : AccessibilityService() {
         }
         val enabled = master && prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait()
         val show = enabled && prefs.getBoolean(Prefs.EV_MUSIC, true) && hasMusic && (media.isPlaying || recent)
+        // Something running besides music: it takes the right punch whenever music isn't playing.
+        val action = when {
+            recording != null -> IslandView.ACTION_RECORD
+            flashlight?.isOn == true && prefs.getBoolean(Prefs.EV_FLASHLIGHT, true) -> IslandView.ACTION_TORCH
+            else -> IslandView.ACTION_NONE
+        }
+        val actionShow = enabled && action != IslandView.ACTION_NONE
+        val musicPlaying = show && media.isPlaying
+        view.setSides(
+            if (!musicPlaying && actionShow) IslandView.Sides.ACTION else IslandView.Sides.MUSIC,
+            action,
+        )
         val pillStyle = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
         if (pillStyle) {
             // Pill style: music lives in the pill.
@@ -535,7 +595,7 @@ class IslandAccessibilityService : AccessibilityService() {
         } else {
             // Camera punch style: the punches carry music; an event in the pill takes over for a moment.
             view.pill.setMusicLive(false)
-            view.setActive(show && !view.pill.hasEvent)
+            view.setActive((show || actionShow) && !view.pill.hasEvent)
         }
         if (!enabled) view.pill.setLive(null)
         if (show && !media.isPlaying) {
@@ -574,21 +634,37 @@ class IslandAccessibilityService : AccessibilityService() {
             return
         }
         if (view.phase == IslandView.Phase.HIDDEN) {
-            if (hitPunch(x, y)) Actions.run(this, Prefs.ACTION_TAP, media)
+            if (hitPunch(x, y)) {
+                // Torch on: the tap brings the flashlight card back.
+                if (flashlight?.isOn == true) flashlight?.openCard() else Actions.run(this, Prefs.ACTION_TAP, media)
+            }
             return
         }
+        val actionSides = view.sides == IslandView.Sides.ACTION
         when {
             view.hitDisc(x, y) -> {
                 media.playPause()
                 view.pulse()
             }
-            view.hitMain(x, y) -> view.toggleDisc()
-            view.hitLeft(x, y) -> media.previous()
-            view.hitRight(x, y) -> media.next()
+            view.hitMain(x, y) -> when {
+                media.controller != null -> view.toggleDisc()
+                flashlight?.isOn == true -> flashlight?.openCard()
+                else -> Actions.run(this, Prefs.ACTION_TAP, media)
+            }
+            view.hitLeft(x, y) -> if (actionSides) media.playPause() else media.previous()
+            view.hitRight(x, y) -> if (actionSides) openAction(view.action) else media.next()
             view.isDiscOpen -> view.close()
         }
         handler.removeCallbacks(autoClose)
         if (view.isDiscOpen) handler.postDelayed(autoClose, autoCloseMs())
+    }
+
+    /** Opens what the right punch shows: the flashlight card, or the screen recorder. */
+    private fun openAction(what: Int) {
+        when (what) {
+            IslandView.ACTION_TORCH -> flashlight?.openCard()
+            IslandView.ACTION_RECORD -> recording?.notification?.contentIntent?.let { sendAllowingStart(this, it) }
+        }
     }
 
     private fun onIslandLongPress(x: Float, y: Float) {

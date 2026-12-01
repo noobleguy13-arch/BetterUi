@@ -65,6 +65,34 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     var phase = Phase.HIDDEN
         private set
+
+    /**
+     * What the side punches show. MUSIC: album art on the left, visualizer on the right. ACTION
+     * (no music playing, something running): album art on the left, the running thing on the
+     * right (torch, screen recording); tap it to open it.
+     */
+    enum class Sides { MUSIC, ACTION }
+    var sides = Sides.MUSIC
+        private set
+    var action = ACTION_NONE
+        private set
+
+    fun setSides(mode: Sides, what: Int) {
+        if (mode == sides && what == action) return
+        sides = mode
+        action = what
+        // A small pop so the change reads.
+        if (sideR.value > 1f) sideR.velocity += visualR * 5f
+        invalidate()
+        kick()
+    }
+
+    /** A quick squeeze of the side punch in the swipe direction, for next/previous swipes. */
+    fun nudge(forward: Boolean) {
+        if (sideR.value > 1f) sideR.velocity -= visualR * 7f
+        side.velocity += if (forward) visualR * 4f else -visualR * 4f
+        kick()
+    }
     private var active = false
 
     /** Called when the tappable area changes, so the service can move its touch window. */
@@ -306,6 +334,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             moving = true
         }
         if (playing && sideR.value > 1f) moving = true // level meter
+        if (sides == Sides.ACTION && action == ACTION_RECORD && sideR.value > 1f) moving = true // pulsing dot
         if (phase == Phase.OPEN) moving = true // progress ring
 
         invalidate()
@@ -437,6 +466,10 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             stroke.strokeWidth = r * 0.12f
             canvas.drawCircle(lx, y, r * 0.55f, stroke)
         }
+        if (sides == Sides.ACTION) {
+            drawAction(canvas, rx, y, r, fade)
+            return
+        }
         // Right: a small level meter, still when paused.
         val playing = media.isPlaying
         white.color = accentColor()
@@ -447,6 +480,27 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             val cx = rx + (i - 1) * barW * 1.7f
             oval.set(cx - barW / 2f, y - h / 2f, cx + barW / 2f, y + h / 2f)
             canvas.drawRoundRect(oval, barW / 2f, barW / 2f, white)
+        }
+        white.color = Color.WHITE
+    }
+
+    /** The running thing in the right punch: a lit torch, or a pulsing red recording dot. */
+    private fun drawAction(canvas: Canvas, x: Float, y: Float, r: Float, fade: Float) {
+        when (action) {
+            ACTION_TORCH -> {
+                white.color = Color.rgb(255, 244, 214)
+                white.alpha = (255 * fade).toInt()
+                Glyphs.draw(canvas, Glyphs.TORCH, x, y, r * 1.05f, white)
+            }
+            ACTION_RECORD -> {
+                val pulse = 0.75f + 0.25f * abs(sin(clock * 3f))
+                white.color = Color.rgb(255, 59, 48)
+                white.alpha = (255 * fade * pulse).toInt()
+                canvas.drawCircle(x, y, r * 0.38f, white)
+                stroke.strokeWidth = r * 0.1f
+                stroke.color = Color.argb((150 * fade).toInt(), 255, 255, 255)
+                canvas.drawCircle(x, y, r * 0.6f, stroke)
+            }
         }
         white.color = Color.WHITE
     }
@@ -529,5 +583,11 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             Glyphs.draw(canvas, Glyphs.PLAY, cx, cy, r * 0.42f, white)
             white.alpha = 255
         }
+    }
+
+    companion object {
+        const val ACTION_NONE = 0
+        const val ACTION_TORCH = 1
+        const val ACTION_RECORD = 2
     }
 }

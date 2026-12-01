@@ -48,6 +48,18 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
     private var view: CardView? = null
     private var torchOn = false
 
+    /** Whether the torch is on (settled: a brief off while changing strength doesn't count). */
+    var isOn = false
+        private set
+
+    /** Told when [isOn] changes, so the island can show the torch in a side punch. */
+    var onTorchChanged: ((Boolean) -> Unit)? = null
+
+    /** Brings the card back while the torch is on (a tap on the punch or the torch side punch). */
+    fun openCard() {
+        if (torchOn) show()
+    }
+
     private val torchId: String? by lazy {
         runCatching {
             camera.cameraIdList.firstOrNull {
@@ -72,6 +84,10 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             torchOn = enabled
             view?.invalidate()
             if (enabled && !was && Prefs.master(prefs) && prefs.getBoolean(Prefs.EV_FLASHLIGHT, true)) show()
+            if (enabled && !isOn) {
+                isOn = true
+                onTorchChanged?.invoke(true)
+            }
             if (!enabled) {
                 // Changing the strength makes some phones report the torch as off for a moment
                 // before it comes back on. Only close if it is still off a little later, and never
@@ -100,8 +116,13 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
     }
 
     private val closeIfOff = Runnable {
+        if (torchOn) return@Runnable
+        if (isOn) {
+            isOn = false
+            onTorchChanged?.invoke(false)
+        }
         val v = view ?: return@Runnable
-        if (!torchOn && !v.dragging) v.close()
+        if (!v.dragging) v.close()
     }
 
     fun start() {
