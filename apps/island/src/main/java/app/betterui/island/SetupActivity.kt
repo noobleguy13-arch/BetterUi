@@ -44,6 +44,8 @@ class SetupActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs.get(this)
+        AppTheme.load(prefs)
+        prefs.registerOnSharedPreferenceChangeListener(themeListener)
         window.statusBarColor = OneUi.BG
         window.navigationBarColor = OneUi.BG
         host = FrameLayout(this).apply {
@@ -54,7 +56,8 @@ class SetupActivity : Activity() {
                 insets
             }
         }
-        host.addView(GlassBackdrop(this), FrameLayout.LayoutParams(-1, -1))
+        backdrop = GlassBackdrop(this)
+        host.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
         pages = FrameLayout(this)
         host.addView(pages, FrameLayout.LayoutParams(-1, -1))
         setContentView(host)
@@ -71,6 +74,29 @@ class SetupActivity : Activity() {
             }
             host.addView(splash, FrameLayout.LayoutParams(-1, -1))
         }
+    }
+
+    private lateinit var backdrop: GlassBackdrop
+
+    /** Customize changes: re-theme, switch the icon, rebuild the page when the look changes. */
+    private val themeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || !key.startsWith("app_")) return@OnSharedPreferenceChangeListener
+        AppTheme.load(prefs)
+        if (key == Prefs.APP_ACCENT || key == Prefs.APP_ICON_MATCH) {
+            val match = prefs.getBoolean(Prefs.APP_ICON_MATCH, true)
+            AppTheme.applyIcon(this, if (match) AppTheme.accent.id else "blue")
+        }
+        backdrop.reload()
+        if (key == Prefs.APP_REFRACT || key == Prefs.APP_FROST) {
+            AppGlass.changed()
+        } else if (stack.isNotEmpty()) {
+            show(stack[stack.size - 1], 0)
+        }
+    }
+
+    override fun onDestroy() {
+        prefs.unregisterOnSharedPreferenceChangeListener(themeListener)
+        super.onDestroy()
     }
 
     /** Cards rise into place one after another. */
@@ -167,7 +193,7 @@ class SetupActivity : Activity() {
         val missing = permissions().count { !it.second }
         if (missing > 0) {
             card(list) {
-                nav(it, "Finish setting up", "$missing permission${if (missing > 1) "s" else ""} still needed") { open(::permissionsPage) }
+                nav(it, "Finish setting up", "$missing permission${if (missing > 1) "s" else ""} still needed", Icons.SHIELD) { open(::permissionsPage) }
             }
         }
         card(list) {
@@ -178,23 +204,26 @@ class SetupActivity : Activity() {
             )
         }
         card(list) {
-            nav(it, "Look", "Colours, album art, liquid glass, refraction") { open(::lookPage) }
-            nav(it, "Motion", "Speed ${prefs.getInt(Prefs.ISLAND_SPEED, 50)} · Bounciness ${prefs.getInt(Prefs.ISLAND_BOUNCE, 50)}") { open(::motionPage) }
-            nav(it, "Live events", eventsSummary()) { open(::eventsPage) }
-            nav(it, "Quick actions", "Double tap: " + Actions.label(prefs.getString(Prefs.ACTION_DOUBLE_TAP, Actions.default(Prefs.ACTION_DOUBLE_TAP))!!)) { open(::actionsPage) }
-            nav(it, "Camera punch", "Calibrate, or make it look bigger") { open(::punchPage) }
+            nav(it, "Look", "Colours, album art, liquid glass, refraction", Icons.PALETTE) { open(::lookPage) }
+            nav(it, "Motion", "Speed ${prefs.getInt(Prefs.ISLAND_SPEED, 50)} · Bounciness ${prefs.getInt(Prefs.ISLAND_BOUNCE, 50)}", Icons.MOTION) { open(::motionPage) }
+            nav(it, "Live events", eventsSummary(), Glyphs.BOLT) { open(::eventsPage) }
+            nav(it, "Quick actions", "Double tap: " + Actions.label(prefs.getString(Prefs.ACTION_DOUBLE_TAP, Actions.default(Prefs.ACTION_DOUBLE_TAP))!!), Icons.TOUCH) { open(::actionsPage) }
+            nav(it, "Camera punch", "Three cameras, calibrate, or make it bigger", Icons.PUNCHES) { open(::punchPage) }
         }
         card(list) {
-            nav(it, "Quick panel and notifications", panelSummary()) { open(::panelPage) }
+            nav(it, "Quick panel and notifications", panelSummary(), Icons.TUNE) { open(::panelPage) }
         }
         card(list) {
-            nav(it, "Super wallpaper", if (SuperWallpaperService.videoFile(this).exists()) "Your video, lock to home" else "A live wallpaper from your own video") { open(::superPage) }
-            nav(it, "Fullscreen AOD (beta)", if (prefs.getBoolean(Prefs.AOD_ENABLED, false)) "On" else "A picture of yours on Always On Display") { open(::aodPage) }
+            nav(it, "Super wallpaper", if (SuperWallpaperService.videoFile(this).exists()) "Your video, lock to home" else "A live wallpaper from your own video", Icons.IMAGE) { open(::superPage) }
+            nav(it, "Fullscreen AOD (beta)", if (prefs.getBoolean(Prefs.AOD_ENABLED, false)) "On" else "A picture of yours on Always On Display", Glyphs.MOON) { open(::aodPage) }
         }
         card(list) {
-            nav(it, "Permissions", "${permissions().size - missing} of ${permissions().size} allowed") { open(::permissionsPage) }
-            nav(it, "Credits", "The people behind BetterUI Core") { open(::creditsPage) }
-            nav(it, "About BetterUI Core", "Version ${runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""} · Open source, GPL-3.0 · No root") {
+            nav(it, "Permissions", "${permissions().size - missing} of ${permissions().size} allowed", Icons.SHIELD) { open(::permissionsPage) }
+            nav(it, "Credits", "The people behind BetterUI Core", Glyphs.HEART) { open(::creditsPage) }
+            nav(it, "Customize app", AppTheme.STYLES.first { s -> s.first == AppTheme.style }.second + " · " + AppTheme.accent.name, Icons.BRUSH) { open(::customizePage) }
+        }
+        card(list) {
+            nav(it, "About BetterUI Core", "Version ${runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""} · Open source, GPL-3.0 · No root", Icons.INFO) {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/noobleguy13-arch/BetterUi")))
             }
         }
@@ -248,6 +277,9 @@ class SetupActivity : Activity() {
             step(c, 4, "Torch and recording", "When something runs, the right punch shows it. Tap it to open it again.")
             step(c, 5, "Make it yours", "Look, Motion, Live events and Quick actions are on the main page. The big switch at the top turns everything off and back on.")
         }
+        expander(list, "Make it yours", "Style, colour and liquid glass for this app") { c ->
+            appLookRows(c)
+        }
         expander(list, "Credits", "Who made this") { c ->
             step(c, 1, "SuleTech", "TikTok @s23plus_hype2323")
             step(c, 2, "S23_hype", "TikTok @s23_hype55")
@@ -263,10 +295,10 @@ class SetupActivity : Activity() {
             setTextColor(Color.WHITE)
             typeface = Typeface.create(Typeface.DEFAULT, 700, false)
             gravity = Gravity.CENTER
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(0xFF3E7BF6.toInt(), 0xFF8A5CF6.toInt(), 0xFF2EC4B6.toInt()),
-            ).apply { cornerRadius = 30 * dp }
+            background = GradientDrawable().apply {
+                setColor(AppTheme.accent.color)
+                cornerRadius = 30 * dp
+            }
             setPadding(0, px(18f), 0, px(18f))
             isClickable = true
             setOnClickListener {
@@ -290,7 +322,7 @@ class SetupActivity : Activity() {
     private fun expander(list: LinearLayout, title: String, summary: String, fill: (LinearLayout) -> Unit) {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GlassDrawable(26 * dp, dp)
+            background = AppTheme.card(dp)
             setPadding(0, px(4f), 0, px(4f))
             layoutTransition = android.animation.LayoutTransition().apply {
                 enableTransitionType(android.animation.LayoutTransition.CHANGING)
@@ -332,12 +364,11 @@ class SetupActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(px(22f), px(10f), px(22f), px(10f))
         }
-        val colors = intArrayOf(0xFF3E7BF6.toInt(), 0xFF8A5CF6.toInt(), 0xFF2EC4B6.toInt(), 0xFFFF9F0A.toInt(), 0xFFFF375F.toInt())
-        row.addView(text(n.toString(), 14f, 700, Color.WHITE).apply {
+        row.addView(text(n.toString(), 14f, 700, AppTheme.lighten(AppTheme.accent.color, 0.35f)).apply {
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(colors[(n - 1) % colors.size])
+                setColor(AppTheme.withAlpha(AppTheme.accent.color, 56))
             }
         }, LinearLayout.LayoutParams(px(28f), px(28f)).apply { rightMargin = px(14f); topMargin = px(2f) })
         val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -352,6 +383,64 @@ class SetupActivity : Activity() {
             setPadding(px(64f), px(2f), px(22f), px(12f))
             setOnClickListener { onClick() }
         })
+    }
+
+    /** The app's own look: style, colour (and icon), background, liquid glass. */
+    private fun customizePage(): View {
+        val list = pageList()
+        titleBar(list, "Customize app")
+        list.addView(FrameLayout(this).apply {
+            background = AppTheme.card(dp)
+            setPadding(0, px(8f), 0, px(8f))
+            addView(IslandPreview(this@SetupActivity), FrameLayout.LayoutParams(-1, -2))
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
+        card(list) { appLookRows(it) }
+        caption(list, "Background")
+        card(list) {
+            choice(
+                it, "Background", Prefs.APP_BG, AppTheme.BG_NIGHT,
+                listOf(
+                    AppTheme.BG_NIGHT to "Night",
+                    AppTheme.BG_AURORA to "Aurora",
+                    AppTheme.BG_BLACK to "Black",
+                    AppTheme.BG_PICTURE to "Your picture",
+                ),
+            )
+            nav(it, "Choose picture", if (AppTheme.hasPicture(this)) "Tap to change" else "Any photo; it is darkened behind the cards") {
+                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "image/*"
+                }
+                @Suppress("DEPRECATION")
+                runCatching { startActivityForResult(pick, REQUEST_APP_BG) }
+            }
+        }
+        if (AppTheme.glass) {
+            caption(list, "Liquid glass")
+            card(list) {
+                slider(it, "Refraction", Prefs.APP_REFRACT, 60, 0, 100, "%", "Flat", "Deep")
+                slider(it, "Frost", Prefs.APP_FROST, 40, 0, 100, "%", "Clear", "Frosted")
+            }
+            tip(list, "The app's glass bends the app's own background, so it never needs screen capture. Screen capture is only for the island and panels, which sit over other apps.")
+        }
+        caption(list, "App icon")
+        card(list) {
+            switch(it, "Match icon to colour", "Your home screen icon takes the colour you pick", Prefs.APP_ICON_MATCH, true)
+        }
+        tip(list, "Changing the icon can take a few seconds. Some launchers, One UI Home among them, remove the home screen shortcut when the icon changes; add it again from the app drawer.")
+        return scroll(list)
+    }
+
+    /** Style and colour rows, shared by Customize and the welcome tour. */
+    private fun appLookRows(c: LinearLayout) {
+        choice(c, "Style", Prefs.APP_STYLE, AppTheme.STYLE_GLASS, AppTheme.STYLES)
+        val box = FrameLayout(this).apply { setPadding(px(14f), px(4f), px(14f), px(10f)) }
+        val colors = AppTheme.ACCENTS.map { it.color }.toIntArray()
+        box.addView(ColorDots(this, colors, AppTheme.accent.color) { picked ->
+            val a = AppTheme.ACCENTS.first { it.color == picked }
+            prefs.edit().putString(Prefs.APP_ACCENT, a.id).apply()
+        }, FrameLayout.LayoutParams(-1, -2))
+        c.addView(box)
     }
 
     private fun aodPage(): View {
@@ -516,6 +605,21 @@ class SetupActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        if (requestCode == REQUEST_APP_BG) {
+            Thread {
+                val ok = AppTheme.importPicture(this, uri)
+                runOnUiThread {
+                    if (ok) {
+                        prefs.edit().putString(Prefs.APP_BG, AppTheme.BG_PICTURE).apply()
+                        // Same value as before still needs the new picture shown.
+                        backdrop.reload()
+                    } else {
+                        android.widget.Toast.makeText(this, "Couldn't use that picture", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }.start()
+            return
+        }
         if (requestCode == REQUEST_SUPER_VIDEO) {
             Thread {
                 val ok = SuperWallpaperService.importVideo(this, uri)
@@ -865,7 +969,10 @@ class SetupActivity : Activity() {
     }
 
     private fun caption(list: LinearLayout, t: String) {
-        list.addView(text(t, 14f, 600, OneUi.SUMMARY).apply { setPadding(px(22f), px(6f), 0, px(8f)) })
+        list.addView(text(t, 13.5f, 600, 0x8CFFFFFF.toInt()).apply {
+            letterSpacing = 0.02f
+            setPadding(px(24f), px(10f), 0, px(8f))
+        })
     }
 
     private fun tip(list: LinearLayout, t: String) {
@@ -876,7 +983,7 @@ class SetupActivity : Activity() {
     private fun card(list: LinearLayout, fill: (LinearLayout) -> Unit) {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GlassDrawable(26 * dp, dp)
+            background = AppTheme.card(dp)
             setPadding(0, px(4f), 0, px(4f))
         }
         fill(c)
@@ -902,7 +1009,7 @@ class SetupActivity : Activity() {
             background = android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x22FFFFFF),
                 null,
-                GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 26 * dp },
+                GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = AppTheme.radius * dp },
             )
             setOnClickListener { onClick() }
             // A small press-in, like glass giving under the finger.
@@ -936,9 +1043,9 @@ class SetupActivity : Activity() {
 
     private fun titles(title: String, summary: String?): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        addView(text(title, 18f, 500, Color.WHITE))
+        addView(text(title, 17f, 500, Color.WHITE))
         if (!summary.isNullOrEmpty()) {
-            addView(text(summary, 14.5f, 400, OneUi.SUMMARY).apply {
+            addView(text(summary, 14f, 400, OneUi.SUMMARY).apply {
                 setPadding(0, px(3f), 0, 0)
                 maxLines = 3
                 ellipsize = TextUtils.TruncateAt.END
@@ -946,8 +1053,9 @@ class SetupActivity : Activity() {
         }
     }
 
-    private fun nav(card: LinearLayout, title: String, summary: String?, onClick: () -> Unit) {
+    private fun nav(card: LinearLayout, title: String, summary: String?, icon: String? = null, onClick: () -> Unit) {
         val row = rowBox(onClick)
+        if (icon != null) row.addView(IconTile(this, icon), LinearLayout.LayoutParams(px(36f), px(36f)).apply { rightMargin = px(16f) })
         row.addView(titles(title, summary), LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(row)
     }
@@ -1116,7 +1224,7 @@ class SetupActivity : Activity() {
     /** A live island that moves with the current settings. */
     private fun previewCard(list: LinearLayout) {
         val c = FrameLayout(this).apply {
-            background = GlassDrawable(26 * dp, dp)
+            background = AppTheme.card(dp)
             setPadding(0, px(8f), 0, px(8f))
         }
         c.addView(IslandPreview(this), FrameLayout.LayoutParams(-1, -2))
@@ -1258,5 +1366,6 @@ class SetupActivity : Activity() {
     private companion object {
         const val REQUEST_AOD_IMAGE = 41
         const val REQUEST_SUPER_VIDEO = 42
+        const val REQUEST_APP_BG = 43
     }
 }

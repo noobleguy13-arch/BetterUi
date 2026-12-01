@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon backgrounds, one per app colour (Customize, Match icon to colour). -->
+<resources>
+    <color name="icon_bg_blue">#FF3E7BF6</color>
+    <color name="icon_bg_violet">#FF7C5CE6</color>
+    <color name="icon_bg_teal">#FF14A394</color>
+    <color name="icon_bg_amber">#FFE0892B</color>
+    <color name="icon_bg_rose">#FFD9466A</color>
+    <color name="icon_bg_graphite">#FF7D8590</color>
+</resources>

@@ -48,23 +48,49 @@ object CoreUi {
     fun seg(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
 }
 
-/** Slow colour light behind the glass, so the cards read as glass. */
+/**
+ * The app's background, chosen in Customize: Night (dark with a soft light in the accent colour
+ * and a fine dot grid the glass can bend), Aurora (slow colour light), Black, or the user's own
+ * picture. It also hands a small copy of itself to [AppGlass] for the glass cards.
+ */
 class GlassBackdrop(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dots = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val dp = resources.displayMetrics.density
+    private var picture: android.graphics.Bitmap? = null
     private var phase = 0f
+    private var lastFrame = 0L
+    private val loc = IntArray(2)
+    private val src = android.graphics.Rect()
+    private val dst = RectF()
     private val anim = ValueAnimator.ofFloat(0f, (Math.PI * 2).toFloat()).apply {
-        duration = 24_000L
+        duration = 30_000L
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
         addUpdateListener {
             phase = it.animatedValue as Float
             invalidate()
+            // The glass copy only needs ~20 updates a second.
+            val now = SystemClock.uptimeMillis()
+            if (now - lastFrame > 50) {
+                lastFrame = now
+                renderFrame()
+            }
         }
+    }
+
+    /** Re-reads the background setting. */
+    fun reload() {
+        picture = if (AppTheme.background == AppTheme.BG_PICTURE) AppTheme.loadPicture(context) else null
+        if (AppTheme.background == AppTheme.BG_AURORA && isAttachedToWindow) anim.start() else anim.cancel()
+        renderFrame()
+        invalidate()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        anim.start()
+        reload()
     }
 
     override fun onDetachedFromWindow() {
@@ -72,47 +98,113 @@ class GlassBackdrop(context: Context) : View(context) {
         super.onDetachedFromWindow()
     }
 
-    override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(OneUi.BG)
-        val w = width.toFloat()
-        val h = height.toFloat()
-        val r = max(w, h) * 0.55f
-        for (i in CoreUi.BLOBS.indices) {
-            val a = phase + i * 2.1f
-            val cx = w * (0.5f + 0.38f * cos(a * (1f + i * 0.15f)))
-            val cy = h * (0.25f + i * 0.28f + 0.06f * sin(a * 1.3f))
-            val c = CoreUi.BLOBS[i]
-            paint.shader = RadialGradient(
-                cx, cy, r,
-                intArrayOf(Color.argb(70, Color.red(c), Color.green(c), Color.blue(c)), Color.TRANSPARENT),
-                null, Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(0f, 0f, w, h, paint)
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        post { renderFrame() }
+    }
+
+    override fun onDraw(canvas: Canvas) = paintScene(canvas, width.toFloat(), height.toFloat())
+
+    private fun paintScene(canvas: Canvas, w: Float, h: Float) {
+        val accent = AppTheme.accent.color
+        when (AppTheme.background) {
+            AppTheme.BG_BLACK -> canvas.drawColor(OneUi.BG)
+            AppTheme.BG_AURORA -> {
+                canvas.drawColor(OneUi.BG)
+                val r = max(w, h) * 0.55f
+                val tints = intArrayOf(accent, AppTheme.lighten(accent, 0.35f), CoreUi.BLOBS[2])
+                for (i in tints.indices) {
+                    val a = phase + i * 2.1f
+                    val cx = w * (0.5f + 0.38f * cos(a * (1f + i * 0.15f)))
+                    val cy = h * (0.25f + i * 0.28f + 0.06f * sin(a * 1.3f))
+                    paint.shader = RadialGradient(cx, cy, r, AppTheme.withAlpha(tints[i], 64), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                    canvas.drawRect(0f, 0f, w, h, paint)
+                }
+                paint.shader = null
+            }
+            AppTheme.BG_PICTURE -> {
+                val p = picture
+                if (p == null) {
+                    canvas.drawColor(OneUi.BG)
+                } else {
+                    // Centre-crop, then darken so text stays readable.
+                    val s = max(w / p.width, h / p.height)
+                    val sw = w / s
+                    val sh = h / s
+                    src.set(((p.width - sw) / 2f).toInt(), ((p.height - sh) / 2f).toInt(), ((p.width + sw) / 2f).toInt(), ((p.height + sh) / 2f).toInt())
+                    dst.set(0f, 0f, w, h)
+                    canvas.drawBitmap(p, src, dst, bmpPaint)
+                    canvas.drawColor(0x8C000000.toInt())
+                }
+            }
+            else -> {
+                // Night: near black, one soft light from the top in the accent colour, and a quiet
+                // dot grid so the glass has something to bend.
+                canvas.drawColor(0xFF050506.toInt())
+                paint.shader = RadialGradient(w * 0.5f, -h * 0.08f, h * 0.62f, AppTheme.withAlpha(accent, 58), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, w, h, paint)
+                paint.shader = null
+                val step = 22f * dp
+                dots.strokeWidth = 1.6f * dp
+                dots.color = 0x14FFFFFF
+                var y = step / 2f
+                while (y < h) {
+                    var x = step / 2f
+                    while (x < w) {
+                        canvas.drawPoint(x, y, dots)
+                        x += step
+                    }
+                    y += step
+                }
+            }
         }
-        paint.shader = null
+    }
+
+    /** A sixth-size copy in screen coordinates for the glass cards. */
+    private fun renderFrame() {
+        if (width == 0 || height == 0) return
+        val dm = resources.displayMetrics
+        val scale = 1f / 6f
+        val bw = (dm.widthPixels * scale).toInt().coerceAtLeast(1)
+        val bh = (dm.heightPixels * scale).toInt().coerceAtLeast(1)
+        getLocationOnScreen(loc)
+        // A fresh bitmap each time: the renderer may still be reading the last one.
+        val bmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(OneUi.BG)
+        c.scale(scale, scale)
+        c.translate(loc[0].toFloat(), loc[1].toFloat())
+        paintScene(c, width.toFloat(), height.toFloat())
+        AppGlass.frame = bmp
+        AppGlass.changed()
     }
 }
 
 /**
- * Smoked liquid glass: a see-through dark body, a bright rim that fades from the top edge down,
- * and a soft sheen across the top, like the island's player card.
+ * A card of the app's liquid glass. With glass on (Customize), the body refracts and frosts the
+ * app background behind it, read from [AppGlass]: no screen capture, since the app knows what it
+ * drew there. Otherwise, or before Android 13, it's a plain smoked card. A thin rim catches light
+ * at the top edge.
  */
 class GlassDrawable(private val radius: Float, private val density: Float, private val tint: Int = 0x8C121216.toInt()) : Drawable() {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
     private val r = RectF()
 
     override fun draw(canvas: Canvas) {
         val b = bounds
         r.set(b)
-        fill.color = tint
+        val host = callback as? View
+        var glass = false
+        if (AppTheme.glass && host != null) {
+            AppGlass.register(host)
+            glass = PanelGlass.drawBody(canvas, host, r, radius, AppTheme.refraction, 0.2f, AppGlass.frame, frost = 0.4f + AppTheme.frost * 1.6f)
+        }
+        fill.color = if (glass) 0x47141418 else tint
         canvas.drawRoundRect(r, radius, radius, fill)
-        sheen.shader = LinearGradient(0f, r.top, 0f, r.top + min(r.height(), 90f * density), 0x14FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(r, radius, radius, sheen)
-        val sw = 1.1f * density
+        val sw = 1f * density
         rim.strokeWidth = sw
-        rim.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0x66FFFFFF, 0x14FFFFFF, 0x26FFFFFF), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+        rim.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0x4DFFFFFF, 0x0FFFFFFF, 0x1AFFFFFF), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
         r.inset(sw / 2f, sw / 2f)
         canvas.drawRoundRect(r, radius, radius, rim)
     }

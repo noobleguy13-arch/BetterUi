@@ -24,8 +24,9 @@ object OneUi {
     const val BG = 0xFF010101.toInt()
     const val CARD = 0xFF171719.toInt()
     const val DIVIDER = 0xFF3A3A3C.toInt()
-    const val SUMMARY = 0xFF6390E9.toInt()
-    const val BLUE = 0xFF3E7BF6.toInt()
+    /** Set from the app's accent colour (Customize). */
+    var SUMMARY = 0xFF6390E9.toInt()
+    var BLUE = 0xFF3E7BF6.toInt()
     const val SECONDARY = 0x99FFFFFF.toInt()
     const val SWITCH_OFF = 0xFF646469.toInt()
     const val TRACK = 0xFF3B3B3D.toInt()

@@ -98,7 +98,7 @@ object PanelGlass {
         Bitmap.createScaledBitmap(half, (b.width / 4).coerceAtLeast(1), (b.height / 4).coerceAtLeast(1), true)
     }.getOrNull()
 
-    fun drawBody(canvas: Canvas, host: View, rect: RectF, radius: Float, refraction: Float, dimAlpha: Float, from: Bitmap? = soft): Boolean {
+    fun drawBody(canvas: Canvas, host: View, rect: RectF, radius: Float, refraction: Float, dimAlpha: Float, from: Bitmap? = soft, frost: Float = PanelStyle.blur): Boolean {
         val snap = from ?: return false
         if (Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated) return false
         val s = shader ?: try {
@@ -128,7 +128,7 @@ object PanelGlass {
         s.setFloatUniform("refraction", edge * (0.5f + 1.2f * refraction))
         s.setFloatUniform("dispersion", 0.06f)
         s.setFloatUniform("saturation", 1.15f)
-        s.setFloatUniform("frost", 14f * density * PanelStyle.blur)
+        s.setFloatUniform("frost", 14f * density * frost)
         s.setFloatUniform("dim", dimAlpha.coerceIn(0f, 1f))
         paint.shader = s
         canvas.drawRoundRect(rect, r, r, paint)

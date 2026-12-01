@@ -168,6 +168,14 @@ object Prefs {
     const val BIG_MAIN = "big_main_camera"
     /** Set once the first-start welcome has been finished. */
     const val WELCOME_DONE = "welcome_done"
+    // The app's own look (Customize).
+    const val APP_ACCENT = "app_accent"
+    const val APP_BG = "app_bg"
+    const val APP_GLASS = "app_glass"
+    const val APP_STYLE = "app_style"
+    const val APP_REFRACT = "app_refract"
+    const val APP_FROST = "app_frost"
+    const val APP_ICON_MATCH = "app_icon_match"
     fun master(p: SharedPreferences) = p.getBoolean(MASTER, true)
 
     fun get(context: Context): SharedPreferences =

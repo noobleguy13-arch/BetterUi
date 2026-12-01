@@ -1,40 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- BetterUI Core icon: the top of a phone in a colour outline, with its three camera punches. -->
+<!-- BetterUI Core icon: the top of a phone rising from the bottom edge, its three camera punches
+     cut out so the colour behind shows through. Flat, one colour, no effects. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Glass screen, tinted, brighter at the top. -->
-    <path android:pathData="M39,32h30a12,12 0,0 1,12 12v64h-54v-64a12,12 0,0 1,12 -12z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="54" android:startY="32"
-                android:endX="54" android:endY="92">
-                <item android:offset="0" android:color="#663E7BF6" />
-                <item android:offset="1" android:color="#003E7BF6" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <!-- Phone outline in the app's colours: blue, violet, teal. -->
-    <path android:pathData="M39,32h30a12,12 0,0 1,12 12v64h-54v-64a12,12 0,0 1,12 -12z" android:strokeWidth="4" android:fillColor="#00000000">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:type="linear"
-                android:startX="27" android:startY="32"
-                android:endX="81" android:endY="92">
-                <item android:offset="0" android:color="#FF4F8BFF" />
-                <item android:offset="0.5" android:color="#FFB06BFF" />
-                <item android:offset="1" android:color="#FF2EE6D0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <!-- Three camera punches. -->
-    <path android:pathData="M54,45m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" android:fillColor="#FF000000" android:strokeColor="#CCB06BFF" android:strokeWidth="1" />
-    <path android:pathData="M41,45m-3.6,0a3.6,3.6 0,1 1,7.2 0a3.6,3.6 0,1 1,-7.2 0" android:fillColor="#FF000000" android:strokeColor="#CC4F8BFF" android:strokeWidth="1" />
-    <path android:pathData="M67,45m-3.6,0a3.6,3.6 0,1 1,7.2 0a3.6,3.6 0,1 1,-7.2 0" android:fillColor="#FF000000" android:strokeColor="#CC2EE6D0" android:strokeWidth="1" />
-    <!-- A glint on each lens. -->
-    <path android:pathData="M52.4,43.4m-1.2,0a1.2,1.2 0,1 1,2.4 0a1.2,1.2 0,1 1,-2.4 0" android:fillColor="#AAFFFFFF" />
+    <path
+        android:fillColor="#FF0C0C0E"
+        android:fillType="evenOdd"
+        android:pathData="M42,36h24a12,12 0,0 1,12 12v60h-48v-60a12,12 0,0 1,12 -12z
+            M54,47m-4.6,0a4.6,4.6 0,1 1,9.2 0a4.6,4.6 0,1 1,-9.2 0z
+            M42.5,47m-3.4,0a3.4,3.4 0,1 1,6.8 0a3.4,3.4 0,1 1,-6.8 0z
+            M65.5,47m-3.4,0a3.4,3.4 0,1 1,6.8 0a3.4,3.4 0,1 1,-6.8 0z" />
 </vector>
