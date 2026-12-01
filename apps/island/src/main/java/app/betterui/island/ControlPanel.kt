@@ -734,7 +734,7 @@ class ControlPanel(
         slot.removeAllViews()
         rows.removeAll { it.parent == null && it !== root }
         if (MediaListenerService.instance == null) {
-            slot.addView(text(13f, 400, 170).apply { text = "Allow notification access in BetterUi Island to see notifications here."; maxLines = 3 })
+            slot.addView(text(13f, 400, 170).apply { text = "Allow notification access in BetterUI Core to see notifications here."; maxLines = 3 })
             return
         }
         val shade = kind == Kind.NOTIFICATIONS

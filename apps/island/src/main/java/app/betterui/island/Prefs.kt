@@ -12,7 +12,7 @@ import kotlin.math.pow
 object Prefs {
     // Island.
     const val ISLAND_ENABLED = "island_enabled"
-    /** [STYLE_PUNCH] (Huawei-style camera punches) or [STYLE_PILL] (an Apple-style pill). */
+    /** [STYLE_PUNCH] (camera punches) or [STYLE_PILL] (a pill). */
     const val ISLAND_STYLE = "island_style"
     const val STYLE_PUNCH = "punch"
     const val STYLE_PILL = "pill"
@@ -65,6 +65,13 @@ object Prefs {
     const val AOD_KIND_SUPER = "super"
     /** The user chose AOD media themselves; don't switch AOD to the super wallpaper on our own. */
     const val AOD_USER_PICKED = "aod_user_picked"
+    /** The burn-in and beta warnings were accepted for the current "on". */
+    const val AOD_ACK = "aod_ack"
+    /** Pixel shift (burn-in care), on by default. */
+    const val AOD_SHIFT = "aod_shift"
+    /** Take the picture off AOD after [AOD_TIMEOUT] minutes; off keeps it until wake. */
+    const val AOD_TIMEOUT_ON = "aod_timeout_on"
+    const val AOD_TIMEOUT = "aod_timeout"
     const val AOD_IMAGE_VERSION = "aod_image_version"
     const val GLASS_SMOKED = "smoked"
     const val GLASS_CAPTURE = "capture"

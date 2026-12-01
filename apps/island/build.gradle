@@ -11,8 +11,8 @@ android {
         applicationId = "app.betterui.island"
         // Display cutout + WindowMetrics APIs.
         minSdk = 30
-        versionCode = 2
-        versionName = "0.2.0-beta"
+        versionCode = 3
+        versionName = "1.0.0-beta"
     }
 
     signingConfigs {

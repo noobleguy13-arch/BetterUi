@@ -50,7 +50,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     /** False in landscape: nothing is drawn. */
     var portrait = true
 
-    /** The Apple-style pill and the live events. */
+    /** The pill and the live events. */
     val pill = PillLayer(this, media)
 
     // Look, from the settings.
@@ -388,7 +388,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         if (sr > visualR * 0.3f) drawSideContent(canvas, px - sd, px + sd, py, sr)
         if (dr > discRadius * 0.3f) drawRecord(canvas, px, dy, dr)
 
-        // The pill (Apple style and live events) sits on top of everything.
+        // The pill (pill style and live events) sits on top of everything.
         pill.draw(canvas)
 
         if (calibrating) drawCalibrationGuide(canvas, px, py)

@@ -18,7 +18,7 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * The pill that grows out of the camera punch: the Apple-style island, and the live events
+ * The pill that grows out of the camera punch: the pill-style island, and the live events
  * (notifications, calls, timers, navigation, charging) in either style.
  *
  * It starts exactly as the punch (a circle the punch's size) and its width and height spring

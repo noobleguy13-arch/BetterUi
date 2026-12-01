@@ -510,11 +510,11 @@ class IslandAccessibilityService : AccessibilityService() {
         val show = enabled && prefs.getBoolean(Prefs.EV_MUSIC, true) && hasMusic && (media.isPlaying || recent)
         val pillStyle = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
         if (pillStyle) {
-            // Apple style: music lives in the pill.
+            // Pill style: music lives in the pill.
             view.setActive(false)
             view.pill.setMusicLive(show)
         } else {
-            // Huawei style: the punches carry music; an event in the pill takes over for a moment.
+            // Camera punch style: the punches carry music; an event in the pill takes over for a moment.
             view.pill.setMusicLive(false)
             view.setActive(show && !view.pill.hasEvent)
         }

@@ -77,7 +77,12 @@ class AodOverlay(private val service: IslandAccessibilityService) {
             update()
             if (root != null && SystemClock.uptimeMillis() - shownAt > fadeMs() + 200L) settle.run()
             root?.let { r ->
-                val step = ((SystemClock.uptimeMillis() - shownAt) / 60_000L).toInt()
+                val step = ((SystemClock.elapsedRealtime() - shownAtReal) / 60_000L).toInt()
+                if (!prefs.getBoolean(Prefs.AOD_SHIFT, true)) {
+                    r.translationX = 0f
+                    r.translationY = 0f
+                    return@let
+                }
                 // Burn-in care: a few pixels, round and round.
                 val dp = service.resources.displayMetrics.density
                 r.translationX = ((step % 5) - 2) * 1.5f * dp
@@ -97,6 +102,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
 
     /** The screen went off: start watching for AOD. */
     fun arm() {
+        timedOut = false
         log("screen off: enabled=$enabled kind=$kind file=${mediaFile(service).exists()} display=" + AodLog.state(dm.getDisplay(Display.DEFAULT_DISPLAY)?.state))
         if (enabled) runCatching { wake.acquire(4_000L) }
         handler.removeCallbacks(check)
@@ -120,7 +126,37 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         }
     }
 
-    val enabled get() = prefs.getBoolean(Prefs.AOD_ENABLED, false) && mediaFile(service).exists()
+    val enabled get() = prefs.getBoolean(Prefs.AOD_ENABLED, false) && prefs.getBoolean(Prefs.AOD_ACK, false) && mediaFile(service).exists()
+
+    /** The timeout took the picture down; it stays down until the next screen off. */
+    private var timedOut = false
+    private var shownAtReal = 0L
+
+    private fun timeoutIntent() = PendingIntent.getBroadcast(
+        service, 1, Intent(service, AodTimeoutReceiver::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun scheduleTimeout() {
+        val am = service.getSystemService(android.app.AlarmManager::class.java) ?: return
+        am.cancel(timeoutIntent())
+        if (!prefs.getBoolean(Prefs.AOD_TIMEOUT_ON, false)) return
+        val ms = prefs.getInt(Prefs.AOD_TIMEOUT, 30).coerceIn(1, 240) * 60_000L
+        // An alarm, not a timer: the CPU sleeps during AOD and timers stop with it.
+        runCatching { am.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + ms, timeoutIntent()) }
+    }
+
+    private fun cancelTimeout() {
+        runCatching { service.getSystemService(android.app.AlarmManager::class.java)?.cancel(timeoutIntent()) }
+    }
+
+    /** The timeout alarm fired. */
+    fun onTimeout() {
+        if (root == null) return
+        log("timeout: picture taken off AOD")
+        timedOut = true
+        hide()
+    }
 
     private val kind get() = prefs.getString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE) ?: Prefs.AOD_KIND_IMAGE
     private val isVideo get() = kind != Prefs.AOD_KIND_IMAGE
@@ -189,7 +225,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     private fun dozing(s: Int) = s == Display.STATE_DOZE || s == Display.STATE_DOZE_SUSPEND
 
     fun update() {
-        val want = enabled && inAod()
+        val want = enabled && inAod() && !timedOut
         val state = dm.getDisplay(Display.DEFAULT_DISPLAY)?.state ?: Display.STATE_UNKNOWN
         val decision = "show=$want display=" + AodLog.state(state) + " interactive=" + pm.isInteractive
         if (decision != lastDecision) {
@@ -216,6 +252,8 @@ class AodOverlay(private val service: IslandAccessibilityService) {
      */
     fun hide(fade: Boolean = false) {
         if (pm.isInteractive) {
+            timedOut = false
+            cancelTimeout()
             handler.removeCallbacks(check)
             runCatching { if (wake.isHeld) wake.release() }
         }
@@ -308,6 +346,8 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         loadedVersion = -1L
         ensureImage()
         shownAt = SystemClock.uptimeMillis()
+        shownAtReal = SystemClock.elapsedRealtime()
+        scheduleTimeout()
         handler.removeCallbacks(check)
         handler.postDelayed(check, 1000L)
     }
@@ -424,7 +464,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
 
         /** Turns the feature off and takes the picture down at once. */
         fun emergencyStop(context: Context) {
-            Prefs.get(context).edit().putBoolean(Prefs.AOD_ENABLED, false).commit()
+            Prefs.get(context).edit().putBoolean(Prefs.AOD_ENABLED, false).putBoolean(Prefs.AOD_ACK, false).commit()
             IslandAccessibilityService.instance?.aodOverlay?.let {
                 it.hide()
                 it.refresh()
@@ -448,6 +488,13 @@ class AodOverlay(private val service: IslandAccessibilityService) {
             Prefs.get(context).edit().putLong(Prefs.AOD_IMAGE_VERSION, System.currentTimeMillis()).apply()
             true
         }.getOrDefault(false)
+    }
+}
+
+/** The AOD timeout alarm. */
+class AodTimeoutReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        IslandAccessibilityService.instance?.aodOverlay?.onTimeout()
     }
 }
 

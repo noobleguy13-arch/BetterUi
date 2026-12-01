@@ -28,7 +28,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * BetterUi Island's settings, laid out like One UI's Settings app (SETTINGS_UI and
+ * BetterUI Core's settings, laid out like One UI's Settings app (SETTINGS_UI and
  * HOMESCREEN_SETTINGS_MENU captures): a big centred title, dark rounded cards, blue summaries,
  * One UI switches and sliders, and "‹ Title" sub-pages. Every change applies live.
  */
@@ -37,6 +37,8 @@ class SetupActivity : Activity() {
     private val dp get() = resources.displayMetrics.density
     private lateinit var prefs: SharedPreferences
     private lateinit var host: FrameLayout
+    /** Pages live here, over the glass backdrop. */
+    private lateinit var pages: FrameLayout
     private val stack = ArrayList<() -> View>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,8 +54,34 @@ class SetupActivity : Activity() {
                 insets
             }
         }
+        host.addView(GlassBackdrop(this), FrameLayout.LayoutParams(-1, -1))
+        pages = FrameLayout(this)
+        host.addView(pages, FrameLayout.LayoutParams(-1, -1))
         setContentView(host)
         open(::mainPage, animate = false)
+        if (savedInstanceState == null) {
+            // Start-up animation and loading card, then the app's cards rise in.
+            pages.alpha = 0f
+            lateinit var splash: SplashView
+            splash = SplashView(this) {
+                host.removeView(splash)
+                pages.alpha = 1f
+                pages.getChildAt(0)?.let { enter(it, 1) }
+            }
+            host.addView(splash, FrameLayout.LayoutParams(-1, -1))
+        }
+    }
+
+    /** Cards rise into place one after another. */
+    private fun enter(page: View, dir: Int) {
+        val list = ((page as? ScrollView)?.getChildAt(0) as? LinearLayout) ?: return
+        for (i in 0 until list.childCount) {
+            val c = list.getChildAt(i)
+            c.alpha = 0f
+            c.translationY = 28f * dp
+            c.animate().alpha(1f).translationY(0f).setStartDelay(40L + i * 35L).setDuration(420)
+                .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0.9f, 0.1f, 1f)).start()
+        }
     }
 
     override fun onPause() {
@@ -92,23 +120,24 @@ class SetupActivity : Activity() {
     private var buildingPunchPage = false
 
     private fun show(page: () -> View, dir: Int) {
-        val old = if (host.childCount > 0) host.getChildAt(0) else null
+        val old = if (pages.childCount > 0) pages.getChildAt(0) else null
         buildingPunchPage = false
         val v = page()
         setCalibrating(buildingPunchPage)
-        host.addView(v, FrameLayout.LayoutParams(-1, -1))
+        pages.addView(v, FrameLayout.LayoutParams(-1, -1))
         if (old != null) {
             if (dir == 0) {
                 // Keep the scroll position when refreshing in place.
                 val oldScroll = (old as? ScrollView)?.scrollY ?: 0
                 (v as? ScrollView)?.post { v.scrollTo(0, oldScroll) }
-                host.removeView(old)
+                pages.removeView(old)
             } else {
                 v.alpha = 0f
-                v.translationX = dir * 60f * dp
-                v.animate().alpha(1f).translationX(0f).setDuration(300).setInterpolator(OneUi.EASE).start()
-                old.animate().alpha(0f).translationX(-dir * 60f * dp).setDuration(220).setInterpolator(OneUi.EASE)
-                    .withEndAction { host.removeView(old) }.start()
+                v.translationX = dir * 80f * dp
+                v.animate().alpha(1f).translationX(0f).setDuration(360).setInterpolator(android.view.animation.PathInterpolator(0.2f, 0.9f, 0.1f, 1f)).start()
+                if (dir > 0) enter(v, dir)
+                old.animate().alpha(0f).translationX(-dir * 50f * dp).scaleX(0.96f).scaleY(0.96f).setDuration(240).setInterpolator(OneUi.EASE)
+                    .withEndAction { pages.removeView(old) }.start()
             }
         }
     }
@@ -122,12 +151,13 @@ class SetupActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
         }
-        header.addView(text("BetterUi Island", 32f, 400, Color.WHITE).apply { gravity = Gravity.CENTER })
+        header.addView(IslandPreview(this), LinearLayout.LayoutParams(-1, -2))
+        header.addView(text("BetterUI Core", 32f, 400, Color.WHITE).apply { gravity = Gravity.CENTER })
         header.addView(text(statusLine(), 15f, 400, OneUi.SECONDARY).apply {
             gravity = Gravity.CENTER
             setPadding(0, (8 * dp).toInt(), 0, 0)
         })
-        list.addView(header, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.28f).toInt()))
+        list.addView(header, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(24f); bottomMargin = px(28f) })
 
         val missing = permissions().count { !it.second }
         if (missing > 0) {
@@ -139,7 +169,7 @@ class SetupActivity : Activity() {
             switch(it, "Dynamic punch", "The island around your camera", Prefs.ISLAND_ENABLED, true)
             choice(
                 it, "Style", Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH,
-                listOf(Prefs.STYLE_PUNCH to "Huawei camera punches", Prefs.STYLE_PILL to "Apple pill"),
+                listOf(Prefs.STYLE_PUNCH to "Camera punches", Prefs.STYLE_PILL to "Pill"),
             )
         }
         card(list) {
@@ -158,7 +188,8 @@ class SetupActivity : Activity() {
         }
         card(list) {
             nav(it, "Permissions", "${permissions().size - missing} of ${permissions().size} allowed") { open(::permissionsPage) }
-            nav(it, "About BetterUi Island", "Version ${runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""} · Open source, GPL-3.0 · No root") {
+            nav(it, "Credits", "The people behind BetterUI Core") { open(::creditsPage) }
+            nav(it, "About BetterUI Core", "Version ${runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""} · Open source, GPL-3.0 · No root") {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/noobleguy13-arch/BetterUi")))
             }
         }
@@ -183,7 +214,7 @@ class SetupActivity : Activity() {
         }
         if (has) {
             card(list) {
-                switch(it, "Show on Always On Display", "Only while the screen is in AOD, never while you use the phone", Prefs.AOD_ENABLED, false)
+                aodSwitch(it)
             }
             card(list) {
                 choice(
@@ -192,6 +223,12 @@ class SetupActivity : Activity() {
                 )
                 slider(it, "Size", Prefs.AOD_SIZE, 100, 40, 100, "%", "Room for the clock", "Full screen")
                 slider(it, "Fade duration", Prefs.AOD_FADE, 450, 0, 2000, " ms", "Instant", "Slow")
+            }
+            caption(list, "Burn-in care")
+            card(list) {
+                switch(it, "Pixel shift", "Moves the picture a few pixels every minute", Prefs.AOD_SHIFT, true)
+                switch(it, "Timeout", "Take the picture off AOD after a while; off keeps it until you wake the phone", Prefs.AOD_TIMEOUT_ON, false)
+                slider(it, "Turn off after", Prefs.AOD_TIMEOUT, 30, 1, 240, " min", "1 min", "4 h")
             }
         }
         caption(list, "Emergency stop")
@@ -337,7 +374,14 @@ class SetupActivity : Activity() {
             val ok = AodOverlay.importMedia(this, uri)
             runOnUiThread {
                 if (ok) {
-                    prefs.edit().putBoolean(Prefs.AOD_ENABLED, true).apply()
+                    if (prefs.getBoolean(Prefs.AOD_ACK, false)) {
+                        prefs.edit().putBoolean(Prefs.AOD_ENABLED, true).apply()
+                    } else {
+                        aodWarnings {
+                            prefs.edit().putBoolean(Prefs.AOD_ACK, true).putBoolean(Prefs.AOD_ENABLED, true).apply()
+                            show(::aodPage, 0)
+                        }
+                    }
                     show(::aodPage, 0)
                 } else {
                     android.widget.Toast.makeText(this, "Couldn't use that file", android.widget.Toast.LENGTH_SHORT).show()
@@ -349,6 +393,7 @@ class SetupActivity : Activity() {
     private fun lookPage(): View {
         val list = pageList()
         titleBar(list, "Look")
+        previewCard(list)
         caption(list, "Island colour")
         card(list) {
             colors(it, Prefs.ISLAND_COLOR, Color.BLACK, intArrayOf(Color.BLACK, 0xFF1C1C1E.toInt(), 0xFF0B1A33.toInt(), 0xFF2A0F1C.toInt(), 0xFF0E2416.toInt(), 0xFF2B2B2B.toInt()))
@@ -369,6 +414,7 @@ class SetupActivity : Activity() {
     private fun motionPage(): View {
         val list = pageList()
         titleBar(list, "Motion")
+        previewCard(list)
         card(list) {
             slider(it, "Speed", Prefs.ISLAND_SPEED, 50, 0, 100, "", "Slow", "Fast")
             slider(it, "Bounciness", Prefs.ISLAND_BOUNCE, 50, 0, 100, "", "Calm", "Jelly")
@@ -586,7 +632,7 @@ class SetupActivity : Activity() {
     }
 
     private fun needAccessibility() {
-        android.widget.Toast.makeText(this, "Turn on BetterUi Island in Accessibility first", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(this, "Turn on BetterUI Core in Accessibility first", android.widget.Toast.LENGTH_SHORT).show()
         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
 
@@ -651,10 +697,7 @@ class SetupActivity : Activity() {
     private fun card(list: LinearLayout, fill: (LinearLayout) -> Unit) {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                cornerRadius = 26 * dp
-                setColor(OneUi.CARD)
-            }
+            background = GlassDrawable(26 * dp, dp)
             setPadding(0, px(4f), 0, px(4f))
         }
         fill(c)
@@ -670,7 +713,7 @@ class SetupActivity : Activity() {
         list.addView(c, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
     }
 
-    private fun rowBox(onClick: (() -> Unit)?) = LinearLayout(this).apply {
+    private fun rowBox(onClick: (() -> Unit)?) = LinearLayout(this).apply row@{
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = px(64f)
@@ -683,6 +726,32 @@ class SetupActivity : Activity() {
                 GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 26 * dp },
             )
             setOnClickListener { onClick() }
+            // A small press-in, like glass giving under the finger.
+            stateListAnimator = android.animation.StateListAnimator().apply {
+                val ease = android.view.animation.PathInterpolator(0.2f, 0.9f, 0.1f, 1f)
+                addState(
+                    intArrayOf(android.R.attr.state_pressed),
+                    android.animation.AnimatorSet().apply {
+                        playTogether(
+                            android.animation.ObjectAnimator.ofFloat(this@row, View.SCALE_X, 0.97f),
+                            android.animation.ObjectAnimator.ofFloat(this@row, View.SCALE_Y, 0.97f),
+                        )
+                        duration = 120
+                        interpolator = ease
+                    },
+                )
+                addState(
+                    intArrayOf(),
+                    android.animation.AnimatorSet().apply {
+                        playTogether(
+                            android.animation.ObjectAnimator.ofFloat(this@row, View.SCALE_X, 1f),
+                            android.animation.ObjectAnimator.ofFloat(this@row, View.SCALE_Y, 1f),
+                        )
+                        duration = 260
+                        interpolator = android.view.animation.OvershootInterpolator(2f)
+                    },
+                )
+            }
         }
     }
 
@@ -816,6 +885,169 @@ class SetupActivity : Activity() {
         val box = FrameLayout(this).apply { setPadding(px(14f), px(8f), px(14f), px(8f)) }
         box.addView(ColorDots(this, options, prefs.getInt(key, def)) { prefs.edit().putInt(key, it).apply() }, FrameLayout.LayoutParams(-1, -2))
         card.addView(box)
+    }
+
+    /**
+     * The AOD on/off switch. Turning it on goes through the warnings first; it stays off if they
+     * are cancelled. Turning it off also resets them, so the next time asks again.
+     */
+    private fun aodSwitch(card: LinearLayout) {
+        val on = prefs.getBoolean(Prefs.AOD_ENABLED, false) && prefs.getBoolean(Prefs.AOD_ACK, false)
+        lateinit var sw: OneUiSwitch
+        sw = OneUiSwitch(this).apply {
+            setInitial(on)
+            onChange = { checked ->
+                if (!checked) {
+                    prefs.edit().putBoolean(Prefs.AOD_ENABLED, false).putBoolean(Prefs.AOD_ACK, false).apply()
+                } else {
+                    sw.setInitial(false)
+                    aodWarnings {
+                        prefs.edit().putBoolean(Prefs.AOD_ACK, true).putBoolean(Prefs.AOD_ENABLED, true).apply()
+                        sw.setInitial(true)
+                        sw.checked = true
+                    }
+                }
+            }
+        }
+        val row = rowBox { sw.toggle() }
+        row.addView(titles("Show on Always On Display", "Only while the screen is in AOD, never while you use the phone"), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(sw)
+        card.addView(row)
+    }
+
+    /** A live island that moves with the current settings. */
+    private fun previewCard(list: LinearLayout) {
+        val c = FrameLayout(this).apply {
+            background = GlassDrawable(26 * dp, dp)
+            setPadding(0, px(8f), 0, px(8f))
+        }
+        c.addView(IslandPreview(this), FrameLayout.LayoutParams(-1, -2))
+        list.addView(c, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
+    }
+
+    private fun creditsPage(): View {
+        val list = pageList()
+        titleBar(list, "Credits")
+        caption(list, "Developers")
+        card(list) {
+            nav(it, "SuleTech", "TikTok @s23plus_hype2323") {}
+            nav(it, "S23_hype", "TikTok #s23_hype55") {}
+        }
+        caption(list, "Built on")
+        card(list) {
+            nav(it, "Lawnchair and AOSP Launcher3", "The launcher engine (Apache-2.0 / GPL-3.0)") {}
+            nav(it, "GlassLayer by DrDisagree", "Glass rim shader (GPL-3.0)") {}
+            nav(it, "AndroidLiquidGlass by Kyant", "Liquid glass groundwork (Apache-2.0)") {}
+        }
+        tip(list, CoreUi.VERSION_LABEL + " · Open source under GPL-3.0 · No root · Never sold. Everything you see is drawn by the app; no artwork from any phone maker is included.")
+        return scroll(list)
+    }
+
+    private fun vibe(kind: Int) {
+        val v = getSystemService(android.os.Vibrator::class.java) ?: return
+        val effect = when (kind) {
+            0 -> android.os.VibrationEffect.createWaveform(longArrayOf(0, 60, 80, 60), -1) // warning
+            1 -> android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_TICK) // countdown
+            else -> android.os.VibrationEffect.createWaveform(longArrayOf(0, 30, 60, 120), -1) // turned on
+        }
+        runCatching { v.vibrate(effect) }
+    }
+
+    /**
+     * Burn-in and beta warnings before full AOD turns on. Each one has a countdown before its
+     * button works, and a buzz when it appears. [onAccept] runs only after both.
+     */
+    private fun aodWarnings(onAccept: () -> Unit) {
+        val steps = listOf(
+            Triple(
+                "Screen burn-in",
+                "AOD keeps your picture on the screen for hours. On an OLED panel a bright still image can leave a permanent ghost. " +
+                    "Use Low or Medium brightness, keep Pixel shift on, and set a timeout if you leave the phone face up overnight.",
+                5,
+            ),
+            Triple(
+                "Beta feature",
+                "The picture is drawn over Always On Display by an accessibility window. If it ever stays on top of your screen, " +
+                    "press volume down three times quickly, or tap Stop in its notification. It never takes your touches.",
+                3,
+            ),
+        )
+        val scrim = FrameLayout(this).apply {
+            setBackgroundColor(0xB3000000.toInt())
+            isClickable = true
+            alpha = 0f
+        }
+        host.addView(scrim, FrameLayout.LayoutParams(-1, -1))
+        scrim.animate().alpha(1f).setDuration(220).start()
+        val handler = android.os.Handler(mainLooper)
+        fun close() {
+            handler.removeCallbacksAndMessages(null)
+            scrim.animate().alpha(0f).setDuration(200).withEndAction { host.removeView(scrim) }.start()
+        }
+        fun step(i: Int) {
+            scrim.removeAllViews()
+            val (title, body, secs) = steps[i]
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GlassDrawable(30 * dp, dp, 0xE6151519.toInt())
+                setPadding(px(24f), px(24f), px(24f), px(12f))
+            }
+            box.addView(text("!", 28f, 700, 0xFFFF9F0A.toInt()).apply { gravity = Gravity.CENTER })
+            box.addView(text("${i + 1} of ${steps.size}  ·  $title", 20f, 700, Color.WHITE).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, px(6f), 0, px(12f))
+            })
+            box.addView(text(body, 15f, 400, OneUi.SECONDARY))
+            val ok = text("", 17f, 600, OneUi.SUMMARY).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, px(18f), 0, px(14f))
+            }
+            val cancel = text("Cancel", 16f, 500, OneUi.SECONDARY).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, px(6f), 0, px(10f))
+                setOnClickListener { close() }
+            }
+            box.addView(ok, LinearLayout.LayoutParams(-1, -2))
+            box.addView(cancel, LinearLayout.LayoutParams(-1, -2))
+            scrim.addView(box, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply {
+                leftMargin = px(22f)
+                rightMargin = px(22f)
+            })
+            box.scaleX = 0.9f
+            box.scaleY = 0.9f
+            box.alpha = 0f
+            box.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(320)
+                .setInterpolator(android.view.animation.OvershootInterpolator(1.4f)).start()
+            vibe(0)
+            var left = secs
+            val tick = object : Runnable {
+                override fun run() {
+                    if (left > 0) {
+                        ok.text = "I understand ($left)"
+                        ok.alpha = 0.4f
+                        ok.setOnClickListener(null)
+                        left--
+                        handler.postDelayed(this, 1000L)
+                        if (left < secs - 1) vibe(1)
+                        return
+                    }
+                    ok.text = if (i == steps.size - 1) "Turn on AOD image" else "I understand"
+                    ok.animate().alpha(1f).setDuration(200).start()
+                    ok.setOnClickListener {
+                        handler.removeCallbacksAndMessages(null)
+                        if (i + 1 < steps.size) {
+                            step(i + 1)
+                        } else {
+                            vibe(2)
+                            close()
+                            onAccept()
+                        }
+                    }
+                }
+            }
+            tick.run()
+        }
+        step(0)
     }
 
     private fun button(card: LinearLayout, label: String, onClick: () -> Unit) {
