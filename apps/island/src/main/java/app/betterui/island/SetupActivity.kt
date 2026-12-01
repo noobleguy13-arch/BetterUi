@@ -226,6 +226,14 @@ class SetupActivity : Activity() {
                 slider(it, "Unlock point", Prefs.SUPER_SPLIT, 50, 5, 95, "%", "Early", "Late")
             }
             card(list) {
+                button(it, "Use on AOD too") {
+                    Thread {
+                        val ok = SuperWallpaperService.linkAod(this)
+                        runOnUiThread {
+                            android.widget.Toast.makeText(this, if (ok) "AOD now starts this wallpaper" else "Couldn't read the video", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }.start()
+                }
                 button(it, "Set as wallpaper") {
                     val set = Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
                         android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
