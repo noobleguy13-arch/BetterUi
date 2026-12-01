@@ -32,6 +32,16 @@ object Prefs {
     const val AOD_ENABLED = "aod_enabled"
     const val AOD_OPACITY = "aod_opacity"
     const val AOD_SIZE = "aod_size"
+    /** AOD picture brightness: three levels (the old slider's 10%, 30% and 50%). */
+    const val AOD_LEVEL = "aod_level"
+    const val AOD_LOW = "low"
+    const val AOD_MID = "mid"
+    const val AOD_HIGH = "high"
+    fun aodAlpha(p: android.content.SharedPreferences) = when (p.getString(AOD_LEVEL, AOD_MID)) {
+        AOD_LOW -> 0.10f
+        AOD_HIGH -> 0.50f
+        else -> 0.30f
+    }
     /** Where the AOD clock sits (% of screen height) and how tall a clear gap to leave for it. */
     const val AOD_CLOCK_Y = "aod_clock_y"
     const val AOD_CLOCK_GAP = "aod_clock_gap"

@@ -183,7 +183,10 @@ class SetupActivity : Activity() {
                 switch(it, "Show on Always On Display", "Only while the screen is in AOD, never while you use the phone", Prefs.AOD_ENABLED, false)
             }
             card(list) {
-                slider(it, "Brightness", Prefs.AOD_OPACITY, 100, 10, 100, "%")
+                choice(
+                    it, "Brightness", Prefs.AOD_LEVEL, Prefs.AOD_MID,
+                    listOf(Prefs.AOD_LOW to "Low, for night", Prefs.AOD_MID to "Medium", Prefs.AOD_HIGH to "High, for indoor light"),
+                )
                 slider(it, "Size", Prefs.AOD_SIZE, 100, 40, 100, "%", "Room for the clock", "Full screen")
             }
             caption(list, "Keep the clock visible")

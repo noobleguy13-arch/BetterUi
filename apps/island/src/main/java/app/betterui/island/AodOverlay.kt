@@ -106,7 +106,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     fun refresh() {
         loadedVersion = -1L
         ensureImage()
-        root?.alpha = prefs.getInt(Prefs.AOD_OPACITY, 100) / 100f
+        root?.alpha = Prefs.aodAlpha(prefs)
         notify(enabled)
         service.setKeyFilter(prefs.getBoolean(Prefs.AOD_ENABLED, false))
         update()
@@ -142,7 +142,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         val iv = AodImageView(service)
         r.addView(iv, FrameLayout.LayoutParams(-1, -1))
         image = iv
-        r.alpha = prefs.getInt(Prefs.AOD_OPACITY, 100) / 100f
+        r.alpha = Prefs.aodAlpha(prefs)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
