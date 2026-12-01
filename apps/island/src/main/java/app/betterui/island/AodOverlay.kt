@@ -111,7 +111,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     fun refresh() {
         loadedVersion = -1L
         ensureImage()
-        root?.alpha = Prefs.aodAlpha(prefs)
+        root?.let { it.animate().cancel(); it.alpha = Prefs.aodAlpha(prefs) }
         notify(enabled)
         service.setKeyFilter(prefs.getBoolean(Prefs.AOD_ENABLED, false))
         update()
@@ -130,17 +130,34 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     }
 
     fun update() {
-        if (enabled && inAod()) show() else hide()
+        if (enabled && inAod()) show() else hide(fade = true)
     }
 
-    /** Hard stop, for every "the phone is in use" signal. */
-    fun hide() {
+    /**
+     * Takes the picture down. [fade] (screen on, AOD to lock screen) fades it into the light over
+     * a moment; without it (emergency stop) it goes at once. Either way it never takes touches.
+     */
+    fun hide(fade: Boolean = false) {
         if (pm.isInteractive) handler.removeCallbacks(check)
         val r = root ?: return
         root = null
         image = null
-        video?.release()
+        val v = video
         video = null
+        if (fade && r.isAttachedToWindow) {
+            r.animate().cancel()
+            r.animate().alpha(0f).setDuration(FADE_OUT_MS).withEndAction {
+                v?.release()
+                runCatching { wm.removeViewImmediate(r) }
+            }.start()
+            // Safety: gone even if the animation never runs.
+            handler.postDelayed({
+                v?.release()
+                runCatching { if (r.isAttachedToWindow) wm.removeViewImmediate(r) }
+            }, FADE_OUT_MS + 300L)
+            return
+        }
+        v?.release()
         runCatching { wm.removeViewImmediate(r) }
     }
 
@@ -179,7 +196,11 @@ class AodOverlay(private val service: IslandAccessibilityService) {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             fitInsetsTypes = 0
         }
+        // Fades in from dark as AOD comes on.
+        val target = r.alpha
+        r.alpha = 0f
         if (runCatching { wm.addView(r, lp) }.isFailure) return
+        r.animate().alpha(target).setDuration(FADE_IN_MS).start()
         root = r
         loadedVersion = -1L
         ensureImage()
@@ -237,6 +258,8 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     companion object {
         private const val CHANNEL = "aod_image"
         private const val NOTIFICATION_ID = 4107
+        private const val FADE_IN_MS = 450L
+        private const val FADE_OUT_MS = 280L
 
         fun imageFile(context: Context) = File(context.filesDir, "aod_image.png")
         fun videoFile(context: Context) = File(context.filesDir, "aod_video.mp4")

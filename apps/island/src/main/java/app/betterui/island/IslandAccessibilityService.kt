@@ -70,7 +70,7 @@ class IslandAccessibilityService : AccessibilityService() {
                 return
             }
             // The phone is in use: the AOD picture must be gone, whatever the display reports.
-            aodOverlay?.hide()
+            aodOverlay?.hide(fade = true)
             heal()
         }
     }
