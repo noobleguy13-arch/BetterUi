@@ -252,6 +252,17 @@ class SetupActivity : Activity() {
                 val si = r.serviceInfo
                 val app = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(si.packageName, 0)).toString() }.getOrDefault(si.packageName)
                 nav(c, r.loadLabel(packageManager).toString(), app) {
+                    // Its AOD part goes to the AOD overlay when the port carries one.
+                    Thread {
+                        val linked = SuperWallpaperService.linkPortAod(this, si.packageName)
+                        runOnUiThread {
+                            android.widget.Toast.makeText(
+                                this,
+                                if (linked) "AOD set from this wallpaper" else "This port has no AOD picture of its own; choose one under AOD image",
+                                android.widget.Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    }.start()
                     val set = Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
                         android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
                         android.content.ComponentName(si.packageName, si.name),
@@ -262,7 +273,7 @@ class SetupActivity : Activity() {
         }
         tip(
             list,
-            "Turn the screen on and the video plays to the unlock point on the lock screen. Unlock and it plays on into the home screen and stays on its last frame. " +
+            "AOD shows the video's first frame, so AOD, lock and home run as one. Turn the screen on and the video plays to the unlock point on the lock screen. Unlock and it plays on into the home screen and stays on its last frame. " +
                 "When you set it, choose Home and lock screens. The video stays on your phone; nothing is uploaded. Ports are their own apps: BetterUi lists and applies them, it doesn't ship any.",
         )
         return scroll(list)

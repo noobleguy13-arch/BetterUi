@@ -169,7 +169,61 @@ class SuperWallpaperService : WallpaperService() {
             val tmp = File(context.filesDir, "super_wallpaper.tmp")
             context.contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
             tmp.renameTo(videoFile(context)).also {
-                if (it) Prefs.get(context).edit().putLong(Prefs.SUPER_VERSION, System.currentTimeMillis()).apply()
+                if (it) {
+                    Prefs.get(context).edit().putLong(Prefs.SUPER_VERSION, System.currentTimeMillis()).apply()
+                    linkAod(context)
+                }
+            }
+        }.getOrDefault(false)
+
+        /**
+         * One set, AOD to lock to home: AOD shows the video's first frame, which is exactly where
+         * the lock act starts when the screen turns on.
+         */
+        fun linkAod(context: Context): Boolean = runCatching {
+            val r = android.media.MediaMetadataRetriever()
+            val frame = try {
+                r.setDataSource(videoFile(context).path)
+                r.getFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            } finally {
+                r.release()
+            } ?: return false
+            AodOverlay.imageFile(context).outputStream().use { frame.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            Prefs.get(context).edit()
+                .putString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE)
+                .putLong(Prefs.AOD_IMAGE_VERSION, System.currentTimeMillis())
+                .putBoolean(Prefs.AOD_ENABLED, true)
+                .apply()
+            true
+        }.getOrDefault(false)
+
+        /**
+         * A port's AOD part: if its APK carries an AOD picture or video (a file with "aod" in its
+         * path), that becomes the AOD media. Ports drawn by Xiaomi's own engine have none; then
+         * this returns false and the user picks an AOD picture or video instead.
+         */
+        fun linkPortAod(context: Context, packageName: String): Boolean = runCatching {
+            val apk = context.packageManager.getApplicationInfo(packageName, 0).sourceDir
+            java.util.zip.ZipFile(apk).use { zip ->
+                val videoExt = listOf(".mp4", ".webm", ".mkv", ".3gp")
+                val imageExt = listOf(".png", ".jpg", ".jpeg", ".webp")
+                val candidates = zip.entries().asSequence()
+                    .filter { !it.isDirectory && "aod" in it.name.lowercase() }
+                    .filter { e -> (videoExt + imageExt).any { e.name.lowercase().endsWith(it) } }
+                    .toList()
+                // Prefer a video, then the biggest picture (likely full screen, not an icon).
+                val pick = candidates.filter { e -> videoExt.any { e.name.lowercase().endsWith(it) } }.maxByOrNull { it.size }
+                    ?: candidates.filter { it.size > 40_000 }.maxByOrNull { it.size }
+                    ?: return false
+                val isVideo = videoExt.any { pick.name.lowercase().endsWith(it) }
+                val out = if (isVideo) AodOverlay.videoFile(context) else AodOverlay.imageFile(context)
+                zip.getInputStream(pick).use { input -> out.outputStream().use { input.copyTo(it) } }
+                Prefs.get(context).edit()
+                    .putString(Prefs.AOD_KIND, if (isVideo) Prefs.AOD_KIND_VIDEO else Prefs.AOD_KIND_IMAGE)
+                    .putLong(Prefs.AOD_IMAGE_VERSION, System.currentTimeMillis())
+                    .putBoolean(Prefs.AOD_ENABLED, true)
+                    .apply()
+                true
             }
         }.getOrDefault(false)
     }
