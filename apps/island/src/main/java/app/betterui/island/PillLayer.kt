@@ -269,17 +269,20 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         val c0 = shown
         val open = if (c0 != null) ((h.value - compactH) / (expandedH(c0) - compactH).coerceAtLeast(1f)).coerceIn(0f, 1f) else 0f
         if (open <= 0f && !expanded) dropPlayerGlass()
-        setLive(open > 0f && CaptureHub.running && PanelStyle.islandGlass)
+        // How much glass: the open island always; the small pill too when chosen. Its middle stays
+        // black (the camera), the screen bends in around its sides.
+        val glassAmt = if (PanelStyle.islandGlassCompact) 1f else open
+        setLive(glassAmt > 0f && CaptureHub.running && PanelStyle.islandGlass)
         var glassDrawn = false
-        if (open > 0f && PanelStyle.islandGlass) {
-            canvas.saveLayerAlpha(rect, (255 * open).toInt())
+        if (glassAmt > 0f && PanelStyle.islandGlass) {
+            canvas.saveLayerAlpha(rect, (255 * glassAmt).toInt())
             glassDrawn = liveGlassShader.draw(
                 canvas, host, rect, radius, CaptureHub.frame, playerSnap,
                 host.punchX, host.punchY, pr, PanelStyle.islandRefract * 0.6f, 0.08f + 0.6f * PanelStyle.islandDim,
             )
             canvas.restore()
         }
-        bg.color = if (glassDrawn) alphaOf(fill, 1f - open) else fill
+        bg.color = if (glassDrawn) alphaOf(fill, 1f - glassAmt) else fill
         canvas.drawRoundRect(rect, radius, radius, bg)
         if (open > 0f) {
             canvas.saveLayerAlpha(rect, (255 * open).toInt())

@@ -120,6 +120,10 @@ object Prefs {
     const val ISLAND_BLUR = "island_blur"
     const val ISLAND_REFRACT = "island_refract"
     const val ISLAND_DIM = "island_dim"
+    /** Where the pill is glass: only open ([GLASS_OPEN]) or also the small pill's sides ([GLASS_ALWAYS]). */
+    const val ISLAND_GLASS_WHERE = "island_glass_where"
+    const val GLASS_OPEN = "open"
+    const val GLASS_ALWAYS = "always"
     const val EV_DURATION = "ev_duration"
 
     // Quick panel.

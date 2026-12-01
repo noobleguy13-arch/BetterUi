@@ -411,6 +411,10 @@ class SetupActivity : Activity() {
         card(list) {
             switch(it, "Liquid glass player", "The open island shows the screen behind it, frosted and bent at the edges", Prefs.ISLAND_GLASS, true)
             if (prefs.getBoolean(Prefs.ISLAND_GLASS, true)) {
+                choice(
+                    it, "Glass on", Prefs.ISLAND_GLASS_WHERE, Prefs.GLASS_OPEN,
+                    listOf(Prefs.GLASS_OPEN to "The open island", Prefs.GLASS_ALWAYS to "The open island and the sides of the small pill"),
+                )
                 captureButton(it)
                 slider(it, "Blur", Prefs.ISLAND_BLUR, 60, 0, 100, "%", "Clear", "Frosted")
                 slider(it, "Refraction", Prefs.ISLAND_REFRACT, 100, 0, 200, "%", "Flat", "Strong")
@@ -522,7 +526,7 @@ class SetupActivity : Activity() {
         caption(list, "Background")
         card(list) {
             choice(
-                it, "Behind the panel", Prefs.PANEL_BACKDROP, Prefs.BACKDROP_GLASS,
+                it, "Behind the quick panel and notifications", Prefs.PANEL_BACKDROP, Prefs.BACKDROP_GLASS,
                 listOf(
                     Prefs.BACKDROP_GLASS to "Liquid glass (see-through, uses screen capture)",
                     Prefs.BACKDROP_BLUR to "Blur (Android's window blur)",

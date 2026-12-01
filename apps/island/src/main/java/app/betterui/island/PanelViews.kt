@@ -48,12 +48,14 @@ object PanelStyle {
     var islandRefract = 1f
     var islandBlur = 0.6f
     var islandDim = 0.45f
+    var islandGlassCompact = false
 
     fun apply(p: android.content.SharedPreferences) {
         islandGlass = p.getBoolean(Prefs.ISLAND_GLASS, true)
         islandRefract = p.getInt(Prefs.ISLAND_REFRACT, 100) / 100f
         islandBlur = p.getInt(Prefs.ISLAND_BLUR, 60) / 100f
         islandDim = p.getInt(Prefs.ISLAND_DIM, 45) / 100f
+        islandGlassCompact = p.getString(Prefs.ISLAND_GLASS_WHERE, Prefs.GLASS_OPEN) == Prefs.GLASS_ALWAYS
         val opacity = p.getInt(Prefs.PANEL_GLASS, 15).coerceIn(0, 100)
         surface = Color.argb((255 * opacity / 100f).toInt(), 0, 0, 0)
         refraction = p.getInt(Prefs.PANEL_REFRACTION, 50) / 100f
