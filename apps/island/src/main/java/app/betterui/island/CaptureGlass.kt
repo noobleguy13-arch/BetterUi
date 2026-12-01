@@ -103,10 +103,9 @@ object CaptureHub {
         reader = r
         r.setOnImageAvailableListener({ ir ->
             val img = try { ir.acquireLatestImage() } catch (e: IllegalStateException) { null } ?: return@setOnImageAvailableListener
-            if (!wanted) {
-                img.close()
-                return@setOnImageAvailableListener
-            }
+            // The newest frame is always kept, even when nobody draws from it right now: Android
+            // only sends a frame when the screen changes, so on a still screen glass that waited
+            // for the next one stayed dark until something moved (a tap).
             val bmp = try {
                 img.hardwareBuffer?.use { hb -> Bitmap.wrapHardwareBuffer(hb, android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB)) }
             } catch (e: RuntimeException) {
@@ -123,7 +122,7 @@ object CaptureHub {
                 while (held.size > HELD) runCatching { held.removeLast().close() }
             }
             frame = bmp
-            main.post { listeners.toList().forEach { it() } }
+            if (wanted) main.post { listeners.toList().forEach { it() } }
         }, handler)
         display = try {
             mp.createVirtualDisplay(

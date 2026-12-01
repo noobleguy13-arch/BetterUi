@@ -346,6 +346,14 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private fun grabPlayerGlass() {
         dropPlayerGlass()
         if (!CaptureHub.running || !PanelStyle.islandGlass) return
+        // Use the newest frame at once; on a still screen no new one comes until something moves.
+        CaptureHub.frame?.let { f ->
+            playerSnap = runCatching { frost(f.copy(Bitmap.Config.ARGB_8888, false)) }.getOrNull()
+            if (playerSnap != null) {
+                host.invalidate()
+                return
+            }
+        }
         val l = object : () -> Unit {
             override fun invoke() {
                 CaptureHub.removeListener(this)

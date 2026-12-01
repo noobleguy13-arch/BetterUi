@@ -201,13 +201,12 @@ class SetupActivity : Activity() {
         titleBar(list, "Fullscreen AOD (beta)")
         val has = AodOverlay.mediaFile(this).exists()
         card(list) {
-            button(it, if (has) "Change picture or video" else "Choose picture or video") {
-                // The system photo picker offers both pictures and videos.
+            button(it, if (has) "Change picture" else "Choose picture") {
+                // Pictures only: the system doesn't draw new frames during AOD, so videos froze.
                 val pick = if (Build.VERSION.SDK_INT >= 33) {
-                    Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
+                    Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*")
                 } else {
-                    Intent(Intent.ACTION_GET_CONTENT).setType("*/*")
-                        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+                    Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
                 }
                 runCatching { startActivityForResult(pick, REQUEST_AOD_IMAGE) }
             }
@@ -255,7 +254,7 @@ class SetupActivity : Activity() {
             list,
             "If the picture ever stays on top of your screen, press volume down three times quickly. " +
                 "It turns this off at once. The picture never takes your touches, and it goes away as soon as the screen turns on. " +
-                "Videos play muted and on a loop, only while AOD is showing; they use more battery than a picture. " +
+                "Want motion? Use a super wallpaper: AOD shows its frame and the lock screen plays on from there. " +
                 "A still picture on AOD can burn into an OLED screen over time, so it moves by a few pixels every minute.",
         )
         return scroll(list)
@@ -519,7 +518,7 @@ class SetupActivity : Activity() {
                     Prefs.ANIM_POUR to "Pour (liquid from the corner)",
                 ),
             )
-            switch(it, "Follow your finger", "The panel tracks the swipe, then springs open", Prefs.PANEL_FOLLOW, true)
+            switch(it, "Follow your finger", "The panel tracks the swipe, then springs open. Off by default: it can misbehave", Prefs.PANEL_FOLLOW, false)
             slider(it, "Speed", Prefs.PANEL_SPEED, 50, 0, 100, "", "Slow", "Fast")
             slider(it, "Bounciness", Prefs.PANEL_BOUNCE, 50, 0, 100, "", "Calm", "Jelly")
         }

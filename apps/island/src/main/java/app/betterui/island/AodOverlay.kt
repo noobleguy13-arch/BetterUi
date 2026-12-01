@@ -199,6 +199,8 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     private var shownKey = ""
 
     fun start() {
+        // AOD videos are gone (the system shows no new frames during AOD); fall back to the picture.
+        if (kind == Prefs.AOD_KIND_VIDEO) prefs.edit().putString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE).apply()
         dm.registerDisplayListener(displayListener, handler)
         log("service started")
         refresh()
@@ -474,27 +476,13 @@ class AodOverlay(private val service: IslandAccessibilityService) {
             else -> imageFile(context)
         }
 
-        /** A picked picture or video; videos are copied as they are. */
+        /** A picked picture. Videos aren't taken: the system shows no new frames during AOD. */
         fun importMedia(context: Context, uri: Uri): Boolean {
             val type = context.contentResolver.getType(uri).orEmpty()
-            if (!type.startsWith("video/")) {
-                if (!importImage(context, uri)) return false
-                Prefs.get(context).edit().putString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE).putBoolean(Prefs.AOD_USER_PICKED, true).apply()
-                return true
-            }
-            val ok = runCatching {
-                val tmp = File(context.filesDir, "aod_video.tmp")
-                context.contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
-                tmp.renameTo(videoFile(context))
-            }.getOrDefault(false)
-            if (ok) {
-                Prefs.get(context).edit()
-                    .putString(Prefs.AOD_KIND, Prefs.AOD_KIND_VIDEO)
-                    .putBoolean(Prefs.AOD_USER_PICKED, true)
-                    .putLong(Prefs.AOD_IMAGE_VERSION, System.currentTimeMillis())
-                    .apply()
-            }
-            return ok
+            if (type.startsWith("video/")) return false
+            if (!importImage(context, uri)) return false
+            Prefs.get(context).edit().putString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE).putBoolean(Prefs.AOD_USER_PICKED, true).apply()
+            return true
         }
 
         /** Turns the feature off and takes the picture down at once. */

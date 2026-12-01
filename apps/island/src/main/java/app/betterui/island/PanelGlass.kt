@@ -37,6 +37,16 @@ object PanelGlass {
     fun capture(onReady: () -> Unit) {
         clear()
         if (!CaptureHub.running) return
+        // The newest frame is the screen as it is now (Android sends none while it's still), and
+        // the panel isn't drawn yet: use it at once instead of waiting for the screen to change.
+        CaptureHub.frame?.let { f ->
+            snapshot = runCatching { f.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+            soft = snapshot?.let { soften(it) }
+            if (snapshot != null) {
+                onReady()
+                return
+            }
+        }
         val listener = object : () -> Unit {
             override fun invoke() {
                 CaptureHub.removeListener(this)
