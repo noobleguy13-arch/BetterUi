@@ -419,9 +419,7 @@ class SetupActivity : Activity() {
                     listOf(Prefs.GLASS_OPEN to "The open island", Prefs.GLASS_ALWAYS to "Also the small pill: black over the camera, glass towards the sides"),
                 )
                 captureButton(it)
-                slider(it, "Blur", Prefs.ISLAND_BLUR, 60, 0, 100, "%", "Clear", "Frosted")
-                slider(it, "Refraction", Prefs.ISLAND_REFRACT, 100, 0, 200, "%", "Flat", "Strong")
-                slider(it, "Darkness", Prefs.ISLAND_DIM, 45, 0, 100, "%", "Light", "Dark")
+                nav(it, "Glass style", "Same glass as the quick panel: blur, refraction, reflection, rim and shadow") { open(::panelPage) }
             }
         }
         tip(

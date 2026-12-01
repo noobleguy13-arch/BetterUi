@@ -268,29 +268,36 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         // black, part of the camera.
         val c0 = shown
         val open = if (c0 != null) ((h.value - compactH) / (expandedH(c0) - compactH).coerceAtLeast(1f)).coerceIn(0f, 1f) else 0f
-        if (open <= 0f && !expanded) dropPlayerGlass()
-        // How much glass: the open island always; the small pill too when chosen. Its middle stays
-        // black (the camera), the screen bends in around its sides.
+        if (open <= 0f && !expanded && !PanelStyle.islandGlassCompact) dropPlayerGlass()
+        // The same liquid glass as the control panel (PanelGlass body + GlassShader rim, with
+        // the panel's Glass style), over one frame of the screen taken as the island opens.
+        // The open island always; the small pill too when chosen.
         val glassAmt = if (PanelStyle.islandGlassCompact) 1f else open
-        setLive(glassAmt > 0f && CaptureHub.running && PanelStyle.islandGlass)
+        val wantGlass = glassAmt > 0f && PanelStyle.islandGlass && CaptureHub.running
+        if (wantGlass && playerSnap == null && playerWaiting == null) grabPlayerGlass()
         var glassDrawn = false
-        if (glassAmt > 0f && PanelStyle.islandGlass) {
+        if (wantGlass) {
             canvas.saveLayerAlpha(rect, (255 * glassAmt).toInt())
-            glassDrawn = liveGlassShader.draw(
-                canvas, host, rect, radius, CaptureHub.frame, playerSnap,
-                // The small pill: glass all through, black in the middle over the camera, fading
-                // out to the glass towards both sides.
-                host.punchX, host.punchY, if (PanelStyle.islandGlassCompact) pr * (1f + 0.6f * (1f - open)) else pr,
-                PanelStyle.islandRefract * 0.6f, 0.08f + 0.6f * PanelStyle.islandDim,
-                fullRim = if (PanelStyle.islandGlassCompact) 1f - open else 0f,
-            )
+            glassDrawn = PanelGlass.drawBody(canvas, host, rect, radius, PanelStyle.refract * 0.5f, PanelStyle.glassDim, from = playerSnap)
+            if (glassDrawn) {
+                // Black over the camera: a hard core that fades out into the glass sideways.
+                val core = pr * (if (open < 1f && PanelStyle.islandGlassCompact) 1.25f else 1.05f)
+                val reach = core + (if (PanelStyle.islandGlassCompact) 46f else 26f) * dp * (1f - 0.4f * open)
+                camPaint.shader = android.graphics.RadialGradient(
+                    host.punchX, host.punchY, reach,
+                    intArrayOf(Color.BLACK, Color.BLACK, Color.TRANSPARENT),
+                    floatArrayOf(0f, core / reach, 1f), android.graphics.Shader.TileMode.CLAMP,
+                )
+                canvas.drawRoundRect(rect, radius, radius, camPaint)
+            }
             canvas.restore()
         }
         bg.color = if (glassDrawn) alphaOf(fill, 1f - glassAmt) else fill
         canvas.drawRoundRect(rect, radius, radius, bg)
-        if (open > 0f) {
-            canvas.saveLayerAlpha(rect, (255 * open).toInt())
-            if (!glassShader.draw(canvas, rect, radius, dp, 1.1f * PanelStyle.rim, 1.0f * PanelStyle.reflect, 0.8f * PanelStyle.shadow, 1f)) {
+        val rimAmt = if (glassDrawn) glassAmt else open
+        if (rimAmt > 0f) {
+            canvas.saveLayerAlpha(rect, (255 * rimAmt).toInt())
+            if (!glassShader.draw(canvas, rect, radius, dp, PanelStyle.rim, PanelStyle.reflect, PanelStyle.shadow, PanelStyle.refract)) {
                 rim.strokeWidth = 1f * dp
                 rim.color = 0x33FFFFFF
                 tmp.set(rect.left + 0.5f * dp, rect.top + 0.5f * dp, rect.right - 0.5f * dp, rect.bottom - 0.5f * dp)
@@ -318,6 +325,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     }
 
     private val glassShader = GlassShader()
+    private val camPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     // ---- live glass ---------------------------------------------------------------------------
     private val liveGlassShader = LiveGlass()
@@ -348,7 +356,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         if (!CaptureHub.running || !PanelStyle.islandGlass) return
         // Use the newest frame at once; on a still screen no new one comes until something moves.
         CaptureHub.frame?.let { f ->
-            playerSnap = runCatching { frost(f.copy(Bitmap.Config.ARGB_8888, false)) }.getOrNull()
+            playerSnap = runCatching { f.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()?.let { PanelGlass.soften(it) }
             if (playerSnap != null) {
                 host.invalidate()
                 return
@@ -361,7 +369,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
                 if (playerWaiting !== this) return
                 playerWaiting = null
                 val f = CaptureHub.frame ?: return
-                playerSnap = runCatching { frost(f.copy(Bitmap.Config.ARGB_8888, false)) }.getOrNull()
+                playerSnap = runCatching { f.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()?.let { PanelGlass.soften(it) }
                 host.invalidate()
             }
         }
