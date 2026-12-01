@@ -171,6 +171,14 @@ class LawnchairLauncher : QuickstepLauncher() {
         }.launchIn(scope = lifecycleScope)
         launcher.stateManager.addStateListener(clearSearchStateListener)
         unlockAnimator.register()
+        // BetterUi: the wallpaper the liquid glass icons bend. First run sets BetterUi's own.
+        app.lawnchair.wallpaper.BetterWallpaper.onChanged = {
+            workspace?.mapOverItems { _, v ->
+                v?.invalidate()
+                false
+            }
+        }
+        app.lawnchair.wallpaper.BetterWallpaper.ensureDefault(this)
 
         if (prefs.autoLaunchRoot.get()) {
             lifecycleScope.launch {

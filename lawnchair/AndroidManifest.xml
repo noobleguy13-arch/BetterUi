@@ -68,6 +68,13 @@
             android:label="@string/oneui_edit_themes"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
 
+        <!-- BetterUi: home screen menu > Wallpaper (the wallpaper the liquid glass bends). -->
+        <activity
+            android:name="app.lawnchair.wallpaper.WallpaperActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <activity
             android:name="app.lawnchair.ui.preferences.PreferenceActivity"
             android:autoRemoveFromRecents="true"

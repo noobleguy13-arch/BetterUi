@@ -210,7 +210,7 @@ class ControlPanel(
                 val snap = PanelGlass.snapshot ?: return@capture
                 back.setImageBitmap(snap)
                 if (Build.VERSION.SDK_INT >= 31) {
-                    val blur = (36f * dp * CaptureHub.SCALE * PanelStyle.blur).coerceAtLeast(0.5f)
+                    val blur = (14f * dp * PanelStyle.blur).coerceAtLeast(0.5f)
                     back.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(blur, blur, android.graphics.Shader.TileMode.CLAMP))
                 }
                 lastBlur = -1

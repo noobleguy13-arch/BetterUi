@@ -35,8 +35,16 @@ object IconGlass {
     /** The One UI squircle ("Sammy") matches a rounded box with ~24% corners and smooth (G2) joins. */
     private const val CORNER = 0.24f
 
+    private val wallMatrix = Matrix()
+    private val loc = IntArray(2)
+
+    /**
+     * [view] is the icon's view: its place on screen says which part of the wallpaper is behind
+     * the icon. The wallpaper is BetterUi's own (see BetterWallpaper); without it the glass only
+     * bends the icon's own artwork.
+     */
     @JvmStatic
-    fun draw(canvas: Canvas, icon: Bitmap, iconBounds: Rect, visible: Rect, level: Float, density: Float, shape: com.android.launcher3.graphics.ShapeDelegate? = null): Boolean {
+    fun draw(canvas: Canvas, view: android.view.View, icon: Bitmap, iconBounds: Rect, visible: Rect, level: Float, density: Float, shape: com.android.launcher3.graphics.ShapeDelegate? = null): Boolean {
         if (Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated || level <= 0f) return false
         if (iconBounds.isEmpty || visible.isEmpty) return false
         val s = shader ?: try {
@@ -45,25 +53,51 @@ object IconGlass {
             return false
         }
         val image = BitmapShader(icon, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        image.filterMode = BitmapShader.FILTER_MODE_LINEAR
         matrix.setRectToRect(
             RectF(0f, 0f, icon.width.toFloat(), icon.height.toFloat()),
             RectF(iconBounds),
             Matrix.ScaleToFit.FILL,
         )
         image.setLocalMatrix(matrix)
+        val wall = app.lawnchair.wallpaper.BetterWallpaper.bitmap(view.context)
+        val behind = if (wall != null) {
+            // Where this icon sits on the screen once its page is settled: pages are a screen
+            // wide, so the x is taken modulo the screen width. The display list then stays right
+            // while pages scroll.
+            view.getLocationOnScreen(loc)
+            val screenW = view.resources.displayMetrics.widthPixels.coerceAtLeast(1)
+            val x = ((loc[0] % screenW) + screenW) % screenW
+            val k = wall.width.toFloat() / minOf(screenW, view.resources.displayMetrics.heightPixels).coerceAtLeast(1)
+            wallMatrix.setTranslate(x.toFloat(), loc[1].toFloat())
+            wallMatrix.postScale(k, k)
+            // Local coords -> wallpaper pixels is the inverse of what the shader's matrix maps.
+            val inv = Matrix()
+            wallMatrix.invert(inv)
+            BitmapShader(wall, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                filterMode = BitmapShader.FILTER_MODE_LINEAR
+                setLocalMatrix(inv)
+            }
+        } else {
+            null
+        }
         rect.set(visible)
         val size = minOf(rect.width(), rect.height())
         val radius = size * CORNER
-        val edge = size * (0.16f + 0.10f * level)
+        val edge = size * (0.18f + 0.10f * level)
         s.setInputShader("image", image)
+        s.setInputShader("wall", behind ?: image)
         s.setFloatUniform("origin", rect.left, rect.top)
         s.setFloatUniform("size", rect.width(), rect.height())
         s.setFloatUniform("radius", radius)
         s.setFloatUniform("edge", edge)
-        // Gentle: a strong bend duplicated the icon's edge on device.
         s.setFloatUniform("refraction", edge * (0.15f + 0.25f * level))
-        s.setFloatUniform("dispersion", 0.015f + 0.02f * level)
+        // The wallpaper bends harder than the artwork: that's what reads as a glass droplet.
+        s.setFloatUniform("wallRefraction", edge * (0.9f + 0.9f * level))
+        s.setFloatUniform("magnify", 0.10f + 0.12f * level)
+        s.setFloatUniform("dispersion", 0.02f + 0.03f * level)
         s.setFloatUniform("saturation", 1.15f)
+        s.setFloatUniform("clarity", if (behind != null) 0.30f + 0.40f * level else 0f)
         // Clip to the real icon shape, so nothing spills past the squircle's corners.
         val save = canvas.save()
         if (shape != null) {
@@ -81,13 +115,17 @@ object IconGlass {
 
     private const val SOURCE = """
         uniform shader image;
+        uniform shader wall;
         uniform float2 origin;
         uniform float2 size;
         uniform float radius;
         uniform float edge;
         uniform float refraction;
+        uniform float wallRefraction;
+        uniform float magnify;
         uniform float dispersion;
         uniform float saturation;
+        uniform float clarity;
 
         float corner(float2 a, float r) {
             float2 q = r - a;
@@ -108,27 +146,43 @@ object IconGlass {
 
         half4 main(float2 coord) {
             float d = shape(coord);
-            if (d > 0.0) return half4(0.0);
+            if (d > 0.5) return half4(0.0);
             float band = clamp(1.0 + d / max(edge, 1.0), 0.0, 1.0);
             float bend = band * band * band;
-            if (bend < 0.003) return half4(0.0);
             float2 e = float2(1.0, 0.0);
             float2 normal = float2(
                 shape(coord + e.xy) - shape(coord - e.xy),
                 shape(coord + e.yx) - shape(coord - e.yx)
             );
             normal = normal / max(length(normal), 0.0001);
-            // GlassLayer: look inwards near the rim, so the artwork bends like through a lens.
-            float2 offset = -normal * refraction * bend;
-            half4 color;
-            color.r = image.eval(coord + offset * (1.0 + dispersion)).r;
-            color.g = image.eval(coord + offset).g;
-            color.b = image.eval(coord + offset * (1.0 - dispersion)).b;
-            color.a = image.eval(coord + offset).a;
-            half luma = dot(color.rgb, half3(0.2126, 0.7152, 0.0722));
-            color.rgb = clamp(mix(half3(luma), color.rgb, half(saturation)), 0.0, 1.0);
-            half a = half(clamp(bend * 1.6, 0.0, 1.0)) * color.a;
-            return half4(color.rgb * a, a);
+
+            // The artwork, gently bent at the rim.
+            float2 io = -normal * refraction * bend;
+            half4 art = image.eval(coord + io);
+
+            // The wallpaper behind, through a lens: magnified towards the middle and pulled in
+            // hard at the rim, with the colours split apart there (GlassLayer's dispersion).
+            float2 center = origin + size * 0.5;
+            float2 lens = center + (coord - center) * (1.0 - magnify);
+            float2 wo = -normal * wallRefraction * bend;
+            half3 back;
+            back.r = wall.eval(lens + wo * (1.0 + dispersion)).r;
+            back.g = wall.eval(lens + wo).g;
+            back.b = wall.eval(lens + wo * (1.0 - dispersion)).b;
+            half luma = dot(back, half3(0.2126, 0.7152, 0.0722));
+            back = clamp(mix(half3(luma), back, half(saturation)), 0.0, 1.0);
+            back = clamp(back * 1.06 + 0.03, 0.0, 1.0);
+
+            // See-through: clearer towards the rim, where real glass shows the most.
+            half t = half(clamp(clarity * (0.55 + 0.6 * band), 0.0, 1.0));
+            half3 c = mix(art.rgb, back, t + (1.0 - t) * (1.0 - art.a));
+            half a = half(clamp(0.5 - d, 0.0, 1.0));
+            if (clarity <= 0.0) {
+                // No wallpaper: only the rim of the artwork, as before.
+                half ra = half(clamp(bend * 1.6, 0.0, 1.0)) * art.a;
+                return half4(art.rgb * ra, ra);
+            }
+            return half4(c * a, a);
         }
     """
 }

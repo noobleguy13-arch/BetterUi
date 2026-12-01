@@ -44,19 +44,28 @@ import android.view.WindowManager
 
 /** Holds the running screen capture and its latest frame (top part of the screen, scaled down). */
 object CaptureHub {
-    /** Capture scale: 0.4 of the screen is plenty for a refracted edge and keeps copies cheap. */
-    const val SCALE = 0.4f
-    /** How much of the screen (from the top) is kept: all of it, for the control panel. */
-    private const val TOP_FRACTION = 1f
-    private const val FRAME_MS = 33L
+    /**
+     * Capture scale: the full screen. Frames are handed to the GPU as they are (a hardware
+     * bitmap over the capture's own buffer), so nothing is copied and nothing is pixelated.
+     */
+    const val SCALE = 1f
+    /** Frames kept open while they may still be drawn (the newest first). */
+    private const val HELD = 2
 
     @Volatile var frame: Bitmap? = null
         private set
     /** Screen width the current capture was made for, to skip frames after a rotation. */
     @Volatile var screenWidth = 0
         private set
-    /** Set by the pill while it draws see-through glass; frames are only copied then. */
-    @Volatile var wanted = false
+    private val owners = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Any, Boolean>())
+
+    /** True while anyone draws from the capture; frames are only published then. */
+    val wanted get() = owners.isNotEmpty()
+
+    /** [owner] needs live frames (or no longer does). */
+    fun want(owner: Any, on: Boolean) {
+        if (on) owners.add(owner) else owners.remove(owner)
+    }
 
     val running get() = projection != null
 
@@ -66,9 +75,7 @@ object CaptureHub {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
-    private val pool = arrayOfNulls<Bitmap>(3)
-    private var next = 0
-    private var last = 0L
+    private val held = ArrayDeque<android.media.Image>()
     var onStopped: (() -> Unit)? = null
 
     fun addListener(l: () -> Unit) = listeners.add(l)
@@ -89,35 +96,34 @@ object CaptureHub {
                 main.post { stop() }
             }
         }, handler)
-        val r = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+        val r = ImageReader.newInstance(
+            w, h, PixelFormat.RGBA_8888, HELD + 2,
+            android.hardware.HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or android.hardware.HardwareBuffer.USAGE_GPU_COLOR_OUTPUT,
+        )
         reader = r
         r.setOnImageAvailableListener({ ir ->
             val img = try { ir.acquireLatestImage() } catch (e: IllegalStateException) { null } ?: return@setOnImageAvailableListener
-            try {
-                val now = SystemClock.uptimeMillis()
-                if (!wanted || now - last < FRAME_MS) return@setOnImageAvailableListener
-                last = now
-                val plane = img.planes[0]
-                val rowStride = plane.rowStride
-                val bw = rowStride / plane.pixelStride
-                val rows = (img.height * TOP_FRACTION).toInt().coerceIn(1, img.height - 1)
-                var bmp = pool[next]
-                if (bmp == null || bmp.width != bw || bmp.height != rows) {
-                    bmp = Bitmap.createBitmap(bw, rows, Bitmap.Config.ARGB_8888)
-                    pool[next] = bmp
-                }
-                next = (next + 1) % pool.size
-                val buf = plane.buffer
-                buf.rewind()
-                buf.limit(minOf(buf.capacity(), rowStride * rows))
-                bmp!!.copyPixelsFromBuffer(buf)
-                frame = bmp
-                main.post { listeners.toList().forEach { it() } }
-            } catch (e: RuntimeException) {
-                // A frame that can't be copied is skipped.
-            } finally {
+            if (!wanted) {
                 img.close()
+                return@setOnImageAvailableListener
             }
+            val bmp = try {
+                img.hardwareBuffer?.use { hb -> Bitmap.wrapHardwareBuffer(hb, android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB)) }
+            } catch (e: RuntimeException) {
+                null
+            }
+            if (bmp == null) {
+                img.close()
+                return@setOnImageAvailableListener
+            }
+            // Keep the newest frames' buffers out of the capture's hands while they may still be
+            // on screen; the oldest goes back.
+            synchronized(held) {
+                held.addFirst(img)
+                while (held.size > HELD) runCatching { held.removeLast().close() }
+            }
+            frame = bmp
+            main.post { listeners.toList().forEach { it() } }
         }, handler)
         display = try {
             mp.createVirtualDisplay(
@@ -134,6 +140,10 @@ object CaptureHub {
         val was = projection != null
         display?.release()
         display = null
+        synchronized(held) {
+            held.forEach { runCatching { it.close() } }
+            held.clear()
+        }
         reader?.close()
         reader = null
         runCatching { projection?.stop() }
@@ -141,7 +151,6 @@ object CaptureHub {
         thread?.quitSafely()
         thread = null
         frame = null
-        pool.fill(null)
         if (was) {
             onStopped?.invoke()
             listeners.toList().forEach { it() }

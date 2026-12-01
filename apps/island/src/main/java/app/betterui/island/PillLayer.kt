@@ -7,12 +7,10 @@ package app.betterui.island
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.text.TextUtils
@@ -116,6 +114,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     fun flash(e: IslandEvent) {
         flash = e
         flashUntil = SystemClock.uptimeMillis() + flashMs
+        if (!expanded) grabPlayerGlass()
         expanded = true
         host.postDelayed({ expireFlash() }, flashMs + 30)
         retarget()
@@ -237,7 +236,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         } else {
             expanded = true
             flash = null
-            if (c == Content.Music) grabPlayerGlass()
+            grabPlayerGlass()
             retarget()
         }
         return true
@@ -259,29 +258,29 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
 
     fun draw(canvas: Canvas) {
         if (w.value <= pr * 2f + 0.5f && shown == null) {
-            if (liveGlass) {
-                liveGlass = false
-                CaptureHub.wanted = false
-            }
+            setLive(false)
             return
         }
         bounds(rect)
         val radius = minOf(rect.height() / 2f, 34f * dp)
-        // The expanded player is liquid glass: the screen behind it, heavily frosted and darkened,
-        // bent at the rim, with a lit edge. The compact pill stays pure black, part of the camera.
-        val open = if (shown == Content.Music) ((h.value - compactH) / (expandedH(Content.Music) - compactH)).coerceIn(0f, 1f) else 0f
-        if (open <= 0f && playerSnap != null && !expanded) dropPlayerGlass()
-        val body = playerSoft
-        if (open > 0f && body != null) {
+        // Expanded, the island is live liquid glass (when screen capture runs): the screen
+        // behind bends in at the rim and the camera area stays black. Compact, it stays pure
+        // black, part of the camera.
+        val c0 = shown
+        val open = if (c0 != null) ((h.value - compactH) / (expandedH(c0) - compactH).coerceAtLeast(1f)).coerceIn(0f, 1f) else 0f
+        if (open <= 0f && !expanded) dropPlayerGlass()
+        setLive(open > 0f && CaptureHub.running)
+        var glassDrawn = false
+        if (open > 0f) {
             canvas.saveLayerAlpha(rect, (255 * open).toInt())
-            val drawn = PanelGlass.drawBody(canvas, host, rect, radius, PanelStyle.refract * 0.6f, 0.38f + 0.3f * PanelStyle.glassDim, body)
+            glassDrawn = liveGlassShader.draw(
+                canvas, host, rect, radius, CaptureHub.frame, playerSnap,
+                host.punchX, host.punchY, pr, PanelStyle.refract * 0.6f, 0.25f + 0.25f * PanelStyle.glassDim,
+            )
             canvas.restore()
-            bg.color = alphaOf(fill, if (drawn) 1f - open else 1f)
-        } else {
-            bg.color = if (glass) alphaOf(fill, 0.85f) else fill
         }
+        bg.color = if (glassDrawn) alphaOf(fill, 1f - open) else fill
         canvas.drawRoundRect(rect, radius, radius, bg)
-        if (glass) drawGlass(canvas, rect, radius)
         if (open > 0f) {
             canvas.saveLayerAlpha(rect, (255 * open).toInt())
             if (!glassShader.draw(canvas, rect, radius, dp, 1.1f * PanelStyle.rim, 1.0f * PanelStyle.reflect, 0.8f * PanelStyle.shadow, 1f)) {
@@ -313,11 +312,29 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
 
     private val glassShader = GlassShader()
 
-    // ---- player glass ------------------------------------------------------------------------
-    // One screen-capture frame, taken as the player opens (the panel does the same), frosted.
-    private var playerSnap: android.graphics.Bitmap? = null
-    private var playerSoft: android.graphics.Bitmap? = null
+    // ---- live glass ---------------------------------------------------------------------------
+    private val liveGlassShader = LiveGlass()
+
+    /** True while the island draws live glass, so each new capture frame redraws it. */
+    var liveGlass = false
+        private set
+
+    private fun setLive(on: Boolean) {
+        if (on == liveGlass) return
+        liveGlass = on
+        CaptureHub.want(this, on)
+    }
+
+    fun releaseCapture() {
+        setLive(false)
+        dropPlayerGlass()
+    }
+
+    // The screen as the island opened (the glass's middle). The capture records our own window,
+    // so the middle can't be live; see LiveGlass.
+    private var playerSnap: Bitmap? = null
     private var playerWaiting: (() -> Unit)? = null
+    private val snapOwner = Any()
 
     private fun grabPlayerGlass() {
         dropPlayerGlass()
@@ -325,69 +342,24 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         val l = object : () -> Unit {
             override fun invoke() {
                 CaptureHub.removeListener(this)
+                CaptureHub.want(snapOwner, false)
                 if (playerWaiting !== this) return
                 playerWaiting = null
-                if (!liveGlass) CaptureHub.wanted = false
                 val f = CaptureHub.frame ?: return
-                playerSnap = f
-                playerSoft = PanelGlass.soften(f)
+                playerSnap = runCatching { f.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
                 host.invalidate()
             }
         }
         playerWaiting = l
         CaptureHub.addListener(l)
-        CaptureHub.wanted = true
+        CaptureHub.want(snapOwner, true)
     }
 
     private fun dropPlayerGlass() {
         playerWaiting?.let { CaptureHub.removeListener(it) }
+        if (playerWaiting != null) CaptureHub.want(snapOwner, false)
         playerWaiting = null
         playerSnap = null
-        playerSoft = null
-    }
-    private val refractShader = RefractShader()
-    private val screenLoc = IntArray(2)
-    /** See-through glass (screen capture) chosen in settings. Falls back to smoked when not running. */
-    var captureGlass = false
-    /** True while the pill is drawing see-through glass, so new capture frames redraw it. */
-    var liveGlass = false
-        private set
-    private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
-
-    private fun drawGlass(canvas: Canvas, r: RectF, radius: Float) {
-        // See-through: the screen around the pill bends into its edge (GlassLayer refraction).
-        val frame = CaptureHub.frame
-        val live = captureGlass && CaptureHub.running
-        if (live != liveGlass) {
-            liveGlass = live
-            CaptureHub.wanted = live
-        }
-        if (live && frame != null && CaptureHub.screenWidth == host.context.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds.width()) {
-            host.getLocationOnScreen(screenLoc)
-            refractShader.draw(canvas, r, radius, dp, frame, screenLoc[0].toFloat(), screenLoc[1].toFloat(), refraction)
-        }
-        // Inner sheen: light pooling under the top of the lens.
-        sheen.shader = LinearGradient(
-            0f, r.top, 0f, r.top + minOf(r.height(), 60f * dp),
-            Color.argb((255 * (0.05f + 0.10f * refraction)).toInt(), 255, 255, 255), Color.TRANSPARENT,
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawRoundRect(r, radius, radius, sheen)
-        sheen.shader = null
-        // GlassLayer's rim, reflection band and shade, on the GPU.
-        if (glassShader.draw(canvas, r, radius, dp, 1.2f + 1.2f * refraction, 0.6f + refraction)) return
-        // A lit rim, brighter along the top, like light bending through the edge of a glass lens.
-        val strength = 0.08f + 0.32f * refraction
-        rim.strokeWidth = 1.2f * dp
-        rim.shader = LinearGradient(
-            0f, r.top, 0f, r.bottom,
-            intArrayOf(Color.argb((255 * strength).toInt(), 255, 255, 255), Color.argb((255 * strength * 0.15f).toInt(), 255, 255, 255), Color.argb((255 * strength * 0.5f).toInt(), 255, 255, 255)),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        tmp.set(r.left + 0.6f * dp, r.top + 0.6f * dp, r.right - 0.6f * dp, r.bottom - 0.6f * dp)
-        canvas.drawRoundRect(tmp, radius, radius, rim)
-        rim.shader = null
     }
 
     private fun accentFor(art: Bitmap?): Int = if (accentFromArt && art != null) ArtColor.of(art) else accent

@@ -327,7 +327,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         CaptureHub.removeListener(onFrame)
-        CaptureHub.wanted = false
+        pill.releaseCapture()
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         running = false
     }

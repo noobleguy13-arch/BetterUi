@@ -40,7 +40,7 @@ object PanelGlass {
         val listener = object : () -> Unit {
             override fun invoke() {
                 CaptureHub.removeListener(this)
-                CaptureHub.wanted = false
+                CaptureHub.want(PanelGlass, false)
                 if (waiting !== onReady) return
                 waiting = null
                 snapshot = CaptureHub.frame?.let { runCatching { it.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() }
@@ -50,7 +50,7 @@ object PanelGlass {
         }
         waiting = onReady
         CaptureHub.addListener(listener)
-        CaptureHub.wanted = true
+        CaptureHub.want(PanelGlass, true)
     }
 
     fun clear() {
