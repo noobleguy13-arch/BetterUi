@@ -224,6 +224,7 @@ class SetupActivity : Activity() {
         if (has) {
             card(list) {
                 slider(it, "Unlock point", Prefs.SUPER_SPLIT, 50, 5, 95, "%", "Early", "Late")
+                switch(it, "Keep playing on the home screen", "The part after the unlock point loops; off holds its last frame", Prefs.SUPER_LOOP, true)
             }
             card(list) {
                 button(it, "Use on AOD too") {

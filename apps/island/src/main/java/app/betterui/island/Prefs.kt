@@ -45,6 +45,7 @@ object Prefs {
     /** Super wallpaper: where the lock act ends (% of the video), and the imported video's version. */
     const val SUPER_SPLIT = "super_split"
     const val SUPER_VERSION = "super_version"
+    const val SUPER_LOOP = "super_loop"
     /** AOD media: a picture or a video. */
     const val AOD_KIND = "aod_kind"
     const val AOD_KIND_IMAGE = "image"

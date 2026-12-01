@@ -33,6 +33,10 @@ class SuperWallpaperService : WallpaperService() {
         /** Where the current act stops, in ms; -1 plays to the end. */
         private var stopAt = -1
         private var loadedVersion = -1L
+        /** Unlocked while the wallpaper wasn't visible yet: play the unlock act once it shows. */
+        private var pendingUnlock = false
+        private var visibleNow = false
+        private val loopHome get() = prefs.getBoolean(Prefs.SUPER_LOOP, true)
 
         private val prefs get() = Prefs.get(this@SuperWallpaperService)
         private val split get() = prefs.getInt(Prefs.SUPER_SPLIT, 50).coerceIn(5, 95) / 100f
@@ -40,7 +44,10 @@ class SuperWallpaperService : WallpaperService() {
         private val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 when (i.action) {
-                    Intent.ACTION_SCREEN_OFF -> rewind()
+                    Intent.ACTION_SCREEN_OFF -> {
+                        pendingUnlock = false
+                        rewind()
+                    }
                     Intent.ACTION_SCREEN_ON -> lockAct()
                     Intent.ACTION_USER_PRESENT -> unlockAct()
                 }
@@ -87,6 +94,7 @@ class SuperWallpaperService : WallpaperService() {
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
+            visibleNow = visible
             if (!visible) {
                 player?.takeIf { prepared && it.isPlaying }?.pause()
                 return
@@ -94,6 +102,12 @@ class SuperWallpaperService : WallpaperService() {
             if (prefs.getLong(Prefs.SUPER_VERSION, 0L) != loadedVersion) {
                 release()
                 load(surfaceHolder)
+                return
+            }
+            when {
+                pendingUnlock -> unlockAct()
+                // Back on the home screen: keep it alive.
+                loopHome && player?.isPlaying == false -> homeLoop()
             }
         }
 
@@ -107,11 +121,12 @@ class SuperWallpaperService : WallpaperService() {
                     setDataSource(file.path)
                     setSurface(holder.surface)
                     setVolume(0f, 0f)
+                    setOnCompletionListener { homeLoop() }
                     setOnPreparedListener {
                         prepared = true
                         it.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
                         // Opened while in use (e.g. just set): show the home end.
-                        if (isPreview) lockAct() else it.seekTo(it.duration.coerceAtLeast(1) - 1)
+                        if (isPreview) lockAct() else if (loopHome) homeLoop() else it.seekTo(it.duration.coerceAtLeast(1) - 1)
                     }
                     prepareAsync()
                 }
@@ -157,8 +172,21 @@ class SuperWallpaperService : WallpaperService() {
         private fun unlockAct() {
             val p = player ?: return
             if (!prepared) return
-            // From wherever the lock act got to, on to the end, holding the last frame.
-            play(-1, -1)
+            if (!visibleNow) {
+                // Samsung shows the wallpaper only once the unlock animation lands.
+                pendingUnlock = true
+                return
+            }
+            pendingUnlock = false
+            // From wherever the lock act got to, on to the end.
+            play(if (p.currentPosition > (p.duration * split).toInt() + 200) (p.duration * split).toInt() else -1, -1)
+        }
+
+        /** On the home screen the home act plays on a loop (or holds its last frame when off). */
+        private fun homeLoop() {
+            val p = player ?: return
+            if (!prepared || !visibleNow || !loopHome || pendingUnlock) return
+            play((p.duration * split).toInt(), -1)
         }
     }
 

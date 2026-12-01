@@ -118,10 +118,15 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         if (!pm.isInteractive) arm()
     }
 
+    /**
+     * AOD is on its way as soon as the phone stops being interactive, while the display isn't
+     * fully off. The display state alone settles into "doze" only later (and its callback can be
+     * late while the CPU sleeps), which made the picture lag a few seconds after a re-lock.
+     */
     private fun inAod(): Boolean {
+        if (pm.isInteractive) return false
         val state = dm.getDisplay(Display.DEFAULT_DISPLAY)?.state ?: return false
-        val dozing = state == Display.STATE_DOZE || state == Display.STATE_DOZE_SUSPEND
-        return dozing && !pm.isInteractive && km.isKeyguardLocked
+        return state != Display.STATE_OFF && state != Display.STATE_UNKNOWN
     }
 
     fun update() {
