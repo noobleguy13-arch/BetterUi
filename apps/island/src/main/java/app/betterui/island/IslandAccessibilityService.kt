@@ -330,6 +330,7 @@ class IslandAccessibilityService : AccessibilityService() {
         // when that is the panel or the shade. A quick flick still runs any other swipe action.
         val pull = Pull(touch, flickOpens = false) { pullTargetAt(it) }
         touch.setOnTouchListener { _, e ->
+            if (scrubTouch(e)) return@setOnTouchListener true
             // With the record out, a touch anywhere else on the screen puts it away (the touch
             // still reaches whatever is under it).
             if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) {
@@ -351,6 +352,60 @@ class IslandAccessibilityService : AccessibilityService() {
             flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         })
         touchView = touch
+    }
+
+    private var scrubbing = false
+    private var scrubLast = 0f
+    private val clearScrub = Runnable { island?.scrub = -1f }
+
+    /**
+     * Sliding a finger around the record's rim scrubs the song, like a seek bar bent into a
+     * circle: the ring follows the finger and the song jumps there on release (media session
+     * seek, so any player that allows seeking works).
+     */
+    private fun scrubTouch(e: MotionEvent): Boolean {
+        val view = island ?: return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val f = view.rimFraction(e.rawX, e.rawY)
+                scrubbing = f != null && media.duration() > 0L
+                if (!scrubbing) return false
+                handler.removeCallbacks(clearScrub)
+                handler.removeCallbacks(autoClose)
+                scrubLast = f!!
+                view.scrub = f
+                touchView?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!scrubbing) return false
+                val raw = view.rimFraction(e.rawX, e.rawY) ?: run {
+                    // Off the band: keep following the angle, so a loose finger still works.
+                    val dx = e.rawX - view.punchX
+                    val dy = e.rawY - view.discCenterY
+                    ((((kotlin.math.atan2(dx.toDouble(), (-dy).toDouble())) / (2 * Math.PI)) + 1.0) % 1.0).toFloat()
+                }
+                // No wrapping past the top: it stops at the start or the end.
+                val f = if (abs(raw - scrubLast) > 0.5f) (if (scrubLast > 0.5f) 1f else 0f) else raw
+                if ((f * 20).toInt() != (scrubLast * 20).toInt()) touchView?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                scrubLast = f
+                view.scrub = f
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!scrubbing) return false
+                scrubbing = false
+                if (e.actionMasked == MotionEvent.ACTION_UP) {
+                    media.seekTo(scrubLast)
+                    touchView?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                }
+                // Hold the new spot briefly while the player catches up.
+                handler.postDelayed(clearScrub, if (e.actionMasked == MotionEvent.ACTION_UP) 700L else 0L)
+                handler.postDelayed(autoClose, autoCloseMs())
+                return true
+            }
+        }
+        return scrubbing
     }
 
     private fun updateTouchWindow() {

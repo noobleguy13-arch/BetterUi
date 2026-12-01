@@ -113,6 +113,8 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     private var clock = 0f
 
     val discRadius get() = 58f * dp * recordScale
+    /** Where the record's centre is right now (screen y). */
+    val discCenterY get() = discY.value
     private val gap get() = 12f * dp
     // Side holes are as big as the camera hole, with a clear gap once they have popped apart.
     private val sideDistance get() = visualR * (if (bigMain) 2.95f else 2.75f)
@@ -258,6 +260,27 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     fun hitDisc(x: Float, y: Float) =
         phase == Phase.OPEN && hypot(x - punchX, y - discY.value) < discRadius + 8f * dp
+
+    /** While the finger scrubs the rim: the position shown (0..1), else -1. */
+    var scrub = -1f
+        set(v) {
+            field = v
+            invalidate()
+        }
+
+    /**
+     * The song position under ([x], [y]) when it is on the record's rim (its outer band and the
+     * progress ring), measured clockwise from the top; null elsewhere.
+     */
+    fun rimFraction(x: Float, y: Float): Float? {
+        if (phase != Phase.OPEN) return null
+        val dx = x - punchX
+        val dy = y - discY.value
+        val d = hypot(dx, dy)
+        if (d < discRadius * 0.7f || d > discRadius + 20f * dp) return null
+        val a = kotlin.math.atan2(dx.toDouble(), (-dy).toDouble())
+        return (((a / (2 * Math.PI)) + 1.0) % 1.0).toFloat()
+    }
 
     fun hitMain(x: Float, y: Float) = hypot(x - punchX, y - punchY) < punchR * 1.7f
 
@@ -589,11 +612,12 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         black.color = fillColor
 
         // Progress ring just outside the record.
-        val progress = media.progress()
+        val scrubbing = scrub >= 0f
+        val progress = if (scrubbing) scrub else media.progress()
         if (progress >= 0f) {
             val rr = r + 5f * dp
             oval.set(cx - rr, cy - rr, cx + rr, cy + rr)
-            stroke.strokeWidth = 2.5f * dp
+            stroke.strokeWidth = if (scrubbing) 4f * dp else 2.5f * dp
             stroke.strokeCap = Paint.Cap.ROUND
             stroke.color = Color.argb((50 * detail).toInt(), 255, 255, 255)
             canvas.drawCircle(cx, cy, rr, stroke)
@@ -601,6 +625,14 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             stroke.color = Color.argb((230 * detail).toInt(), Color.red(ac), Color.green(ac), Color.blue(ac))
             canvas.drawArc(oval, -90f, 360f * progress, false, stroke)
             stroke.strokeCap = Paint.Cap.BUTT
+            if (scrubbing) {
+                // The thumb under the finger.
+                val a = Math.toRadians(360.0 * progress - 90.0)
+                white.color = Color.WHITE
+                white.alpha = (255 * detail).toInt()
+                canvas.drawCircle(cx + (rr * kotlin.math.cos(a)).toFloat(), cy + (rr * kotlin.math.sin(a)).toFloat(), 7f * dp, white)
+                white.alpha = 255
+            }
         }
 
         // Paused: a play mark on the label.
