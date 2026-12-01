@@ -17,6 +17,9 @@
     <!-- To list apps for the "Open an app" quick action and show notification app icons. -->
     <queries>
         <intent>
+            <action android:name="android.service.wallpaper.WallpaperService" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>

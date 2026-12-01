@@ -237,10 +237,33 @@ class SetupActivity : Activity() {
                 }
             }
         }
+        // Super wallpaper ports (and any other live wallpaper) the user installed: apply one here.
+        val ports = runCatching {
+            packageManager.queryIntentServices(Intent(android.service.wallpaper.WallpaperService.SERVICE_INTERFACE), android.content.pm.PackageManager.GET_META_DATA)
+        }.getOrDefault(emptyList())
+            .filter { it.serviceInfo.packageName != packageName }
+            .sortedBy { it.loadLabel(packageManager).toString().lowercase() }
+        caption(list, "Installed live wallpapers and ports")
+        card(list) { c ->
+            if (ports.isEmpty()) {
+                nav(c, "None found", "Install a super wallpaper port and it shows up here") {}
+            }
+            ports.forEach { r ->
+                val si = r.serviceInfo
+                val app = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(si.packageName, 0)).toString() }.getOrDefault(si.packageName)
+                nav(c, r.loadLabel(packageManager).toString(), app) {
+                    val set = Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
+                        android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                        android.content.ComponentName(si.packageName, si.name),
+                    )
+                    runCatching { startActivity(set) }
+                }
+            }
+        }
         tip(
             list,
             "Turn the screen on and the video plays to the unlock point on the lock screen. Unlock and it plays on into the home screen and stays on its last frame. " +
-                "When you set it, choose Home and lock screens. The video stays on your phone; nothing is uploaded.",
+                "When you set it, choose Home and lock screens. The video stays on your phone; nothing is uploaded. Ports are their own apps: BetterUi lists and applies them, it doesn't ship any.",
         )
         return scroll(list)
     }
