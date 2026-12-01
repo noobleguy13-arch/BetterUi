@@ -66,8 +66,11 @@ class IslandAccessibilityService : AccessibilityService() {
             if (i.action == Intent.ACTION_SCREEN_OFF) {
                 panel?.hideNow()
                 shade?.hideNow()
+                aodOverlay?.update()
                 return
             }
+            // The phone is in use: the AOD picture must be gone, whatever the display reports.
+            aodOverlay?.hide()
             heal()
         }
     }
@@ -104,6 +107,7 @@ class IslandAccessibilityService : AccessibilityService() {
         live?.refresh()
     }
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        aodOverlay?.refresh()
         island?.applyConfig(prefs)
         live?.refresh()
         updateGeometry()
@@ -147,10 +151,30 @@ class IslandAccessibilityService : AccessibilityService() {
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, screen, Context.RECEIVER_EXPORTED) else registerReceiver(screenReceiver, screen)
         handler.postDelayed(watchdog, WATCHDOG_MS)
+        aodOverlay = AodOverlay(this).also { it.start() }
     }
+
+    /** Full-screen AOD picture (beta). */
+    var aodOverlay: AodOverlay? = null
+        private set
+
+    /** Key events are only watched while the AOD picture is on (its emergency stop). */
+    fun setKeyFilter(on: Boolean) {
+        val info = serviceInfo ?: return
+        val flag = android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+        val want = if (on) info.flags or flag else info.flags and flag.inv()
+        if (want != info.flags) {
+            info.flags = want
+            serviceInfo = info
+        }
+    }
+
+    override fun onKeyEvent(event: android.view.KeyEvent): Boolean = aodOverlay?.onKey(event) ?: false
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        aodOverlay?.stop()
+        aodOverlay = null
         runCatching { unregisterReceiver(screenReceiver) }
         handler.removeCallbacksAndMessages(null)
         live?.stop()

@@ -28,6 +28,11 @@ object Prefs {
     const val ISLAND_REFRACTION = "island_refraction"
     /** Pill glass: [GLASS_SMOKED] (no permissions) or [GLASS_CAPTURE] (see-through, uses screen capture). */
     const val ISLAND_GLASS_MODE = "island_glass_mode"
+    /** Full-screen AOD image (beta). */
+    const val AOD_ENABLED = "aod_enabled"
+    const val AOD_OPACITY = "aod_opacity"
+    const val AOD_SIZE = "aod_size"
+    const val AOD_IMAGE_VERSION = "aod_image_version"
     const val GLASS_SMOKED = "smoked"
     const val GLASS_CAPTURE = "capture"
 

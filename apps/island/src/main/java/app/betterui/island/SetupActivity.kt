@@ -153,12 +153,75 @@ class SetupActivity : Activity() {
             nav(it, "Quick panel and notifications", panelSummary()) { open(::panelPage) }
         }
         card(list) {
+            nav(it, "AOD image (beta)", if (prefs.getBoolean(Prefs.AOD_ENABLED, false)) "On" else "A picture of yours on Always On Display") { open(::aodPage) }
+        }
+        card(list) {
             nav(it, "Permissions", "${permissions().size - missing} of ${permissions().size} allowed") { open(::permissionsPage) }
             nav(it, "About BetterUi Island", "Version ${runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""} · Open source, GPL-3.0 · No root") {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/noobleguy13-arch/BetterUi")))
             }
         }
         return scroll(list)
+    }
+
+    private fun aodPage(): View {
+        val list = pageList()
+        titleBar(list, "AOD image (beta)")
+        val has = AodOverlay.imageFile(this).exists()
+        card(list) {
+            button(it, if (has) "Change image" else "Choose image") {
+                val pick = if (Build.VERSION.SDK_INT >= 33) {
+                    Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
+                } else {
+                    Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
+                }
+                runCatching { startActivityForResult(pick, REQUEST_AOD_IMAGE) }
+            }
+        }
+        if (has) {
+            card(list) {
+                switch(it, "Show on Always On Display", "Only while the screen is in AOD, never while you use the phone", Prefs.AOD_ENABLED, false)
+            }
+            card(list) {
+                slider(it, "Brightness", Prefs.AOD_OPACITY, 100, 10, 100, "%")
+                slider(it, "Size", Prefs.AOD_SIZE, 100, 40, 100, "%", "Room for the clock", "Full screen")
+            }
+        }
+        caption(list, "Emergency stop")
+        card(list) {
+            button(it, "Stop now") {
+                AodOverlay.emergencyStop(this)
+                android.widget.Toast.makeText(this, "AOD image is off", android.widget.Toast.LENGTH_SHORT).show()
+                show(::aodPage, 0)
+            }
+        }
+        tip(
+            list,
+            "If the picture ever stays on top of your screen, press volume down three times quickly. " +
+                "It turns this off at once. The picture never takes your touches, and it goes away as soon as the screen turns on. " +
+                "At full size it covers the AOD clock; make it smaller, or use a picture with transparent parts, to keep the clock visible. " +
+                "A still picture on AOD can burn into an OLED screen over time, so it moves by a few pixels every minute.",
+        )
+        return scroll(list)
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_AOD_IMAGE || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        Thread {
+            val ok = AodOverlay.importImage(this, uri)
+            runOnUiThread {
+                if (ok) {
+                    prefs.edit().putBoolean(Prefs.AOD_ENABLED, true).apply()
+                    show(::aodPage, 0)
+                } else {
+                    android.widget.Toast.makeText(this, "Couldn't use that image", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }.start()
     }
 
     private fun lookPage(): View {
@@ -638,5 +701,9 @@ class SetupActivity : Activity() {
         row.gravity = Gravity.CENTER
         row.addView(text(label, 17f, 600, OneUi.SUMMARY).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         card.addView(row)
+    }
+
+    private companion object {
+        const val REQUEST_AOD_IMAGE = 41
     }
 }
