@@ -153,6 +153,7 @@ class SetupActivity : Activity() {
             nav(it, "Quick panel and notifications", panelSummary()) { open(::panelPage) }
         }
         card(list) {
+            nav(it, "Super wallpaper", if (SuperWallpaperService.videoFile(this).exists()) "Your video, lock to home" else "A live wallpaper from your own video") { open(::superPage) }
             nav(it, "AOD image (beta)", if (prefs.getBoolean(Prefs.AOD_ENABLED, false)) "On" else "A picture of yours on Always On Display") { open(::aodPage) }
         }
         card(list) {
@@ -210,12 +211,57 @@ class SetupActivity : Activity() {
         return scroll(list)
     }
 
+    private fun superPage(): View {
+        val list = pageList()
+        titleBar(list, "Super wallpaper")
+        val has = SuperWallpaperService.videoFile(this).exists()
+        card(list) {
+            button(it, if (has) "Change video" else "Choose video") {
+                val pick = Intent(Intent.ACTION_GET_CONTENT).setType("video/*")
+                runCatching { startActivityForResult(pick, REQUEST_SUPER_VIDEO) }
+            }
+        }
+        if (has) {
+            card(list) {
+                slider(it, "Unlock point", Prefs.SUPER_SPLIT, 50, 5, 95, "%", "Early", "Late")
+            }
+            card(list) {
+                button(it, "Set as wallpaper") {
+                    val set = Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
+                        android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                        android.content.ComponentName(this, SuperWallpaperService::class.java),
+                    )
+                    runCatching { startActivity(set) }.onFailure {
+                        runCatching { startActivity(Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)) }
+                    }
+                }
+            }
+        }
+        tip(
+            list,
+            "Turn the screen on and the video plays to the unlock point on the lock screen. Unlock and it plays on into the home screen and stays on its last frame. " +
+                "When you set it, choose Home and lock screens. The video stays on your phone; nothing is uploaded.",
+        )
+        return scroll(list)
+    }
+
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_AOD_IMAGE || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        if (requestCode == REQUEST_SUPER_VIDEO) {
+            Thread {
+                val ok = SuperWallpaperService.importVideo(this, uri)
+                runOnUiThread {
+                    if (ok) show(::superPage, 0)
+                    else android.widget.Toast.makeText(this, "Couldn't use that video", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }.start()
+            return
+        }
+        if (requestCode != REQUEST_AOD_IMAGE) return
         Thread {
             val ok = AodOverlay.importMedia(this, uri)
             runOnUiThread {
@@ -710,5 +756,6 @@ class SetupActivity : Activity() {
 
     private companion object {
         const val REQUEST_AOD_IMAGE = 41
+        const val REQUEST_SUPER_VIDEO = 42
     }
 }

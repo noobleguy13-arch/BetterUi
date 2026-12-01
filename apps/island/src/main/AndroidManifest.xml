@@ -45,6 +45,20 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- BetterUi super wallpaper (live wallpaper from the user's own video). -->
+        <service
+            android:name=".SuperWallpaperService"
+            android:exported="true"
+            android:label="BetterUi Super wallpaper"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/super_wallpaper" />
+        </service>
+
         <receiver
             android:name=".AodStopReceiver"
             android:exported="false" />

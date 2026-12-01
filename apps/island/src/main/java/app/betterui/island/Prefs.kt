@@ -42,6 +42,9 @@ object Prefs {
         AOD_HIGH -> 0.40f
         else -> 0.25f
     }
+    /** Super wallpaper: where the lock act ends (% of the video), and the imported video's version. */
+    const val SUPER_SPLIT = "super_split"
+    const val SUPER_VERSION = "super_version"
     /** AOD media: a picture or a video. */
     const val AOD_KIND = "aod_kind"
     const val AOD_KIND_IMAGE = "image"
