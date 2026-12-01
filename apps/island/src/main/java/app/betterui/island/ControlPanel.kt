@@ -629,11 +629,7 @@ class ControlPanel(
         }
         c.addView(row(bottom, 0.7f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
 
-        // Notifications.
-        val ns = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        notificationSlot = ns
-        c.addView(row(ns, 0.85f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = gap })
-        bindNotifications()
+        // No notifications here: like One UI, they have their own panel (the shade, top left).
 
         refreshTiles()
         if (screenH < 700f) c.setPadding(c.paddingLeft, px(status + 8f), c.paddingRight, c.paddingBottom)
@@ -982,6 +978,7 @@ class ControlPanel(
         private var fromBottom = false
         private var closingGesture = false
         private var onControl = false
+        private var lastSwipeUp = 0L
         private val tapSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
 
         override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -1005,7 +1002,20 @@ class ControlPanel(
                         val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
                         super.dispatchTouchEvent(cancel)
                         cancel.recycle()
-                        onClose()
+                        // Two swipes up close it: the first only nudges the panel, so a scroll
+                        // that overshoots doesn't throw it away.
+                        if (ev.eventTime - lastSwipeUp < 1600L) {
+                            lastSwipeUp = 0L
+                            onClose()
+                        } else {
+                            lastSwipeUp = ev.eventTime
+                            performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                            val d = 28f * resources.displayMetrics.density
+                            content?.animate()?.translationY(-d)?.setDuration(120)?.withEndAction {
+                                content?.animate()?.translationY(0f)?.setDuration(380)
+                                    ?.setInterpolator(android.view.animation.OvershootInterpolator(2.2f))?.start()
+                            }?.start()
+                        }
                         return true
                     }
                 }
