@@ -94,7 +94,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
 
     private val isVideo get() = prefs.getString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE) == Prefs.AOD_KIND_VIDEO
     private var video: AodVideoView? = null
-    private var shownKey = 
+    private var shownKey = ""
 
     fun start() {
         dm.registerDisplayListener(displayListener, handler)
