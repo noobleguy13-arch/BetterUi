@@ -191,6 +191,7 @@ class SetupActivity : Activity() {
                     listOf(Prefs.AOD_LOW to "Low, for night", Prefs.AOD_MID to "Medium", Prefs.AOD_HIGH to "High, for indoor light"),
                 )
                 slider(it, "Size", Prefs.AOD_SIZE, 100, 40, 100, "%", "Room for the clock", "Full screen")
+                slider(it, "Fade duration", Prefs.AOD_FADE, 450, 0, 2000, " ms", "Instant", "Slow")
             }
         }
         caption(list, "Emergency stop")
@@ -223,15 +224,16 @@ class SetupActivity : Activity() {
         }
         if (has) {
             card(list) {
+                slider(it, "AOD part ends at", Prefs.SUPER_AOD, 15, 0, 60, "%", "First frame", "Later")
                 slider(it, "Unlock point", Prefs.SUPER_SPLIT, 50, 5, 95, "%", "Early", "Late")
                 switch(it, "Keep playing on the home screen", "The part after the unlock point loops; off holds its last frame", Prefs.SUPER_LOOP, true)
             }
             card(list) {
-                button(it, "Use on AOD too") {
+                button(it, if (SuperWallpaperService.linkedToAod(this)) "Playing on AOD too" else "Use on AOD too") {
                     Thread {
                         val ok = SuperWallpaperService.linkAod(this)
                         runOnUiThread {
-                            android.widget.Toast.makeText(this, if (ok) "AOD now starts this wallpaper" else "Couldn't read the video", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(this, if (ok) "AOD now plays this wallpaper's opening" else "Couldn't read the video", android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }.start()
                 }
@@ -245,6 +247,19 @@ class SetupActivity : Activity() {
                     }
                 }
             }
+        }
+        caption(list, "Unlock effect")
+        card(list) {
+            choice(
+                it, "Effect", Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE,
+                listOf(
+                    Prefs.UNLOCK_NONE to "None",
+                    Prefs.UNLOCK_FADE to "Fade from dark",
+                    Prefs.UNLOCK_IRIS to "Iris from the fingerprint",
+                    Prefs.UNLOCK_CURTAIN to "Curtain lift",
+                    Prefs.UNLOCK_GLOW to "Glow",
+                ),
+            )
         }
         // Super wallpaper ports (and any other live wallpaper) the user installed: apply one here.
         val ports = runCatching {
@@ -282,7 +297,8 @@ class SetupActivity : Activity() {
         }
         tip(
             list,
-            "AOD shows the video's first frame, so AOD, lock and home run as one. Turn the screen on and the video plays to the unlock point on the lock screen. Unlock and it plays on into the home screen and stays on its last frame. " +
+            "AOD plays the video's opening and holds where it ends. Turn the screen on and the lock screen carries on from that frame to the unlock point. Unlock and it plays on into the home screen, so AOD, lock and home are one motion. " +
+                "The unlock effect plays on top of the system's own unlock animation. " +
                 "When you set it, choose Home and lock screens. The video stays on your phone; nothing is uploaded. Ports are their own apps: BetterUi lists and applies them, it doesn't ship any.",
         )
         return scroll(list)

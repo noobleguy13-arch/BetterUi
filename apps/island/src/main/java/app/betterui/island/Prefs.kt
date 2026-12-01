@@ -46,10 +46,23 @@ object Prefs {
     const val SUPER_SPLIT = "super_split"
     const val SUPER_VERSION = "super_version"
     const val SUPER_LOOP = "super_loop"
+    /** Where the AOD part of the super wallpaper ends (% of the video). */
+    const val SUPER_AOD = "super_aod"
+    /** Fade between the lock screen and AOD, in ms. */
+    const val AOD_FADE = "aod_fade"
+    /** Effect drawn over the stock unlock animation. */
+    const val UNLOCK_EFFECT = "unlock_effect"
+    const val UNLOCK_NONE = "none"
+    const val UNLOCK_FADE = "fade"
+    const val UNLOCK_IRIS = "iris"
+    const val UNLOCK_CURTAIN = "curtain"
+    const val UNLOCK_GLOW = "glow"
     /** AOD media: a picture or a video. */
     const val AOD_KIND = "aod_kind"
     const val AOD_KIND_IMAGE = "image"
     const val AOD_KIND_VIDEO = "video"
+    /** AOD plays the super wallpaper's opening, which then carries on into lock and home. */
+    const val AOD_KIND_SUPER = "super"
     const val AOD_IMAGE_VERSION = "aod_image_version"
     const val GLASS_SMOKED = "smoked"
     const val GLASS_CAPTURE = "capture"

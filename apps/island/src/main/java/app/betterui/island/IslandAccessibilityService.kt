@@ -71,6 +71,7 @@ class IslandAccessibilityService : AccessibilityService() {
             }
             // The phone is in use: the AOD picture must be gone, whatever the display reports.
             aodOverlay?.hide(fade = true)
+            if (i.action == Intent.ACTION_USER_PRESENT) UnlockEffect.play(this@IslandAccessibilityService)
             heal()
         }
     }

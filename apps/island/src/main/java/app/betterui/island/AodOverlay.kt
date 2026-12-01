@@ -73,6 +73,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     private val check = object : Runnable {
         override fun run() {
             update()
+            if (root != null && SystemClock.uptimeMillis() - shownAt > fadeMs() + 200L) settle.run()
             root?.let { r ->
                 val step = ((SystemClock.uptimeMillis() - shownAt) / 60_000L).toInt()
                 // Burn-in care: a few pixels, round and round.
@@ -84,15 +85,41 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         }
     }
 
+    /**
+     * Keeps the CPU up for a moment after the screen goes off. Straight from an app or the home
+     * screen the phone could fall asleep before the display settled into AOD, so the picture
+     * only came on after the next wake and sleep. A super wallpaper's AOD part also needs the
+     * CPU for its few seconds of video.
+     */
+    private val wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BetterUi:aod").apply { setReferenceCounted(false) }
+
     /** The screen went off: start watching for AOD. */
     fun arm() {
+        if (enabled) runCatching { wake.acquire(if (kind == Prefs.AOD_KIND_SUPER) 12_000L else 4_000L) }
         handler.removeCallbacks(check)
         handler.post(check)
+        // The display can take a moment to reach AOD; look again quickly instead of a second later.
+        handler.postDelayed({ update() }, 150L)
+        handler.postDelayed({ update() }, 500L)
+    }
+
+    private fun fadeMs() = prefs.getInt(Prefs.AOD_FADE, 450).coerceIn(0, 3000).toLong()
+
+    /** The fade in ran (or should have): make sure the picture ended at full strength. */
+    private val settle = Runnable {
+        root?.let { r ->
+            val target = Prefs.aodAlpha(prefs)
+            if (r.alpha != target) {
+                r.animate().cancel()
+                r.alpha = target
+            }
+        }
     }
 
     val enabled get() = prefs.getBoolean(Prefs.AOD_ENABLED, false) && mediaFile(service).exists()
 
-    private val isVideo get() = prefs.getString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE) == Prefs.AOD_KIND_VIDEO
+    private val kind get() = prefs.getString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE) ?: Prefs.AOD_KIND_IMAGE
+    private val isVideo get() = kind != Prefs.AOD_KIND_IMAGE
     private var video: AodVideoView? = null
     private var shownKey = ""
 
@@ -103,6 +130,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
 
     fun stop() {
         dm.unregisterDisplayListener(displayListener)
+        runCatching { if (wake.isHeld) wake.release() }
         hide()
         notify(false)
     }
@@ -138,7 +166,11 @@ class AodOverlay(private val service: IslandAccessibilityService) {
      * a moment; without it (emergency stop) it goes at once. Either way it never takes touches.
      */
     fun hide(fade: Boolean = false) {
-        if (pm.isInteractive) handler.removeCallbacks(check)
+        if (pm.isInteractive) {
+            handler.removeCallbacks(check)
+            runCatching { if (wake.isHeld) wake.release() }
+        }
+        handler.removeCallbacks(settle)
         val r = root ?: return
         root = null
         image = null
@@ -146,7 +178,8 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         video = null
         if (fade && r.isAttachedToWindow) {
             r.animate().cancel()
-            r.animate().alpha(0f).setDuration(FADE_OUT_MS).withEndAction {
+            val out = fadeMs()
+            r.animate().alpha(0f).setDuration(out).withEndAction {
                 v?.release()
                 runCatching { wm.removeViewImmediate(r) }
             }.start()
@@ -154,7 +187,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
             handler.postDelayed({
                 v?.release()
                 runCatching { if (r.isAttachedToWindow) wm.removeViewImmediate(r) }
-            }, FADE_OUT_MS + 300L)
+            }, out + 300L)
             return
         }
         v?.release()
@@ -162,7 +195,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     }
 
     private fun show() {
-        val key = (if (isVideo) "v" else "i") + prefs.getLong(Prefs.AOD_IMAGE_VERSION, 0L)
+        val key = kind + prefs.getLong(Prefs.AOD_IMAGE_VERSION, 0L) + "/" + prefs.getLong(Prefs.SUPER_VERSION, 0L)
         if (root != null && key != shownKey) hide()
         if (root != null) {
             ensureImage()
@@ -171,7 +204,13 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         shownKey = key
         val r = FrameLayout(service)
         r.setBackgroundColor(Color.TRANSPARENT)
-        if (isVideo) {
+        if (kind == Prefs.AOD_KIND_SUPER) {
+            // The super wallpaper's opening plays here and holds where the lock screen picks up.
+            val end = prefs.getInt(Prefs.SUPER_AOD, 15).coerceIn(0, 90) / 100f
+            val vv = AodVideoView(service, SuperWallpaperService.videoFile(service), loop = false, stopAt = end)
+            r.addView(vv, FrameLayout.LayoutParams(-1, -1))
+            video = vv
+        } else if (isVideo) {
             val vv = AodVideoView(service, videoFile(service))
             r.addView(vv, FrameLayout.LayoutParams(-1, -1))
             video = vv
@@ -200,8 +239,11 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         val target = r.alpha
         r.alpha = 0f
         if (runCatching { wm.addView(r, lp) }.isFailure) return
-        r.animate().alpha(target).setDuration(FADE_IN_MS).start()
+        r.animate().alpha(target).setDuration(fadeMs()).start()
         root = r
+        // Frames can be scarce while the display settles into AOD; never leave it faded out.
+        handler.removeCallbacks(settle)
+        handler.postDelayed(settle, fadeMs() + 120L)
         loadedVersion = -1L
         ensureImage()
         shownAt = SystemClock.uptimeMillis()
@@ -258,15 +300,16 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     companion object {
         private const val CHANNEL = "aod_image"
         private const val NOTIFICATION_ID = 4107
-        private const val FADE_IN_MS = 450L
-        private const val FADE_OUT_MS = 280L
 
         fun imageFile(context: Context) = File(context.filesDir, "aod_image.png")
         fun videoFile(context: Context) = File(context.filesDir, "aod_video.mp4")
 
         /** The file for the chosen kind (picture or video). */
-        fun mediaFile(context: Context): File =
-            if (Prefs.get(context).getString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE) == Prefs.AOD_KIND_VIDEO) videoFile(context) else imageFile(context)
+        fun mediaFile(context: Context): File = when (Prefs.get(context).getString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE)) {
+            Prefs.AOD_KIND_VIDEO -> videoFile(context)
+            Prefs.AOD_KIND_SUPER -> SuperWallpaperService.videoFile(context)
+            else -> imageFile(context)
+        }
 
         /** A picked picture or video; videos are copied as they are. */
         fun importMedia(context: Context, uri: Uri): Boolean {
@@ -344,12 +387,30 @@ class AodImageView(context: Context) : android.view.View(context) {
 }
 
 /**
- * An AOD video: muted, looping, centre-cropped to fill the screen. It plays only while the
- * overlay is up (AOD) and is released the moment the overlay goes, so it costs nothing otherwise.
+ * An AOD video: muted, centre-cropped to fill the screen. A plain AOD video loops. A super
+ * wallpaper's AOD part plays once from the start to [stopAt] (a share of the video) and holds that
+ * frame, which is where the lock screen carries on. It plays only while the overlay is up (AOD)
+ * and is released the moment the overlay goes, so it costs nothing otherwise.
  */
-class AodVideoView(context: Context, private val file: File) : android.view.TextureView(context), android.view.TextureView.SurfaceTextureListener {
+class AodVideoView(
+    context: Context,
+    private val file: File,
+    private val loop: Boolean = true,
+    private val stopAt: Float = -1f,
+) : android.view.TextureView(context), android.view.TextureView.SurfaceTextureListener {
     private var player: android.media.MediaPlayer? = null
     private var surface: android.view.Surface? = null
+    private var stopMs = -1
+    private val watch = object : Runnable {
+        override fun run() {
+            val p = player ?: return
+            if (runCatching { p.isPlaying && p.currentPosition >= stopMs }.getOrDefault(false)) {
+                runCatching { p.pause() }
+                return
+            }
+            if (runCatching { p.isPlaying }.getOrDefault(false)) postDelayed(this, 16L)
+        }
+    }
 
     init {
         surfaceTextureListener = this
@@ -363,10 +424,23 @@ class AodVideoView(context: Context, private val file: File) : android.view.Text
             android.media.MediaPlayer().apply {
                 setDataSource(file.path)
                 setSurface(sf)
-                isLooping = true
+                isLooping = loop
                 setVolume(0f, 0f)
                 setOnVideoSizeChangedListener { _, vw, vh -> crop(vw, vh) }
-                setOnPreparedListener { it.start() }
+                setOnPreparedListener { p ->
+                    if (stopAt < 0f) {
+                        p.start()
+                        return@setOnPreparedListener
+                    }
+                    stopMs = (p.duration * stopAt).toInt()
+                    if (stopMs <= 40) {
+                        // No AOD part: just the first frame.
+                        p.seekTo(0L, android.media.MediaPlayer.SEEK_CLOSEST)
+                    } else {
+                        p.start()
+                        post(watch)
+                    }
+                }
                 prepareAsync()
             }
         }.getOrNull()
@@ -384,6 +458,7 @@ class AodVideoView(context: Context, private val file: File) : android.view.Text
     }
 
     fun release() {
+        removeCallbacks(watch)
         runCatching { player?.release() }
         player = null
         surface?.release()

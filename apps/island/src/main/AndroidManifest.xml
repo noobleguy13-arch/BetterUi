@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Brightness and auto-rotate tiles (the user grants "Modify system settings"). -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <!-- Do not disturb tile (the user grants DND access). -->

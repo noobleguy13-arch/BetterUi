@@ -41,6 +41,18 @@ class SuperWallpaperService : WallpaperService() {
         private val prefs get() = Prefs.get(this@SuperWallpaperService)
         private val split get() = prefs.getInt(Prefs.SUPER_SPLIT, 50).coerceIn(5, 95) / 100f
 
+        /**
+         * Where the lock screen starts, in ms. When AOD plays this wallpaper's opening, the lock
+         * screen picks up from the frame AOD stopped on, so the three run as one motion.
+         */
+        private fun lockStart(p: MediaPlayer): Int {
+            val aodPlays = prefs.getBoolean(Prefs.AOD_ENABLED, false) &&
+                prefs.getString(Prefs.AOD_KIND, null) == Prefs.AOD_KIND_SUPER
+            if (!aodPlays) return 0
+            val aod = prefs.getInt(Prefs.SUPER_AOD, 15).coerceIn(0, 90) / 100f
+            return (p.duration * minOf(aod, split - 0.03f).coerceAtLeast(0f)).toInt()
+        }
+
         private val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 when (i.action) {
@@ -160,13 +172,13 @@ class SuperWallpaperService : WallpaperService() {
             if (!prepared) return
             if (p.isPlaying) p.pause()
             handler.removeCallbacks(watch)
-            seek(p, 0)
+            seek(p, lockStart(p))
         }
 
         private fun lockAct() {
             val p = player ?: return
             if (!prepared) return
-            play(0, (p.duration * split).toInt())
+            play(lockStart(p), (p.duration * split).toInt())
         }
 
         private fun unlockAct() {
@@ -205,25 +217,21 @@ class SuperWallpaperService : WallpaperService() {
         }.getOrDefault(false)
 
         /**
-         * One set, AOD to lock to home: AOD shows the video's first frame, which is exactly where
-         * the lock act starts when the screen turns on.
+         * One set, AOD to lock to home: AOD plays the video's opening and holds where it ends,
+         * which is exactly where the lock act starts when the screen turns on.
          */
         fun linkAod(context: Context): Boolean = runCatching {
-            val r = android.media.MediaMetadataRetriever()
-            val frame = try {
-                r.setDataSource(videoFile(context).path)
-                r.getFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            } finally {
-                r.release()
-            } ?: return false
-            AodOverlay.imageFile(context).outputStream().use { frame.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            if (!videoFile(context).exists()) return false
             Prefs.get(context).edit()
-                .putString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE)
+                .putString(Prefs.AOD_KIND, Prefs.AOD_KIND_SUPER)
                 .putLong(Prefs.AOD_IMAGE_VERSION, System.currentTimeMillis())
                 .putBoolean(Prefs.AOD_ENABLED, true)
                 .apply()
             true
         }.getOrDefault(false)
+
+        /** Is AOD playing this wallpaper's opening? */
+        fun linkedToAod(context: Context) = Prefs.get(context).getString(Prefs.AOD_KIND, null) == Prefs.AOD_KIND_SUPER
 
         /**
          * A port's AOD part: if its APK carries an AOD picture or video (a file with "aod" in its
