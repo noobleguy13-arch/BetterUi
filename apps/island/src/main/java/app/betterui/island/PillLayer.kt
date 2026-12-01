@@ -278,7 +278,11 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             canvas.saveLayerAlpha(rect, (255 * glassAmt).toInt())
             glassDrawn = liveGlassShader.draw(
                 canvas, host, rect, radius, CaptureHub.frame, playerSnap,
-                host.punchX, host.punchY, pr, PanelStyle.islandRefract * 0.6f, 0.08f + 0.6f * PanelStyle.islandDim,
+                // The small pill: glass all through, black in the middle over the camera, fading
+                // out to the glass towards both sides.
+                host.punchX, host.punchY, if (PanelStyle.islandGlassCompact) pr * (1f + 0.6f * (1f - open)) else pr,
+                PanelStyle.islandRefract * 0.6f, 0.08f + 0.6f * PanelStyle.islandDim,
+                fullRim = if (PanelStyle.islandGlassCompact) 1f - open else 0f,
             )
             canvas.restore()
         }

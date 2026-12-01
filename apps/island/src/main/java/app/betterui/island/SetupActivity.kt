@@ -413,7 +413,7 @@ class SetupActivity : Activity() {
             if (prefs.getBoolean(Prefs.ISLAND_GLASS, true)) {
                 choice(
                     it, "Glass on", Prefs.ISLAND_GLASS_WHERE, Prefs.GLASS_OPEN,
-                    listOf(Prefs.GLASS_OPEN to "The open island", Prefs.GLASS_ALWAYS to "The open island and the sides of the small pill"),
+                    listOf(Prefs.GLASS_OPEN to "The open island", Prefs.GLASS_ALWAYS to "Also the small pill: black over the camera, glass towards the sides"),
                 )
                 captureButton(it)
                 slider(it, "Blur", Prefs.ISLAND_BLUR, 60, 0, 100, "%", "Clear", "Frosted")

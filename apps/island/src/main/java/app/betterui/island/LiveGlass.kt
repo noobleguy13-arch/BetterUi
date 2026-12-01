@@ -39,6 +39,8 @@ class LiveGlass {
         canvas: Canvas, host: View, rect: RectF, radius: Float,
         live: Bitmap?, still: Bitmap?, cameraX: Float, cameraY: Float, cameraR: Float,
         refraction: Float, dim: Float,
+        /** 0..1: how far the glass reaches in from the rim; 1 makes the whole shape rim glass. */
+        fullRim: Float = 0f,
     ): Boolean {
         if (live == null || Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated) return false
         val s = shader ?: try {
@@ -60,7 +62,8 @@ class LiveGlass {
         }
         val density = host.resources.displayMetrics.density
         val r = radius.coerceIn(0f, minOf(rect.width(), rect.height()) / 2f)
-        val edge = (minOf(rect.width(), rect.height()) * 0.22f).coerceIn(6f * density, 26f * density)
+        val normalEdge = (minOf(rect.width(), rect.height()) * 0.22f).coerceIn(6f * density, 26f * density)
+        val edge = normalEdge + (minOf(rect.width(), rect.height()) / 2f - normalEdge).coerceAtLeast(0f) * fullRim.coerceIn(0f, 1f)
         s.setInputShader("live", map(live, liveMatrix))
         s.setInputShader("still", if (still != null) map(still, stillMatrix) else map(live, stillMatrix))
         s.setFloatUniform("hasStill", if (still != null) 1f else 0f)
