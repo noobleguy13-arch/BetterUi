@@ -62,6 +62,9 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     private var glass = false
     private var refraction = 0.5f
     private var calibrating = false
+    /** The middle camera drawn bigger (setting). */
+    private var bigMain = false
+    private val mainScale get() = if (bigMain) 1.3f else 1f
 
     var phase = Phase.HIDDEN
         private set
@@ -71,7 +74,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
      * (no music playing, something running): album art on the left, the running thing on the
      * right (torch, screen recording); tap it to open it.
      */
-    enum class Sides { MUSIC, ACTION }
+    enum class Sides { MUSIC, ACTION, IDLE }
     var sides = Sides.MUSIC
         private set
     var action = ACTION_NONE
@@ -112,7 +115,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     val discRadius get() = 58f * dp * recordScale
     private val gap get() = 12f * dp
     // Side holes are as big as the camera hole, with a clear gap once they have popped apart.
-    private val sideDistance get() = visualR * 2.75f
+    private val sideDistance get() = visualR * (if (bigMain) 2.95f else 2.75f)
     private val sideRadius get() = visualR
     /** Beyond this centre distance the side drops have pinched off (less than [sideDistance]). */
     private val sideSnapDistance get() = visualR * 2.3f
@@ -142,6 +145,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         refraction = p.getInt(Prefs.ISLAND_REFRACTION, 50) / 100f
         bigPunchPx = p.getInt(Prefs.BIG_PUNCH, 0) * dp / 2f
         calibrating = p.getBoolean(Prefs.CALIBRATING, false)
+        bigMain = p.getBoolean(Prefs.BIG_MAIN, false)
         black.color = fillColor
 
         val speed = Prefs.speed(p, Prefs.ISLAND_SPEED)
@@ -365,14 +369,14 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     override fun onDraw(canvas: Canvas) {
         if (!portrait) return
-        if (phase == Phase.HIDDEN && sideR.value <= 0f && discR.value <= 0f && bigPunchPx <= 0f && !pill.isVisible && !calibrating) return
+        if (phase == Phase.HIDDEN && sideR.value <= 0f && discR.value <= 0f && bigPunchPx <= 0f && !bigMain && !pill.isVisible && !calibrating) return
         getLocationOnScreen(loc)
         canvas.save()
         canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
 
         val px = punchX
         val py = punchY
-        val pr = visualR + 0.5f * dp // cover the real punch's anti-aliased rim (and the bigger ring)
+        val pr = visualR * mainScale + 0.5f * dp // cover the real punch's anti-aliased rim (and the bigger rings)
         val sr = sideR.value.coerceAtLeast(0f)
         val sd = side.value
 
@@ -466,6 +470,11 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             stroke.strokeWidth = r * 0.12f
             canvas.drawCircle(lx, y, r * 0.55f, stroke)
         }
+        if (sides == Sides.IDLE) {
+            drawLens(canvas, lx, y, r, fade)
+            drawLens(canvas, rx, y, r, fade)
+            return
+        }
         if (sides == Sides.ACTION) {
             drawAction(canvas, rx, y, r, fade)
             return
@@ -482,6 +491,23 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             canvas.drawRoundRect(oval, barW / 2f, barW / 2f, white)
         }
         white.color = Color.WHITE
+    }
+
+    /** Idle side punch made to look like a camera lens: dark glass, an inner ring, a glint. */
+    private fun drawLens(canvas: Canvas, x: Float, y: Float, r: Float, fade: Float) {
+        white.color = Color.rgb(16, 18, 26)
+        white.alpha = (255 * fade).toInt()
+        canvas.drawCircle(x, y, r * 0.62f, white)
+        stroke.strokeWidth = r * 0.07f
+        stroke.color = Color.argb((70 * fade).toInt(), 140, 150, 190)
+        canvas.drawCircle(x, y, r * 0.62f, stroke)
+        white.color = Color.rgb(28, 34, 60)
+        white.alpha = (200 * fade).toInt()
+        canvas.drawCircle(x, y, r * 0.3f, white)
+        white.color = Color.WHITE
+        white.alpha = (90 * fade).toInt()
+        canvas.drawCircle(x - r * 0.2f, y - r * 0.2f, r * 0.08f, white)
+        white.alpha = 255
     }
 
     /** The running thing in the right punch: a lit torch, or a pulsing red recording dot. */

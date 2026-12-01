@@ -58,7 +58,8 @@ class SetupActivity : Activity() {
         pages = FrameLayout(this)
         host.addView(pages, FrameLayout.LayoutParams(-1, -1))
         setContentView(host)
-        open(::mainPage, animate = false)
+        // The welcome tour shows on the very first start only.
+        open(if (prefs.getBoolean(Prefs.WELCOME_DONE, false)) ::mainPage else ::welcomePage, animate = false)
         if (savedInstanceState == null) {
             // Start-up animation and loading card, then the app's cards rise in.
             pages.alpha = 0f
@@ -198,6 +199,159 @@ class SetupActivity : Activity() {
             }
         }
         return scroll(list)
+    }
+
+    /**
+     * First start only: overview, permissions, how to use and credits, each opening in place with
+     * step-by-step pictures if the user wants them, then "Let's go".
+     */
+    private fun welcomePage(): View {
+        val list = pageList()
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        header.addView(IslandPreview(this), LinearLayout.LayoutParams(-1, -2))
+        header.addView(text("Welcome", 32f, 400, Color.WHITE).apply { gravity = Gravity.CENTER })
+        header.addView(text(CoreUi.VERSION_LABEL, 14f, 400, OneUi.SECONDARY).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, px(6f), 0, 0)
+        })
+        list.addView(header, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(20f); bottomMargin = px(24f) })
+        tip(list, "Tap any section for a quick visual guide, or skip straight to the app.")
+
+        expander(list, "Overview", "What BetterUI Core does") { c ->
+            c.addView(FrameLayout(this).apply {
+                addView(IslandPreview(this@SetupActivity), FrameLayout.LayoutParams(-1, -2))
+            })
+            step(c, 1, "Dynamic punch", "Your camera hole comes alive: music grows extra punches and a spinning record.")
+            step(c, 2, "Live events", "Calls, timers, charging, the torch and screen recording show up around the camera.")
+            step(c, 3, "Quick panel and notifications", "Two glass panels you pull down from the top of the screen.")
+            step(c, 4, "Super wallpaper and Fullscreen AOD", "Your own live wallpaper, and your picture on Always On Display.")
+            step(c, 5, "No root", "Everything works with normal Android permissions. Open source and never sold.")
+        }
+        expander(list, "How to give permissions", "Three switches, about a minute") { c ->
+            step(c, 1, "Allow restricted settings", "Apps from outside the Play Store must do this first: App info, the ⋮ menu at the top right, Allow restricted settings.")
+            welcomeButton(c, "Open App info") {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
+            step(c, 2, "Notification access", "Lets the island see music, calls and timers. Find BetterUI Core and turn it on.")
+            welcomeButton(c, "Open notification access") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            step(c, 3, "Accessibility", "Installed apps, BetterUI Core, turn it on. This lets it draw over the status bar; it doesn't read your screen.")
+            welcomeButton(c, "Open Accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            step(c, 4, "Optional", "Modify system settings (brightness, rotation) and Do not disturb access, from the Permissions page later.")
+        }
+        expander(list, "How to use", "Taps and swipes on the island") { c ->
+            step(c, 1, "Tap the camera", "With music playing, a record drops out. Tap it to play or pause, tap the camera again to put it back.")
+            step(c, 2, "Swipe across the island", "Right for the next song, left for the previous one.")
+            step(c, 3, "Pull down", "Right of the camera for the quick panel, left of it for notifications. Swipe up twice to close.")
+            step(c, 4, "Torch and recording", "When something runs, the right punch shows it. Tap it to open it again.")
+            step(c, 5, "Make it yours", "Look, Motion, Live events and Quick actions are on the main page. The big switch at the top turns everything off and back on.")
+        }
+        expander(list, "Credits", "Who made this") { c ->
+            step(c, 1, "SuleTech", "TikTok @s23plus_hype2323")
+            step(c, 2, "S23_hype", "TikTok @s23_hype55")
+            c.addView(text("Built on Lawnchair and AOSP Launcher3. Open source under GPL-3.0.", 13.5f, 400, OneUi.SECONDARY).apply {
+                setPadding(px(22f), px(4f), px(22f), px(16f))
+            })
+        }
+
+        // Let's go.
+        val go = TextView(this).apply {
+            text = "Let's go"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create(Typeface.DEFAULT, 700, false)
+            gravity = Gravity.CENTER
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xFF3E7BF6.toInt(), 0xFF8A5CF6.toInt(), 0xFF2EC4B6.toInt()),
+            ).apply { cornerRadius = 30 * dp }
+            setPadding(0, px(18f), 0, px(18f))
+            isClickable = true
+            setOnClickListener {
+                prefs.edit().putBoolean(Prefs.WELCOME_DONE, true).apply()
+                vibe(2)
+                stack.clear()
+                open(::mainPage)
+            }
+        }
+        list.addView(go, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = px(10f)
+            leftMargin = px(12f)
+            rightMargin = px(12f)
+        })
+        return scroll(list)
+    }
+
+    private val expanded = HashSet<String>()
+
+    /** A card with a title row; tapping it opens or folds the guide under it. */
+    private fun expander(list: LinearLayout, title: String, summary: String, fill: (LinearLayout) -> Unit) {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GlassDrawable(26 * dp, dp)
+            setPadding(0, px(4f), 0, px(4f))
+            layoutTransition = android.animation.LayoutTransition().apply {
+                enableTransitionType(android.animation.LayoutTransition.CHANGING)
+            }
+        }
+        // Stays open when the page is rebuilt (back from Settings).
+        val wasOpen = title in expanded
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (wasOpen) View.VISIBLE else View.GONE
+        }
+        val arrow = text("›", 24f, 300, OneUi.SECONDARY).apply { rotation = if (wasOpen) 90f else 0f }
+        val row = rowBox {
+            val open = body.visibility != View.VISIBLE
+            if (open) expanded += title else expanded -= title
+            body.visibility = if (open) View.VISIBLE else View.GONE
+            arrow.animate().rotation(if (open) 90f else 0f).setDuration(220).start()
+            if (open) {
+                for (i in 0 until body.childCount) {
+                    val v = body.getChildAt(i)
+                    v.alpha = 0f
+                    v.translationY = 14f * dp
+                    v.animate().alpha(1f).translationY(0f).setStartDelay(30L + i * 45L).setDuration(320)
+                        .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0.9f, 0.1f, 1f)).start()
+                }
+            }
+        }
+        row.addView(titles(title, summary), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(arrow)
+        c.addView(row)
+        fill(body)
+        c.addView(body)
+        list.addView(c, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
+    }
+
+    /** One numbered step: a coloured number badge, a title and a line of explanation. */
+    private fun step(c: LinearLayout, n: Int, title: String, body: String) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(px(22f), px(10f), px(22f), px(10f))
+        }
+        val colors = intArrayOf(0xFF3E7BF6.toInt(), 0xFF8A5CF6.toInt(), 0xFF2EC4B6.toInt(), 0xFFFF9F0A.toInt(), 0xFFFF375F.toInt())
+        row.addView(text(n.toString(), 14f, 700, Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(colors[(n - 1) % colors.size])
+            }
+        }, LinearLayout.LayoutParams(px(28f), px(28f)).apply { rightMargin = px(14f); topMargin = px(2f) })
+        val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        t.addView(text(title, 16f, 600, Color.WHITE))
+        t.addView(text(body, 14f, 400, OneUi.SECONDARY).apply { setPadding(0, px(3f), 0, 0) })
+        row.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+        c.addView(row)
+    }
+
+    private fun welcomeButton(c: LinearLayout, label: String, onClick: () -> Unit) {
+        c.addView(text(label, 15f, 600, OneUi.SUMMARY).apply {
+            setPadding(px(64f), px(2f), px(22f), px(12f))
+            setOnClickListener { onClick() }
+        })
     }
 
     private fun aodPage(): View {
@@ -481,6 +635,11 @@ class SetupActivity : Activity() {
         buildingPunchPage = true
         val list = pageList()
         titleBar(list, "Camera punch")
+        caption(list, "Three cameras")
+        card(list) {
+            switch(it, "Always show all 3 punches", "With nothing playing they look like a triple camera", Prefs.ALWAYS_PUNCHES, false)
+            switch(it, "Keep the big camera always on", "The middle camera stays bigger than the two beside it", Prefs.BIG_MAIN, false)
+        }
         caption(list, "Bigger punch")
         card(list) {
             slider(it, "Size", Prefs.BIG_PUNCH, 0, 0, 40, "", "Real", "Big")

@@ -162,6 +162,12 @@ object Prefs {
      * exactly as the user had it (their own settings are never touched).
      */
     const val MASTER = "master_on"
+    /** Show all three punches all the time; idle, they look like a triple camera. */
+    const val ALWAYS_PUNCHES = "always_punches"
+    /** Draw the middle (real) camera bigger than the side ones, always. */
+    const val BIG_MAIN = "big_main_camera"
+    /** Set once the first-start welcome has been finished. */
+    const val WELCOME_DONE = "welcome_done"
     fun master(p: SharedPreferences) = p.getBoolean(MASTER, true)
 
     fun get(context: Context): SharedPreferences =

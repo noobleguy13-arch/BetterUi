@@ -583,8 +583,15 @@ class IslandAccessibilityService : AccessibilityService() {
         }
         val actionShow = enabled && action != IslandView.ACTION_NONE
         val musicPlaying = show && media.isPlaying
+        // Setting: all three punches always out; with nothing going on they look like cameras.
+        val always = enabled && prefs.getBoolean(Prefs.ALWAYS_PUNCHES, false)
         view.setSides(
-            if (!musicPlaying && actionShow) IslandView.Sides.ACTION else IslandView.Sides.MUSIC,
+            when {
+                musicPlaying -> IslandView.Sides.MUSIC
+                actionShow -> IslandView.Sides.ACTION
+                show -> IslandView.Sides.MUSIC
+                else -> IslandView.Sides.IDLE
+            },
             action,
         )
         val pillStyle = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
@@ -595,7 +602,7 @@ class IslandAccessibilityService : AccessibilityService() {
         } else {
             // Camera punch style: the punches carry music; an event in the pill takes over for a moment.
             view.pill.setMusicLive(false)
-            view.setActive((show || actionShow) && !view.pill.hasEvent)
+            view.setActive((show || actionShow || always) && !view.pill.hasEvent)
         }
         if (!enabled) view.pill.setLive(null)
         if (show && !media.isPlaying) {
@@ -641,6 +648,7 @@ class IslandAccessibilityService : AccessibilityService() {
             return
         }
         val actionSides = view.sides == IslandView.Sides.ACTION
+        val idleSides = view.sides == IslandView.Sides.IDLE
         when {
             view.hitDisc(x, y) -> {
                 media.playPause()
@@ -651,6 +659,8 @@ class IslandAccessibilityService : AccessibilityService() {
                 flashlight?.isOn == true -> flashlight?.openCard()
                 else -> Actions.run(this, Prefs.ACTION_TAP, media)
             }
+            view.hitLeft(x, y) && idleSides -> Unit
+            view.hitRight(x, y) && idleSides -> Unit
             view.hitLeft(x, y) -> if (actionSides) media.playPause() else media.previous()
             view.hitRight(x, y) -> if (actionSides) openAction(view.action) else media.next()
             view.isDiscOpen -> view.close()
