@@ -227,10 +227,7 @@ class ControlPanel(
                 text = "Notification settings"
                 gravity = Gravity.CENTER
                 setPadding(px(22f), 0, px(22f), 0)
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = 24f * dp
-                    setColor(0x99202020.toInt())
-                }
+                background = glass(ctx, 24f)
                 setOnClickListener { startAndClose(Intent("android.settings.NOTIFICATION_SETTINGS")) }
             }
             val nav = wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.navigationBars()).bottom

@@ -143,8 +143,34 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
     // Rest, compact, player, compact.
     private val stageMs = longArrayOf(1300L, 1400L, 2200L, 900L)
 
+    // Camera punch style: the side punches bud off, then the record drops out and merges back.
+    private val side = Spring(0f)
+    private val discR = Spring(0f)
+    private val discY = Spring(0f)
+    private val bridge = android.graphics.Path()
+    private var spin = 0f
+    private val punchStyle get() = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) != Prefs.STYLE_PILL
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), (150 * dp).toInt())
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), (175 * dp).toInt())
+    }
+
+    private val pr get() = 11f * dp
+    private val py get() = 26f * dp
+    private val recordR get() = 50f * dp
+    private val recordY get() = py + pr + 12f * dp + recordR
+
+    private fun punchTargets(s: Int) {
+        // 0 rest: one punch. 1: music, three punches. 2: the record. 3: record merges back.
+        side.target = if (s == 0) 0f else 1f
+        discR.target = if (s == 2) recordR else 0f
+        discY.target = if (s == 2) recordY else py
+        val speed = Prefs.speed(prefs, Prefs.ISLAND_SPEED)
+        val damp = Prefs.damping(prefs, Prefs.ISLAND_BOUNCE, 0.55f)
+        for (sp in arrayOf(side, discR, discY)) {
+            sp.stiffness = 260f * speed * speed
+            sp.dampingRatio = damp
+        }
     }
 
     override fun onAttachedToWindow() {
@@ -189,21 +215,34 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
                 target(0)
                 w.snapTo(w.target)
                 h.snapTo(h.target)
+                punchTargets(0)
+                side.snapTo(0f)
+                discR.snapTo(0f)
+                discY.snapTo(py)
             }
-        } else if (now - stageAt > stageMs[stage] / Prefs.speed(prefs, Prefs.ISLAND_SPEED)) {
+        } else if (now - stageAt > stageMs[stage] * (if (punchStyle && stage == 2) 1.4f else 1f) / Prefs.speed(prefs, Prefs.ISLAND_SPEED)) {
             stage = (stage + 1) % 4
             stageAt = now
             target(stage)
+            punchTargets(stage)
         }
         val dt = if (last == 0L) 0.016f else ((now - last) / 1000f).coerceAtMost(0.05f)
         last = now
         w.step(dt)
         h.step(dt)
+        side.step(dt)
+        discR.step(dt)
+        discY.step(dt)
+        spin = (spin + dt * 40f) % 360f
         invalidate()
         Choreographer.getInstance().postFrameCallback(this)
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (punchStyle) {
+            drawPunches(canvas)
+            return
+        }
         val cx = width / 2f
         val top = 14f * dp
         // Phone top edge, for scale.
@@ -288,6 +327,85 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
             path.lineTo(bx - dir * 7f * dp, cy + 7f * dp)
             path.close()
             canvas.drawPath(path, paint)
+        }
+    }
+
+    /** Camera punch style, as on the phone: side punches with art and meter, then the record. */
+    private fun drawPunches(canvas: Canvas) {
+        val px = width / 2f
+        val black = paint
+        black.shader = null
+        val color = prefs.getInt(Prefs.ISLAND_COLOR, Color.BLACK)
+        black.color = color
+        // Faint phone edge for scale.
+        black.color = 0x22FFFFFF
+        rect.set(px - width * 0.46f, 6f * dp, px + width * 0.46f, 7.5f * dp)
+        canvas.drawRoundRect(rect, dp, dp, black)
+        black.color = color
+
+        val sd = pr * 2.75f * side.value
+        val sr = pr * side.value.coerceIn(0f, 1.15f)
+        if (sr > 0.5f) {
+            if (Metaball.bridge(bridge, px, py, pr, px - sd, py, sr, pr * 3.2f)) canvas.drawPath(bridge, black)
+            if (Metaball.bridge(bridge, px, py, pr, px + sd, py, sr, pr * 3.2f)) canvas.drawPath(bridge, black)
+            canvas.drawCircle(px - sd, py, sr, black)
+            canvas.drawCircle(px + sd, py, sr, black)
+        }
+        val dr = discR.value.coerceAtLeast(0f)
+        val dy = discY.value
+        if (dr > 0.5f) {
+            if (Metaball.bridge(bridge, px, py, pr, px, dy, dr, pr + dr + 9f * dp, v = 0.6f)) canvas.drawPath(bridge, black)
+            canvas.drawCircle(px, dy, dr, black)
+        }
+        canvas.drawCircle(px, py, pr, black)
+
+        // Side content: album art on the left, a level meter on the right.
+        if (sr > pr * 0.4f) {
+            val a = ((sr / pr - 0.4f) / 0.6f).coerceIn(0f, 1f)
+            paint.shader = RadialGradient(px - sd, py, sr * 0.8f, 0xFF8A3BFF.toInt(), 0xFF2F5BFF.toInt(), Shader.TileMode.CLAMP)
+            paint.alpha = (255 * a).toInt()
+            canvas.drawCircle(px - sd, py, sr * 0.78f, paint)
+            paint.shader = null
+            paint.color = Color.argb((230 * a).toInt(), 255, 255, 255)
+            val t = SystemClock.uptimeMillis() / 130.0
+            for (i in -1..1) {
+                val bh = (3f + 5f * ((sin(t + i * 1.3) + 1.0) / 2.0).toFloat()) * dp
+                val x = px + sd + i * 3.2f * dp
+                rect.set(x - 0.9f * dp, py - bh / 2f, x + 0.9f * dp, py + bh / 2f)
+                canvas.drawRoundRect(rect, dp, dp, paint)
+            }
+        }
+        // The record: art-tinted vinyl, grooves, label, progress ring.
+        if (dr > recordR * 0.3f) {
+            val detail = ((dr / recordR - 0.3f) / 0.6f).coerceIn(0f, 1f) * ((dy - py) / (recordY - py)).coerceIn(0f, 1f)
+            canvas.save()
+            canvas.rotate(spin, px, dy)
+            paint.shader = android.graphics.SweepGradient(px, dy, intArrayOf(0xFF1A1030.toInt(), 0xFF0E1A3A.toInt(), 0xFF1A1030.toInt()), null)
+            paint.alpha = (255 * detail).toInt()
+            canvas.drawCircle(px, dy, dr, paint)
+            paint.shader = null
+            rimPaint.shader = null
+            rimPaint.strokeWidth = 0.8f * dp
+            for (i in 0..5) {
+                rimPaint.color = Color.argb((30 * detail).toInt(), 255, 255, 255)
+                canvas.drawCircle(px, dy, dr * (0.47f + i * 0.085f), rimPaint)
+            }
+            paint.shader = LinearGradient(px - dr * 0.36f, dy - dr * 0.36f, px + dr * 0.36f, dy + dr * 0.36f, 0xFF3E7BF6.toInt(), 0xFF8A3BFF.toInt(), Shader.TileMode.CLAMP)
+            paint.alpha = (255 * detail).toInt()
+            canvas.drawCircle(px, dy, dr * 0.36f, paint)
+            paint.shader = null
+            canvas.restore()
+            paint.color = Color.argb((255 * detail).toInt(), 18, 18, 18)
+            canvas.drawCircle(px, dy, 3f * dp, paint)
+            val rr = dr + 5f * dp
+            rect.set(px - rr, dy - rr, px + rr, dy + rr)
+            rimPaint.strokeWidth = 2.5f * dp
+            rimPaint.color = Color.argb((50 * detail).toInt(), 255, 255, 255)
+            canvas.drawCircle(px, dy, rr, rimPaint)
+            rimPaint.color = Color.argb((230 * detail).toInt(), 255, 255, 255)
+            rimPaint.strokeCap = Paint.Cap.ROUND
+            canvas.drawArc(rect, -90f, 360f * ((SystemClock.uptimeMillis() % 8000L) / 8000f), false, rimPaint)
+            rimPaint.strokeCap = Paint.Cap.BUTT
         }
     }
 }
@@ -421,6 +539,12 @@ class SplashView(context: Context, private val onDone: () -> Unit) : View(contex
         text.letterSpacing = 0.08f
         canvas.drawText(CoreUi.VERSION_LABEL, cx, h - 48f * dp, text)
         text.letterSpacing = 0f
+        // Credits, just under the line above.
+        val ca = CoreUi.seg(t, 700f, 1300f)
+        text.textSize = 11.5f * dp
+        text.typeface = Typeface.DEFAULT
+        text.color = Color.argb((130 * ca).toInt(), 255, 255, 255)
+        canvas.drawText("by SuleTech @s23plus_hype2323  ·  S23_hype @s23_hype55", cx, h - 28f * dp, text)
     }
 
     private fun stepLabel(p: Float) = when {

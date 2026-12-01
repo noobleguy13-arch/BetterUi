@@ -43,8 +43,17 @@ object PanelStyle {
     var reflect = 1f
     var rim = 1f
     var shadow = 1f
+    // The open island (music player and events): liquid glass on/off and its own strength.
+    var islandGlass = true
+    var islandRefract = 1f
+    var islandBlur = 0.6f
+    var islandDim = 0.45f
 
     fun apply(p: android.content.SharedPreferences) {
+        islandGlass = p.getBoolean(Prefs.ISLAND_GLASS, true)
+        islandRefract = p.getInt(Prefs.ISLAND_REFRACT, 100) / 100f
+        islandBlur = p.getInt(Prefs.ISLAND_BLUR, 60) / 100f
+        islandDim = p.getInt(Prefs.ISLAND_DIM, 45) / 100f
         val opacity = p.getInt(Prefs.PANEL_GLASS, 15).coerceIn(0, 100)
         surface = Color.argb((255 * opacity / 100f).toInt(), 0, 0, 0)
         refraction = p.getInt(Prefs.PANEL_REFRACTION, 50) / 100f
@@ -85,7 +94,8 @@ fun glass(context: Context, radiusDp: Float): android.graphics.drawable.Drawable
         setColor(PanelStyle.surface)
         setStroke(1, PanelStyle.edge)
     }
-    if (PanelStyle.refraction <= 0.05f) return base
+    // Every panel surface is liquid glass (user: "apply to all"); the gradients are only the
+    // fallback where AGSL isn't available.
     // Refraction: a brighter rim along the top, fading down the sides.
     val sheen = GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,
@@ -188,15 +198,24 @@ class CircleTile(context: Context, val spec: TileSpec, private val small: Boolea
         return super.onTouchEvent(event)
     }
 
+    private val glassShader = GlassShader()
+    private val rect = RectF()
+
     override fun onDraw(canvas: Canvas) {
         val r = minOf(width, height) / 2f
+        // Liquid glass, like the wide tiles: the screen behind through the glass, a lit rim.
+        rect.set(width / 2f - r, height / 2f - r, width / 2f + r, height / 2f + r)
+        if (!on) PanelGlass.drawBody(canvas, this, rect, r, PanelStyle.refract * 0.5f, PanelStyle.glassDim)
         bg.color = when {
             on && small -> SMALL_ON_FILL
             on -> ON_FILL
-            small -> SMALL_OFF_FILL
-            else -> OFF_FILL
+            else -> PanelStyle.surface
         }
         canvas.drawCircle(width / 2f, height / 2f, r, bg)
+        if (!glassShader.draw(canvas, rect, r, dp, PanelStyle.rim, PanelStyle.reflect, PanelStyle.shadow, PanelStyle.refract) && !on) {
+            bg.color = if (small) SMALL_OFF_FILL else OFF_FILL
+            canvas.drawCircle(width / 2f, height / 2f, r, bg)
+        }
         fg.color = if (on) ON_GLYPH else Color.WHITE
         Glyphs.draw(canvas, spec.glyph, width / 2f, height / 2f, if (small) 22f * dp else 26f * dp, fg)
     }
@@ -344,15 +363,23 @@ class VerticalSlider(
         return true
     }
 
+    private val glassShader = GlassShader()
+    private val whole = RectF()
+
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         val r = w / 2f
-        rect.set(0f, 0f, w, h)
-        canvas.drawRoundRect(rect, r, r, bg)
+        // A liquid glass tube: the screen behind through it, filled with milky light.
+        whole.set(0f, 0f, w, h)
+        PanelGlass.drawBody(canvas, this, whole, r, PanelStyle.refract * 0.5f, PanelStyle.glassDim)
+        bg.color = PanelStyle.surface
+        canvas.drawRoundRect(whole, r, r, bg)
         val fh = w + (h - w) * value
         rect.set(0f, h - fh, w, h)
+        fill.color = 0xE6E5E5E5.toInt()
         canvas.drawRoundRect(rect, r, r, fill)
+        glassShader.draw(canvas, whole, r, dp, PanelStyle.rim, PanelStyle.reflect, PanelStyle.shadow, PanelStyle.refract)
         icon.color = glyphOnFill
         Glyphs.draw(canvas, glyph, w / 2f, h - w / 2f, 24f * dp, icon)
     }

@@ -103,6 +103,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     /** The screen went off: start watching for AOD. */
     fun arm() {
         timedOut = false
+        if (prefs.getString(Prefs.AOD_LEVEL, Prefs.AOD_MID) == Prefs.AOD_AUTO) readLight()
         log("screen off: enabled=$enabled kind=$kind file=${mediaFile(service).exists()} display=" + AodLog.state(dm.getDisplay(Display.DEFAULT_DISPLAY)?.state))
         if (enabled) runCatching { wake.acquire(4_000L) }
         handler.removeCallbacks(check)
@@ -110,6 +111,40 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         // The display can take a moment to reach AOD; look again quickly instead of a second later.
         handler.postDelayed({ update() }, 150L)
         handler.postDelayed({ update() }, 500L)
+    }
+
+    private val sensors = service.getSystemService(android.hardware.SensorManager::class.java)
+    private var lightListener: android.hardware.SensorEventListener? = null
+
+    /**
+     * Auto brightness: one reading of the light sensor as the screen goes off picks the level.
+     * Once AOD is on the panel keeps its first frame, so the level can't follow the room later;
+     * if the reading lands after the picture went up, the picture is put up again at the new level.
+     */
+    private fun readLight() {
+        val sm = sensors ?: return
+        val sensor = sm.getDefaultSensor(android.hardware.Sensor.TYPE_LIGHT) ?: return
+        lightListener?.let { sm.unregisterListener(it) }
+        val l = object : android.hardware.SensorEventListener {
+            override fun onSensorChanged(e: android.hardware.SensorEvent) {
+                sm.unregisterListener(this)
+                if (lightListener === this) lightListener = null
+                val a = Prefs.alphaForLux(e.values[0])
+                log("light ${e.values[0]} lux -> ${(a * 100).toInt()}%")
+                if (a == Prefs.autoAlpha) return
+                Prefs.autoAlpha = a
+                if (root != null) {
+                    hide()
+                    update()
+                }
+            }
+
+            override fun onAccuracyChanged(s: android.hardware.Sensor, a: Int) = Unit
+        }
+        lightListener = l
+        sm.registerListener(l, sensor, android.hardware.SensorManager.SENSOR_DELAY_FASTEST, handler)
+        // Give up after a moment so the sensor never stays on.
+        handler.postDelayed({ if (lightListener === l) { sm.unregisterListener(l); lightListener = null } }, 1500L)
     }
 
     private fun fadeMs() = prefs.getInt(Prefs.AOD_FADE, 450).coerceIn(0, 3000).toLong()
@@ -410,14 +445,14 @@ class AodOverlay(private val service: IslandAccessibilityService) {
             nm.cancel(NOTIFICATION_ID)
             return
         }
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "AOD image (beta)", NotificationManager.IMPORTANCE_MIN))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Fullscreen AOD (beta)", NotificationManager.IMPORTANCE_MIN))
         val stop = PendingIntent.getBroadcast(
             service, 0, Intent(service, AodStopReceiver::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = Notification.Builder(service, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_gallery)
-            .setContentTitle("AOD image is on (beta)")
+            .setContentTitle("Fullscreen AOD is on (beta)")
             .setContentText("Emergency stop: press volume down 3 times, or tap Stop")
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())

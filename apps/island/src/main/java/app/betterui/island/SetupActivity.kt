@@ -184,7 +184,7 @@ class SetupActivity : Activity() {
         }
         card(list) {
             nav(it, "Super wallpaper", if (SuperWallpaperService.videoFile(this).exists()) "Your video, lock to home" else "A live wallpaper from your own video") { open(::superPage) }
-            nav(it, "AOD image (beta)", if (prefs.getBoolean(Prefs.AOD_ENABLED, false)) "On" else "A picture of yours on Always On Display") { open(::aodPage) }
+            nav(it, "Fullscreen AOD (beta)", if (prefs.getBoolean(Prefs.AOD_ENABLED, false)) "On" else "A picture of yours on Always On Display") { open(::aodPage) }
         }
         card(list) {
             nav(it, "Permissions", "${permissions().size - missing} of ${permissions().size} allowed") { open(::permissionsPage) }
@@ -198,7 +198,7 @@ class SetupActivity : Activity() {
 
     private fun aodPage(): View {
         val list = pageList()
-        titleBar(list, "AOD image (beta)")
+        titleBar(list, "Fullscreen AOD (beta)")
         val has = AodOverlay.mediaFile(this).exists()
         card(list) {
             button(it, if (has) "Change picture or video" else "Choose picture or video") {
@@ -219,7 +219,7 @@ class SetupActivity : Activity() {
             card(list) {
                 choice(
                     it, "Brightness", Prefs.AOD_LEVEL, Prefs.AOD_MID,
-                    listOf(Prefs.AOD_LOW to "Low, for night", Prefs.AOD_MID to "Medium", Prefs.AOD_HIGH to "High, for indoor light"),
+                    listOf(Prefs.AOD_AUTO to "Auto, from the light sensor", Prefs.AOD_LOW to "Low, for night", Prefs.AOD_MID to "Medium", Prefs.AOD_HIGH to "High, for indoor light"),
                 )
                 slider(it, "Size", Prefs.AOD_SIZE, 100, 40, 100, "%", "Room for the clock", "Full screen")
                 slider(it, "Fade duration", Prefs.AOD_FADE, 450, 0, 2000, " ms", "Instant", "Slow")
@@ -235,7 +235,7 @@ class SetupActivity : Activity() {
         card(list) {
             button(it, "Stop now") {
                 AodOverlay.emergencyStop(this)
-                android.widget.Toast.makeText(this, "AOD image is off", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this, "Fullscreen AOD is off", android.widget.Toast.LENGTH_SHORT).show()
                 show(::aodPage, 0)
             }
         }
@@ -331,7 +331,7 @@ class SetupActivity : Activity() {
                         runOnUiThread {
                             android.widget.Toast.makeText(
                                 this,
-                                if (linked) "AOD set from this wallpaper" else "This port has no AOD picture of its own; choose one under AOD image",
+                                if (linked) "AOD set from this wallpaper" else "This port has no AOD picture of its own; choose one under Fullscreen AOD",
                                 android.widget.Toast.LENGTH_LONG,
                             ).show()
                         }
@@ -407,7 +407,22 @@ class SetupActivity : Activity() {
             switch(it, "Show album art", "On the side punch, the record and the pill", Prefs.SHOW_ART, true)
             slider(it, "Record size", Prefs.RECORD_SIZE, 100, 70, 140, "%")
         }
-        tip(list, "The pill and the punches are always pure black, so they read as part of the camera. Liquid glass lives on the control panel.")
+        caption(list, "Open island design")
+        card(list) {
+            switch(it, "Liquid glass player", "The open island shows the screen behind it, frosted and bent at the edges", Prefs.ISLAND_GLASS, true)
+            if (prefs.getBoolean(Prefs.ISLAND_GLASS, true)) {
+                captureButton(it)
+                slider(it, "Blur", Prefs.ISLAND_BLUR, 60, 0, 100, "%", "Clear", "Frosted")
+                slider(it, "Refraction", Prefs.ISLAND_REFRACT, 100, 0, 200, "%", "Flat", "Strong")
+                slider(it, "Darkness", Prefs.ISLAND_DIM, 45, 0, 100, "%", "Light", "Dark")
+            }
+        }
+        tip(
+            list,
+            "Liquid glass needs Android's screen capture to see what's behind the island: tap Start liquid glass. " +
+                "Android asks each time it starts, shows its recording icon, and stops it when the phone locks; until it runs, the open island is solid black. " +
+                "Nothing is saved or sent. The punches and the small pill always stay pure black, so they read as part of the camera.",
+        )
         return scroll(list)
     }
 
@@ -916,6 +931,25 @@ class SetupActivity : Activity() {
         card.addView(row)
     }
 
+    /** Starts or stops the screen capture that liquid glass (island and panel) sees through. */
+    private fun captureButton(card: LinearLayout) {
+        if (CaptureHub.running) {
+            button(card, "Stop liquid glass") {
+                CaptureService.stop(this)
+                card.postDelayed({ show(stack[stack.size - 1], 0) }, 300)
+            }
+        } else {
+            button(card, "Start liquid glass") {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 3)
+                }
+                startActivity(Intent(this, CaptureConsentActivity::class.java))
+            }
+        }
+    }
+
     /** A live island that moves with the current settings. */
     private fun previewCard(list: LinearLayout) {
         val c = FrameLayout(this).apply {
@@ -1032,7 +1066,7 @@ class SetupActivity : Activity() {
                         if (left < secs - 1) vibe(1)
                         return
                     }
-                    ok.text = if (i == steps.size - 1) "Turn on AOD image" else "I understand"
+                    ok.text = if (i == steps.size - 1) "Turn on Fullscreen AOD" else "I understand"
                     ok.animate().alpha(1f).setDuration(200).start()
                     ok.setOnClickListener {
                         handler.removeCallbacksAndMessages(null)

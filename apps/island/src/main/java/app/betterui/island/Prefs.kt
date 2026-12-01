@@ -37,10 +37,23 @@ object Prefs {
     const val AOD_LOW = "low"
     const val AOD_MID = "mid"
     const val AOD_HIGH = "high"
+    /** Picks Low, Medium or High from the room's light as AOD comes on. */
+    const val AOD_AUTO = "auto"
+    /** The level the light sensor last picked, for [AOD_AUTO]. */
+    @Volatile var autoAlpha = 0.25f
     fun aodAlpha(p: android.content.SharedPreferences) = when (p.getString(AOD_LEVEL, AOD_MID)) {
         AOD_LOW -> 0.10f
         AOD_HIGH -> 0.40f
+        AOD_AUTO -> autoAlpha
         else -> 0.25f
+    }
+
+    /** Room light (lux) to an AOD picture level: night, dim room, indoor light, bright. */
+    fun alphaForLux(lux: Float) = when {
+        lux < 3f -> 0.10f
+        lux < 40f -> 0.18f
+        lux < 250f -> 0.28f
+        else -> 0.40f
     }
     /** Super wallpaper: where the lock act ends (% of the video), and the imported video's version. */
     const val SUPER_SPLIT = "super_split"
@@ -102,6 +115,11 @@ object Prefs {
     const val EV_NAVIGATION = "ev_navigation"
     const val EV_CHARGING = "ev_charging"
     const val EV_FLASHLIGHT = "ev_flashlight"
+    /** The open island as liquid glass (needs screen capture), and its blur, refraction, darkness. */
+    const val ISLAND_GLASS = "island_glass"
+    const val ISLAND_BLUR = "island_blur"
+    const val ISLAND_REFRACT = "island_refract"
+    const val ISLAND_DIM = "island_dim"
     const val EV_DURATION = "ev_duration"
 
     // Quick panel.

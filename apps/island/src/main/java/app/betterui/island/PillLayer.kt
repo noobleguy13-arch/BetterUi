@@ -269,13 +269,13 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         val c0 = shown
         val open = if (c0 != null) ((h.value - compactH) / (expandedH(c0) - compactH).coerceAtLeast(1f)).coerceIn(0f, 1f) else 0f
         if (open <= 0f && !expanded) dropPlayerGlass()
-        setLive(open > 0f && CaptureHub.running)
+        setLive(open > 0f && CaptureHub.running && PanelStyle.islandGlass)
         var glassDrawn = false
-        if (open > 0f) {
+        if (open > 0f && PanelStyle.islandGlass) {
             canvas.saveLayerAlpha(rect, (255 * open).toInt())
             glassDrawn = liveGlassShader.draw(
                 canvas, host, rect, radius, CaptureHub.frame, playerSnap,
-                host.punchX, host.punchY, pr, PanelStyle.refract * 0.6f, 0.25f + 0.25f * PanelStyle.glassDim,
+                host.punchX, host.punchY, pr, PanelStyle.islandRefract * 0.6f, 0.08f + 0.6f * PanelStyle.islandDim,
             )
             canvas.restore()
         }
@@ -338,7 +338,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
 
     private fun grabPlayerGlass() {
         dropPlayerGlass()
-        if (!CaptureHub.running) return
+        if (!CaptureHub.running || !PanelStyle.islandGlass) return
         val l = object : () -> Unit {
             override fun invoke() {
                 CaptureHub.removeListener(this)
@@ -346,13 +346,30 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
                 if (playerWaiting !== this) return
                 playerWaiting = null
                 val f = CaptureHub.frame ?: return
-                playerSnap = runCatching { f.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+                playerSnap = runCatching { frost(f.copy(Bitmap.Config.ARGB_8888, false)) }.getOrNull()
                 host.invalidate()
             }
         }
         playerWaiting = l
         CaptureHub.addListener(l)
         CaptureHub.want(snapOwner, true)
+    }
+
+    /**
+     * Frosts the picture behind the open island: shrunk down and drawn back up with smooth
+     * filtering, which blurs it the way the reference player is blurred. Stronger with Blur.
+     */
+    private fun frost(b: Bitmap): Bitmap {
+        val k = 1f + 15f * PanelStyle.islandBlur.coerceIn(0f, 1f)
+        if (k < 1.5f) return b
+        val small = Bitmap.createScaledBitmap(b, (b.width / k).toInt().coerceAtLeast(1), (b.height / k).toInt().coerceAtLeast(1), true)
+        // Twice through a half-size step smooths the blocky look of one big shrink.
+        val mid = Bitmap.createScaledBitmap(small, (small.width / 2).coerceAtLeast(1), (small.height / 2).coerceAtLeast(1), true)
+        val back = Bitmap.createScaledBitmap(mid, small.width, small.height, true)
+        if (small !== b) small.recycle()
+        if (mid !== back) mid.recycle()
+        b.recycle()
+        return back
     }
 
     private fun dropPlayerGlass() {
