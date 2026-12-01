@@ -153,6 +153,15 @@ class IslandAccessibilityService : AccessibilityService() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, screen, Context.RECEIVER_EXPORTED) else registerReceiver(screenReceiver, screen)
         handler.postDelayed(watchdog, WATCHDOG_MS)
         aodOverlay = AodOverlay(this).also { it.start() }
+        flashlight = FlashlightIsland(this).also { it.start() }
+    }
+
+    private var flashlight: FlashlightIsland? = null
+
+    /** The camera punch's centre and radius on screen, for things that grow out of it. */
+    fun punchInfo(): Triple<Float, Float, Float> {
+        val v = island ?: return Triple(resources.displayMetrics.widthPixels / 2f, 14 * dp, 11 * dp)
+        return Triple(v.punchX, v.punchY, v.visualR)
     }
 
     /** Full-screen AOD picture (beta). */
@@ -176,6 +185,8 @@ class IslandAccessibilityService : AccessibilityService() {
         if (instance === this) instance = null
         aodOverlay?.stop()
         aodOverlay = null
+        flashlight?.stop()
+        flashlight = null
         runCatching { unregisterReceiver(screenReceiver) }
         handler.removeCallbacksAndMessages(null)
         live?.stop()

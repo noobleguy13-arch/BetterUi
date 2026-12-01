@@ -101,6 +101,7 @@ object Prefs {
     const val EV_TIMERS = "ev_timers"
     const val EV_NAVIGATION = "ev_navigation"
     const val EV_CHARGING = "ev_charging"
+    const val EV_FLASHLIGHT = "ev_flashlight"
     const val EV_DURATION = "ev_duration"
 
     // Quick panel.

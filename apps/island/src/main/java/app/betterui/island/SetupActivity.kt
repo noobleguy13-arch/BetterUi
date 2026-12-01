@@ -435,6 +435,7 @@ class SetupActivity : Activity() {
             switch(it, "Timers and stopwatches", "Time left, right next to the camera", Prefs.EV_TIMERS, true)
             switch(it, "Navigation", "Next turn from Maps and other navigation apps", Prefs.EV_NAVIGATION, true)
             switch(it, "Charging", "Battery level when you plug in", Prefs.EV_CHARGING, true)
+            switch(it, "Flashlight", "A card with the beam opens when the torch turns on; slide to change its strength", Prefs.EV_FLASHLIGHT, true)
         }
         card(list) {
             slider(it, "Keep notifications open for", Prefs.EV_DURATION, 4, 2, 8, " s")
@@ -931,7 +932,7 @@ class SetupActivity : Activity() {
         caption(list, "Developers")
         card(list) {
             nav(it, "SuleTech", "TikTok @s23plus_hype2323") {}
-            nav(it, "S23_hype", "TikTok #s23_hype55") {}
+            nav(it, "S23_hype", "TikTok @s23_hype55") {}
         }
         caption(list, "Built on")
         card(list) {

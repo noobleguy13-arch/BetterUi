@@ -34,10 +34,28 @@ jobs:
           --no-parallel --max-workers=2
           -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
           -Pkotlin.compiler.execution.strategy=in-process
-      - name: Upload APK
+      # The download is the BetterUI Core app on its own: one .apk, nothing to unzip.
+      - name: Collect APKs
+        run: |
+          mkdir -p dist launcher
+          cp "$(find apps/island/build/outputs/apk -name '*.apk' | head -1)" dist/BetterUI-Core-1.0.0-beta.apk
+          find build/outputs/apk -name '*.apk' -exec cp {} launcher/ \;
+          ls -la dist launcher
+      - name: Upload BetterUI Core APK (no zip)
+        id: core_apk
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/BetterUI-Core-1.0.0-beta.apk
+          archive: false
+      - name: Upload BetterUI Core APK (zipped fallback)
+        if: steps.core_apk.outcome != 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: betterui-debug-apk
-          path: |
-            build/outputs/apk/**/*.apk
-            apps/island/build/outputs/apk/**/*.apk
+          name: BetterUI-Core-1.0.0-beta
+          path: dist/BetterUI-Core-1.0.0-beta.apk
+      - name: Upload launcher APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: betterui-launcher-apk
+          path: launcher/*.apk

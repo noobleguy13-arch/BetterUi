@@ -1,0 +1,365 @@
+/*
+ * Copyright 2026, BetterUi contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package app.betterui.island
+
+import android.annotation.SuppressLint
+import android.graphics.BlendMode
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.Choreographer
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * The flashlight card: when the torch turns on (from the quick panel, Quick Settings or a quick
+ * action), a black card grows out of the camera punch. A beam fans out of the top of a phone,
+ * with a little rainbow at its edges. Slide across the card to change the beam's strength (on
+ * phones that allow torch levels); tap the phone to turn the torch off. It folds back into the
+ * punch after a few seconds; the torch stays on.
+ */
+class FlashlightIsland(private val service: IslandAccessibilityService) {
+    private val wm = service.getSystemService(WindowManager::class.java)
+    private val camera = service.getSystemService(CameraManager::class.java)
+    private val prefs = Prefs.get(service)
+    private val handler = Handler(Looper.getMainLooper())
+    private val dp = service.resources.displayMetrics.density
+    private var view: CardView? = null
+    private var torchOn = false
+
+    private val torchId: String? by lazy {
+        runCatching {
+            camera.cameraIdList.firstOrNull {
+                camera.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+        }.getOrNull()
+    }
+
+    /** Torch strength levels the phone allows (1 means on/off only). */
+    private val maxLevel: Int by lazy {
+        val id = torchId ?: return@lazy 1
+        if (Build.VERSION.SDK_INT < 33) return@lazy 1
+        runCatching { camera.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1 }.getOrDefault(1)
+    }
+
+    private var level = 1f
+
+    private val callback = object : CameraManager.TorchCallback() {
+        override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+            if (cameraId != torchId) return
+            val was = torchOn
+            torchOn = enabled
+            view?.invalidate()
+            if (enabled && !was && prefs.getBoolean(Prefs.EV_FLASHLIGHT, true)) show()
+            if (!enabled) view?.close()
+        }
+
+        override fun onTorchStrengthLevelChanged(cameraId: String, newStrengthLevel: Int) {
+            if (cameraId != torchId || maxLevel <= 1) return
+            if (view?.dragging != true) level = newStrengthLevel / maxLevel.toFloat()
+            view?.invalidate()
+        }
+    }
+
+    private val autoClose = Runnable { view?.close() }
+
+    fun start() {
+        torchId ?: return
+        runCatching { camera.registerTorchCallback(callback, handler) }
+    }
+
+    fun stop() {
+        runCatching { camera.unregisterTorchCallback(callback) }
+        view?.let { v -> runCatching { wm.removeViewImmediate(v) } }
+        view = null
+    }
+
+    private fun show() {
+        if (view != null) {
+            view?.reopen()
+            return
+        }
+        if (maxLevel > 1 && Build.VERSION.SDK_INT >= 33) {
+            torchId?.let { id -> runCatching { level = camera.getTorchStrengthLevel(id) / maxLevel.toFloat() } }
+        }
+        val (px, py, pr) = service.punchInfo()
+        val cardW = (232 * dp).toInt()
+        val cardH = (268 * dp).toInt()
+        val top = (py - pr - 4 * dp).coerceAtLeast(4 * dp)
+        val v = CardView(cardW, cardH, top)
+        val screenW = service.resources.displayMetrics.widthPixels
+        val lp = WindowManager.LayoutParams(
+            cardW,
+            (top + cardH).toInt(),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (px - cardW / 2f).toInt().coerceIn(0, (screenW - cardW).coerceAtLeast(0))
+            y = 0
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            fitInsetsTypes = 0
+        }
+        v.originX = px - lp.x
+        v.originY = py
+        if (runCatching { wm.addView(v, lp) }.isFailure) return
+        view = v
+        handler.removeCallbacks(autoClose)
+        handler.postDelayed(autoClose, CLOSE_MS)
+    }
+
+    private fun setLevel(f: Float) {
+        level = f.coerceIn(0.05f, 1f)
+        val id = torchId ?: return
+        if (maxLevel > 1 && Build.VERSION.SDK_INT >= 33) {
+            val l = (level * maxLevel).toInt().coerceIn(1, maxLevel)
+            runCatching { camera.turnOnTorchWithStrengthLevel(id, l) }
+        }
+    }
+
+    @SuppressLint("ViewConstructor")
+    private inner class CardView(private val cardW: Int, private val cardH: Int, private val top: Float) :
+        View(service), Choreographer.FrameCallback {
+        var originX = 0f
+        var originY = 0f
+        var dragging = false
+        private val open = Spring(0f, stiffness = 380f, dampingRatio = 0.72f, epsilon = 0.002f)
+        private var closing = false
+        private var last = 0L
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+        private val rect = RectF()
+        private val clip = Path()
+        private val beam = Path()
+        private var downX = 0f
+        private var downY = 0f
+        private var downLevel = 0f
+
+        init {
+            open.target = 1f
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+
+        fun reopen() {
+            closing = false
+            open.target = 1f
+            handler.removeCallbacks(autoClose)
+            handler.postDelayed(autoClose, CLOSE_MS)
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+
+        fun close() {
+            if (closing) return
+            closing = true
+            open.target = 0f
+            handler.removeCallbacks(autoClose)
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+
+        override fun doFrame(frameTimeNanos: Long) {
+            val now = SystemClock.uptimeMillis()
+            val dt = if (last == 0L) 0.016f else ((now - last) / 1000f).coerceAtMost(0.05f)
+            last = now
+            val moving = open.step(dt)
+            invalidate()
+            if (closing && open.value <= 0.01f) {
+                runCatching { wm.removeViewImmediate(this) }
+                if (view === this) view = null
+                return
+            }
+            // Keep drawing while it moves, and while the torch is on for the shimmering beam.
+            if (moving || torchOn) Choreographer.getInstance().postFrameCallback(this) else last = 0L
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+                close()
+                return false
+            }
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.x
+                    downY = e.y
+                    downLevel = level
+                    dragging = false
+                    handler.removeCallbacks(autoClose)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.x - downX
+                    if (!dragging && abs(dx) > 8 * dp) dragging = true
+                    if (dragging) {
+                        val before = (level * 10).toInt()
+                        setLevel(downLevel + dx / (cardW * 0.7f))
+                        if ((level * 10).toInt() != before) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        invalidate()
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (!dragging && e.actionMasked == MotionEvent.ACTION_UP) {
+                        // Tap on the phone: torch off.
+                        if (e.y > top + cardH * 0.62f) {
+                            torchId?.let { id -> runCatching { camera.setTorchMode(id, false) } }
+                            performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                        }
+                    }
+                    dragging = false
+                    handler.postDelayed(autoClose, CLOSE_MS)
+                }
+            }
+            return true
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val o = open.value.coerceIn(0f, 1.2f)
+            if (o <= 0.001f) return
+            val w = cardW.toFloat()
+            val h = cardH.toFloat()
+            // Grows out of the punch: scale about the camera.
+            canvas.save()
+            val s = 0.12f + 0.88f * o
+            canvas.scale(s, s, originX, originY)
+            rect.set(0f, top, w, top + h)
+            val r = 58f * dp
+            clip.reset()
+            clip.addRoundRect(rect, r, r, Path.Direction.CW)
+            canvas.clipPath(clip)
+            paint.shader = LinearGradient(0f, top, 0f, top + h, 0xFF060608.toInt(), 0xFF141418.toInt(), Shader.TileMode.CLAMP)
+            canvas.drawRect(rect, paint)
+            paint.shader = null
+
+            val content = CoreUi.seg(o, 0.45f, 1f)
+            val cx = w / 2f
+            // The top of a phone, rising from the bottom edge.
+            val phoneW = 74f * dp
+            val phoneTop = top + h * 0.70f
+            val flashY = phoneTop + 15f * dp
+            val on = torchOn
+            val lv = if (on) level else 0f
+
+            // Beam: a cone out of the flash, wider and brighter with the level.
+            if (on && content > 0f) {
+                val spread = Math.toRadians((14f + 30f * lv).toDouble())
+                val reach = h * 0.62f
+                val t = SystemClock.uptimeMillis() / 900.0
+                for ((i, tint) in intArrayOf(0xFF6FE7FF.toInt(), 0xFFFF6FD8.toInt(), Color.WHITE).withIndex()) {
+                    // Two faint coloured cones a hair wider for the rainbow edge, then the white one.
+                    val extra = if (i < 2) Math.toRadians(3.0 + i * 2.0) else 0.0
+                    val a = (spread + extra).coerceAtMost(Math.PI / 2.2)
+                    beam.reset()
+                    beam.moveTo(cx, flashY)
+                    beam.lineTo(cx - (reach * sin(a)).toFloat(), flashY - (reach * cos(a)).toFloat())
+                    beam.quadTo(cx, flashY - reach * 1.08f, cx + (reach * sin(a)).toFloat(), flashY - (reach * cos(a)).toFloat())
+                    beam.close()
+                    val alpha = if (i < 2) (60 * content * (0.6f + 0.4f * sin(t + i).toFloat())).toInt() else (200 * content * (0.45f + 0.55f * lv)).toInt()
+                    paint.shader = RadialGradient(
+                        cx, flashY, reach,
+                        intArrayOf(Color.argb(alpha, Color.red(tint), Color.green(tint), Color.blue(tint)), Color.TRANSPARENT),
+                        null, Shader.TileMode.CLAMP,
+                    )
+                    paint.blendMode = BlendMode.PLUS
+                    canvas.drawPath(beam, paint)
+                }
+                paint.blendMode = null
+                // Hot spot at the flash.
+                paint.shader = RadialGradient(cx, flashY, 46f * dp, intArrayOf(Color.argb((230 * content).toInt(), 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+                canvas.drawCircle(cx, flashY, 46f * dp, paint)
+                paint.shader = null
+            }
+
+            // Strength arc with a sun at its end.
+            if (content > 0f) {
+                val ar = w * 0.36f
+                val acy = top + h * 0.56f
+                rect.set(cx - ar, acy - ar, cx + ar, acy + ar)
+                stroke.strokeWidth = 2f * dp
+                stroke.shader = null
+                stroke.color = Color.argb((90 * content).toInt(), 255, 255, 255)
+                canvas.drawArc(rect, 215f, 110f, false, stroke)
+                stroke.color = Color.argb((230 * content).toInt(), 255, 255, 255)
+                if (on) canvas.drawArc(rect, 215f, 110f * lv, false, stroke)
+                val end = Math.toRadians(215.0 + 110.0 + 9.0)
+                val sx = cx + (ar * cos(end)).toFloat()
+                val sy = acy + (ar * sin(end)).toFloat()
+                stroke.strokeWidth = 1.4f * dp
+                stroke.color = Color.argb((200 * content).toInt(), 255, 255, 255)
+                canvas.drawCircle(sx, sy, 3.6f * dp, stroke)
+                for (k in 0 until 8) {
+                    val a = k * Math.PI / 4
+                    canvas.drawLine(
+                        sx + (6f * dp * cos(a)).toFloat(), sy + (6f * dp * sin(a)).toFloat(),
+                        sx + (8.2f * dp * cos(a)).toFloat(), sy + (8.2f * dp * sin(a)).toFloat(), stroke,
+                    )
+                }
+            }
+
+            // The phone: outline, glass, three camera punches; the middle one is the flash.
+            if (content > 0f) {
+                rect.set(cx - phoneW / 2f, phoneTop, cx + phoneW / 2f, top + h + 40f * dp)
+                paint.shader = LinearGradient(0f, phoneTop, 0f, top + h, Color.argb((70 * content).toInt(), 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                canvas.drawRoundRect(rect, 18f * dp, 18f * dp, paint)
+                paint.shader = null
+                stroke.strokeWidth = 3f * dp
+                stroke.shader = null
+                stroke.color = Color.argb((255 * content).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(rect, 18f * dp, 18f * dp, stroke)
+                for (i in -1..1) {
+                    val pr = if (i == 0) 6f * dp else 4.6f * dp
+                    val x = cx + i * 17f * dp
+                    paint.color = if (i == 0 && on) Color.argb((255 * content).toInt(), 255, 255, 255) else Color.argb((255 * content).toInt(), 0, 0, 0)
+                    canvas.drawCircle(x, flashY, pr, paint)
+                    stroke.strokeWidth = 1f * dp
+                    stroke.color = Color.argb((110 * content).toInt(), 255, 255, 255)
+                    canvas.drawCircle(x, flashY, pr, stroke)
+                }
+            }
+            canvas.restore()
+            // Liquid glass rim on the card.
+            canvas.save()
+            canvas.scale(s, s, originX, originY)
+            rect.set(0f, top, w, top + h)
+            stroke.strokeWidth = 1.2f * dp
+            stroke.color = Color.WHITE
+            stroke.shader = LinearGradient(0f, top, 0f, top + h, Color.argb((90 * min(o, 1f)).toInt(), 255, 255, 255), 0x10FFFFFF, Shader.TileMode.CLAMP)
+            rect.inset(0.6f * dp, 0.6f * dp)
+            canvas.drawRoundRect(rect, r, r, stroke)
+            stroke.shader = null
+            canvas.restore()
+        }
+    }
+
+    private companion object {
+        const val CLOSE_MS = 3500L
+    }
+}
