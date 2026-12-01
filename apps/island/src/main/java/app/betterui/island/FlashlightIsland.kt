@@ -71,7 +71,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             val was = torchOn
             torchOn = enabled
             view?.invalidate()
-            if (enabled && !was && prefs.getBoolean(Prefs.EV_FLASHLIGHT, true)) show()
+            if (enabled && !was && Prefs.master(prefs) && prefs.getBoolean(Prefs.EV_FLASHLIGHT, true)) show()
             if (!enabled) view?.close()
         }
 

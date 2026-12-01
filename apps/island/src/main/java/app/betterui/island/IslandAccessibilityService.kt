@@ -309,7 +309,8 @@ class IslandAccessibilityService : AccessibilityService() {
         val view = touchView ?: return
         val isl = island ?: return
         isl.touchRect(touchRect)
-        if (quickActionsOn() && isPortrait()) {
+        if (!Prefs.master(prefs)) touchRect.setEmpty()
+        if (Prefs.master(prefs) && quickActionsOn() && isPortrait()) {
             val pad = 14 * dp
             punchRect.set(
                 (isl.punchX - isl.visualR - pad).toInt(), 0,
@@ -352,13 +353,13 @@ class IslandAccessibilityService : AccessibilityService() {
             (screenW - center - islandHalf).toInt(),
         ).coerceAtLeast(0)
         triggerView = placeTrigger(
-            triggerView, prefs.getBoolean(Prefs.PANEL_ENABLED, true) && portrait,
+            triggerView, Prefs.master(prefs) && prefs.getBoolean(Prefs.PANEL_ENABLED, true) && portrait,
             rightW, statusBar, Gravity.END, panel,
         )
         // The left strip stops short of the camera, so taps on the punch still reach the island.
         val leftW = (center - islandHalf).toInt().coerceAtLeast(0)
         shadeTrigger = placeTrigger(
-            shadeTrigger, prefs.getBoolean(Prefs.SHADE_ENABLED, true) && portrait && leftW > 0,
+            shadeTrigger, Prefs.master(prefs) && prefs.getBoolean(Prefs.SHADE_ENABLED, true) && portrait && leftW > 0,
             leftW, statusBar, Gravity.START, shade,
         )
         if (triggerAdded) {
@@ -517,7 +518,14 @@ class IslandAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(recheck)
         val hasMusic = media.controller != null
         val recent = SystemClock.uptimeMillis() - media.lastPlayingAt < LINGER_MS
-        val enabled = prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait()
+        val master = Prefs.master(prefs)
+        view.visibility = if (master) View.VISIBLE else View.GONE
+        if (!master) {
+            panel?.hideNow()
+            shade?.hideNow()
+            if (CaptureHub.running) CaptureService.stop(this)
+        }
+        val enabled = master && prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait()
         val show = enabled && prefs.getBoolean(Prefs.EV_MUSIC, true) && hasMusic && (media.isPlaying || recent)
         val pillStyle = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
         if (pillStyle) {

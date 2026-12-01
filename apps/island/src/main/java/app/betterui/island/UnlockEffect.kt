@@ -33,7 +33,7 @@ object UnlockEffect {
 
     fun play(context: Context) {
         val kind = Prefs.get(context).getString(Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE) ?: Prefs.UNLOCK_NONE
-        if (kind == Prefs.UNLOCK_NONE) return
+        if (kind == Prefs.UNLOCK_NONE || !Prefs.master(Prefs.get(context))) return
         val wm = context.getSystemService(WindowManager::class.java)
         current?.let { old -> runCatching { wm.removeViewImmediate(old) } }
         val v = EffectView(context, kind)

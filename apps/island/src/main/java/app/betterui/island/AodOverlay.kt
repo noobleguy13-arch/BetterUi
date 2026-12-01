@@ -161,7 +161,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         }
     }
 
-    val enabled get() = prefs.getBoolean(Prefs.AOD_ENABLED, false) && prefs.getBoolean(Prefs.AOD_ACK, false) && mediaFile(service).exists()
+    val enabled get() = Prefs.master(prefs) && prefs.getBoolean(Prefs.AOD_ENABLED, false) && prefs.getBoolean(Prefs.AOD_ACK, false) && mediaFile(service).exists()
 
     /** The timeout took the picture down; it stays down until the next screen off. */
     private var timedOut = false

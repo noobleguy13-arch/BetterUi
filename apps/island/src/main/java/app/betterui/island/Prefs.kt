@@ -115,8 +115,7 @@ object Prefs {
     const val EV_NAVIGATION = "ev_navigation"
     const val EV_CHARGING = "ev_charging"
     const val EV_FLASHLIGHT = "ev_flashlight"
-    /** The open island as liquid glass (needs screen capture), and its blur, refraction, darkness. */
-    const val ISLAND_GLASS = "island_glass"
+    /** The open island's liquid glass ([ISLAND_GLASS]): its blur, refraction, darkness. */
     const val ISLAND_BLUR = "island_blur"
     const val ISLAND_REFRACT = "island_refract"
     const val ISLAND_DIM = "island_dim"
@@ -157,6 +156,13 @@ object Prefs {
 
     // Notification shade.
     const val SHADE_ENABLED = "shade_enabled"
+
+    /**
+     * Master switch: off turns every BetterUI Core feature off at once; on brings back each one
+     * exactly as the user had it (their own settings are never touched).
+     */
+    const val MASTER = "master_on"
+    fun master(p: SharedPreferences) = p.getBoolean(MASTER, true)
 
     fun get(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences("island", Context.MODE_PRIVATE)

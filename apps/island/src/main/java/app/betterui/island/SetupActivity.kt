@@ -159,6 +159,10 @@ class SetupActivity : Activity() {
         })
         list.addView(header, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(24f); bottomMargin = px(28f) })
 
+        // Master switch, first thing on the page.
+        card(list) {
+            switch(it, "BetterUI Core", if (Prefs.master(prefs)) "On. Turn off to pause every feature at once" else "Everything is off. Turn on to bring your settings back", Prefs.MASTER, true)
+        }
         val missing = permissions().count { !it.second }
         if (missing > 0) {
             card(list) {
