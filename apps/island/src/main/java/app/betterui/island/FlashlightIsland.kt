@@ -72,7 +72,16 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             torchOn = enabled
             view?.invalidate()
             if (enabled && !was && Prefs.master(prefs) && prefs.getBoolean(Prefs.EV_FLASHLIGHT, true)) show()
-            if (!enabled) view?.close()
+            if (!enabled) {
+                // Changing the strength makes some phones report the torch as off for a moment
+                // before it comes back on. Only close if it is still off a little later, and never
+                // in the middle of a drag.
+                handler.removeCallbacks(closeIfOff)
+                val sinceLevel = SystemClock.uptimeMillis() - lastLevelAt
+                handler.postDelayed(closeIfOff, if (sinceLevel < 900L) 900L - sinceLevel + 300L else 300L)
+            } else {
+                handler.removeCallbacks(closeIfOff)
+            }
         }
 
         override fun onTorchStrengthLevelChanged(cameraId: String, newStrengthLevel: Int) {
@@ -82,7 +91,18 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         }
     }
 
-    private val autoClose = Runnable { view?.close() }
+    private var lastLevelAt = 0L
+
+    private val autoClose = Runnable {
+        // Never pull the card away from under a finger.
+        if (view?.dragging == true) return@Runnable
+        view?.close()
+    }
+
+    private val closeIfOff = Runnable {
+        val v = view ?: return@Runnable
+        if (!torchOn && !v.dragging) v.close()
+    }
 
     fun start() {
         torchId ?: return
@@ -136,6 +156,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
 
     private fun setLevel(f: Float) {
         level = f.coerceIn(0.05f, 1f)
+        lastLevelAt = SystemClock.uptimeMillis()
         val id = torchId ?: return
         if (maxLevel > 1 && Build.VERSION.SDK_INT >= 33) {
             val l = (level * maxLevel).toInt().coerceIn(1, maxLevel)
@@ -175,7 +196,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             closing = false
             open.target = 1f
             handler.removeCallbacks(autoClose)
-            handler.postDelayed(autoClose, CLOSE_MS)
+            if (!dragging) handler.postDelayed(autoClose, CLOSE_MS)
             Choreographer.getInstance().postFrameCallback(this)
         }
 
@@ -235,6 +256,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
                         }
                     }
                     dragging = false
+                    handler.removeCallbacks(autoClose)
                     handler.postDelayed(autoClose, CLOSE_MS)
                 }
             }
@@ -261,10 +283,15 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
 
             val content = CoreUi.seg(o, 0.45f, 1f)
             val cx = w / 2f
-            // The top of a phone, rising from the bottom edge.
-            val phoneW = 74f * dp
-            val phoneTop = top + h * 0.70f
-            val flashY = phoneTop + 15f * dp
+            // The back of a phone, rising from the bottom edge: a column of camera lenses at the
+            // top left and the LED flash beside them. The light comes out of that flash.
+            val phoneW = 84f * dp
+            val phoneTop = top + h * 0.64f
+            val lensX = cx - phoneW / 2f + 17f * dp
+            val lensY0 = phoneTop + 17f * dp
+            val lensGap = 19f * dp
+            val flashX = lensX + 19f * dp
+            val flashY = lensY0
             val on = torchOn
             val lv = if (on) level else 0f
 
@@ -278,13 +305,13 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
                     val extra = if (i < 2) Math.toRadians(3.0 + i * 2.0) else 0.0
                     val a = (spread + extra).coerceAtMost(Math.PI / 2.2)
                     beam.reset()
-                    beam.moveTo(cx, flashY)
-                    beam.lineTo(cx - (reach * sin(a)).toFloat(), flashY - (reach * cos(a)).toFloat())
-                    beam.quadTo(cx, flashY - reach * 1.08f, cx + (reach * sin(a)).toFloat(), flashY - (reach * cos(a)).toFloat())
+                    beam.moveTo(flashX, flashY)
+                    beam.lineTo(flashX - (reach * sin(a)).toFloat(), flashY - (reach * cos(a)).toFloat())
+                    beam.quadTo(flashX, flashY - reach * 1.08f, flashX + (reach * sin(a)).toFloat(), flashY - (reach * cos(a)).toFloat())
                     beam.close()
                     val alpha = if (i < 2) (60 * content * (0.6f + 0.4f * sin(t + i).toFloat())).toInt() else (200 * content * (0.45f + 0.55f * lv)).toInt()
                     paint.shader = RadialGradient(
-                        cx, flashY, reach,
+                        flashX, flashY, reach,
                         intArrayOf(Color.argb(alpha, Color.red(tint), Color.green(tint), Color.blue(tint)), Color.TRANSPARENT),
                         null, Shader.TileMode.CLAMP,
                     )
@@ -293,8 +320,8 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
                 }
                 paint.blendMode = null
                 // Hot spot at the flash.
-                paint.shader = RadialGradient(cx, flashY, 46f * dp, intArrayOf(Color.argb((230 * content).toInt(), 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
-                canvas.drawCircle(cx, flashY, 46f * dp, paint)
+                paint.shader = RadialGradient(flashX, flashY, 40f * dp, intArrayOf(Color.argb((230 * content).toInt(), 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+                canvas.drawCircle(flashX, flashY, 40f * dp, paint)
                 paint.shader = null
             }
 
@@ -324,25 +351,35 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
                 }
             }
 
-            // The phone: outline, glass, three camera punches; the middle one is the flash.
+            // The phone's back: outline, glass, three lenses in a column and the flash.
             if (content > 0f) {
                 rect.set(cx - phoneW / 2f, phoneTop, cx + phoneW / 2f, top + h + 40f * dp)
                 paint.shader = LinearGradient(0f, phoneTop, 0f, top + h, Color.argb((70 * content).toInt(), 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-                canvas.drawRoundRect(rect, 18f * dp, 18f * dp, paint)
+                canvas.drawRoundRect(rect, 20f * dp, 20f * dp, paint)
                 paint.shader = null
                 stroke.strokeWidth = 3f * dp
                 stroke.shader = null
                 stroke.color = Color.argb((255 * content).toInt(), 255, 255, 255)
-                canvas.drawRoundRect(rect, 18f * dp, 18f * dp, stroke)
-                for (i in -1..1) {
-                    val pr = if (i == 0) 6f * dp else 4.6f * dp
-                    val x = cx + i * 17f * dp
-                    paint.color = if (i == 0 && on) Color.argb((255 * content).toInt(), 255, 255, 255) else Color.argb((255 * content).toInt(), 0, 0, 0)
-                    canvas.drawCircle(x, flashY, pr, paint)
-                    stroke.strokeWidth = 1f * dp
-                    stroke.color = Color.argb((110 * content).toInt(), 255, 255, 255)
-                    canvas.drawCircle(x, flashY, pr, stroke)
+                canvas.drawRoundRect(rect, 20f * dp, 20f * dp, stroke)
+                for (i in 0..2) {
+                    val y = lensY0 + i * lensGap
+                    val lr = 7.4f * dp
+                    paint.color = Color.argb((255 * content).toInt(), 0, 0, 0)
+                    canvas.drawCircle(lensX, y, lr, paint)
+                    stroke.strokeWidth = 1.6f * dp
+                    stroke.color = Color.argb((170 * content).toInt(), 255, 255, 255)
+                    canvas.drawCircle(lensX, y, lr, stroke)
+                    // Glass of the lens.
+                    paint.color = Color.argb((60 * content).toInt(), 120, 150, 255)
+                    canvas.drawCircle(lensX, y, lr * 0.45f, paint)
                 }
+                // LED flash: lit when the torch is on.
+                val fr = 3.4f * dp
+                paint.color = if (on) Color.argb((255 * content).toInt(), 255, 248, 225) else Color.argb((255 * content).toInt(), 70, 64, 52)
+                canvas.drawCircle(flashX, flashY, fr, paint)
+                stroke.strokeWidth = 1f * dp
+                stroke.color = Color.argb((140 * content).toInt(), 255, 255, 255)
+                canvas.drawCircle(flashX, flashY, fr, stroke)
             }
             canvas.restore()
             // Liquid glass rim on the card.
