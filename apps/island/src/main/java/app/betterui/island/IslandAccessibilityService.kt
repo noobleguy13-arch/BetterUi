@@ -459,8 +459,8 @@ class IslandAccessibilityService : AccessibilityService() {
                         view.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
                         // Only one of the two at a time.
                         (if (t === panel) shade else panel)?.hideNow()
-                        // It follows the finger (ColorOS-style) when that's on.
-                        if (prefs.getBoolean(Prefs.PANEL_FOLLOW, false)) t.beginDrag() else t.show()
+                        // It springs open on the pull ("follow the finger" was removed: it misbehaved).
+                        t.show()
                     }
                     if (pulling) target?.dragTo(dy)
                 }

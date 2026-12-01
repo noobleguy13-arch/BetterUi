@@ -515,12 +515,11 @@ class SetupActivity : Activity() {
             choice(
                 it, "Style", Prefs.PANEL_ANIM, Prefs.ANIM_COLOROS,
                 listOf(
-                    Prefs.ANIM_COLOROS to "ColorOS (rows drop in, follows your finger)",
+                    Prefs.ANIM_COLOROS to "ColorOS (rows drop in)",
                     Prefs.ANIM_ONEUI to "One UI (fades in together)",
                     Prefs.ANIM_POUR to "Pour (liquid from the corner)",
                 ),
             )
-            switch(it, "Follow your finger", "The panel tracks the swipe, then springs open. Off by default: it can misbehave", Prefs.PANEL_FOLLOW, false)
             slider(it, "Speed", Prefs.PANEL_SPEED, 50, 0, 100, "", "Slow", "Fast")
             slider(it, "Bounciness", Prefs.PANEL_BOUNCE, 50, 0, 100, "", "Calm", "Jelly")
         }
