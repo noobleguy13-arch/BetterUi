@@ -98,7 +98,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     /** The screen went off: start watching for AOD. */
     fun arm() {
         log("screen off: enabled=$enabled kind=$kind file=${mediaFile(service).exists()} display=" + AodLog.state(dm.getDisplay(Display.DEFAULT_DISPLAY)?.state))
-        if (enabled) runCatching { wake.acquire(if (kind == Prefs.AOD_KIND_SUPER) 12_000L else 4_000L) }
+        if (enabled) runCatching { wake.acquire(4_000L) }
         handler.removeCallbacks(check)
         handler.post(check)
         // The display can take a moment to reach AOD; look again quickly instead of a second later.
@@ -160,6 +160,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     /** Settings changed: re-evaluate (and reload the picture if it changed). */
     fun refresh() {
         autoLink()
+        if (kind == Prefs.AOD_KIND_SUPER && pm.isInteractive) handler.post { superStill() }
         loadedVersion = -1L
         ensureImage()
         root?.let { it.animate().cancel(); it.alpha = Prefs.aodAlpha(prefs) }
@@ -244,7 +245,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     }
 
     private fun show() {
-        val key = kind + prefs.getLong(Prefs.AOD_IMAGE_VERSION, 0L) + "/" + prefs.getLong(Prefs.SUPER_VERSION, 0L)
+        val key = kind + prefs.getLong(Prefs.AOD_IMAGE_VERSION, 0L) + "/" + prefs.getLong(Prefs.SUPER_VERSION, 0L) + "/" + prefs.getInt(Prefs.SUPER_AOD, 15)
         if (root != null && key != shownKey) hide()
         if (root != null) {
             ensureImage()
@@ -254,11 +255,12 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         val r = FrameLayout(service)
         r.setBackgroundColor(Color.TRANSPARENT)
         if (kind == Prefs.AOD_KIND_SUPER) {
-            // The super wallpaper's opening plays here and holds where the lock screen picks up.
-            val end = prefs.getInt(Prefs.SUPER_AOD, 15).coerceIn(0, 90) / 100f
-            val vv = AodVideoView(service, SuperWallpaperService.videoFile(service), loop = false, stopAt = end) { log(it) }
-            r.addView(vv, FrameLayout.LayoutParams(-1, -1))
-            video = vv
+            // The panel stops taking new frames once AOD is on, so a video would freeze on its first
+            // frame. AOD holds the exact frame the lock screen starts from instead; waking plays on.
+            val iv = AodImageView(service)
+            iv.bitmap = superStill()
+            r.addView(iv, FrameLayout.LayoutParams(-1, -1))
+            image = iv
         } else if (isVideo) {
             val vv = AodVideoView(service, videoFile(service)) { log(it) }
             r.addView(vv, FrameLayout.LayoutParams(-1, -1))
@@ -291,7 +293,14 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         shownInState = dm.getDisplay(Display.DEFAULT_DISPLAY)?.state ?: Display.STATE_UNKNOWN
         log("show kind=$kind added=${added.isSuccess} display=" + AodLog.state(shownInState) + (added.exceptionOrNull()?.let { " error=$it" } ?: ""))
         if (added.isFailure) return
-        r.animate().alpha(target).setDuration(fadeMs()).start()
+        // Once the display is in AOD the panel keeps the first frame it got and ignores later ones,
+        // so a fade started there froze at invisible (a 0 ms fade worked). Fade only while the
+        // screen is still on; in AOD, appear at full strength in one frame.
+        if (shownInState == Display.STATE_ON && fadeMs() > 0) {
+            r.animate().alpha(target).setDuration(fadeMs()).start()
+        } else {
+            r.alpha = target
+        }
         root = r
         // Frames can be scarce while the display settles into AOD; never leave it faded out.
         handler.removeCallbacks(settle)
@@ -303,8 +312,35 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         handler.postDelayed(check, 1000L)
     }
 
+    private var stillKey = ""
+    private var still: Bitmap? = null
+
+    /** The super wallpaper's frame at the AOD point, which is where the lock screen carries on. */
+    private fun superStill(): Bitmap? {
+        val key = "" + prefs.getLong(Prefs.SUPER_VERSION, 0L) + "/" + prefs.getInt(Prefs.SUPER_AOD, 15)
+        if (key == stillKey && still != null) return still
+        val file = SuperWallpaperService.videoFile(service)
+        val r = android.media.MediaMetadataRetriever()
+        still = runCatching {
+            r.setDataSource(file.path)
+            val dur = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val split = prefs.getInt(Prefs.SUPER_SPLIT, 50).coerceIn(5, 95) / 100f
+            val at = minOf(prefs.getInt(Prefs.SUPER_AOD, 15).coerceIn(0, 90) / 100f, split - 0.03f).coerceAtLeast(0f)
+            r.getFrameAtTime((dur * at * 1000f).toLong(), android.media.MediaMetadataRetriever.OPTION_CLOSEST)
+        }.getOrNull()
+        runCatching { r.release() }
+        stillKey = key
+        log("AOD still frame " + if (still != null) "${still!!.width}x${still!!.height}" else "failed")
+        return still
+    }
+
     private fun ensureImage() {
         val iv = image ?: return
+        if (kind == Prefs.AOD_KIND_SUPER) {
+            iv.size = prefs.getInt(Prefs.AOD_SIZE, 100) / 100f
+            iv.invalidate()
+            return
+        }
         val version = prefs.getLong(Prefs.AOD_IMAGE_VERSION, 0L)
         if (version != loadedVersion) {
             loadedVersion = version

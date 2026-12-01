@@ -236,7 +236,7 @@ class SetupActivity : Activity() {
         }
         if (has) {
             card(list) {
-                slider(it, "AOD part ends at", Prefs.SUPER_AOD, 15, 0, 60, "%", "First frame", "Later")
+                slider(it, "AOD frame", Prefs.SUPER_AOD, 15, 0, 60, "%", "First frame", "Later")
                 slider(it, "Unlock point", Prefs.SUPER_SPLIT, 50, 5, 95, "%", "Early", "Late")
                 switch(it, "Keep playing on the home screen", "The part after the unlock point loops; off holds its last frame", Prefs.SUPER_LOOP, true)
             }
@@ -245,7 +245,7 @@ class SetupActivity : Activity() {
                     Thread {
                         val ok = SuperWallpaperService.linkAod(this)
                         runOnUiThread {
-                            android.widget.Toast.makeText(this, if (ok) "AOD now plays this wallpaper's opening" else "Couldn't read the video", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(this, if (ok) "AOD now starts this wallpaper" else "Couldn't read the video", android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }.start()
                 }
@@ -309,7 +309,7 @@ class SetupActivity : Activity() {
         }
         tip(
             list,
-            "AOD plays the video's opening and holds where it ends. Turn the screen on and the lock screen carries on from that frame to the unlock point. Unlock and it plays on into the home screen, so AOD, lock and home are one motion. " +
+            "AOD shows one frame of the video (the AOD frame slider picks it). Turn the screen on and the lock screen carries on from that frame to the unlock point. Unlock and it plays on into the home screen, so AOD, lock and home are one motion. " +
                 "The unlock effect plays on top of the system's own unlock animation. " +
                 "When you set it, choose Home and lock screens. The video stays on your phone; nothing is uploaded. Ports are their own apps: BetterUi lists and applies them, it doesn't ship any.",
         )
