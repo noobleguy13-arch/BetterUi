@@ -167,13 +167,15 @@ class SetupActivity : Activity() {
     private fun aodPage(): View {
         val list = pageList()
         titleBar(list, "AOD image (beta)")
-        val has = AodOverlay.imageFile(this).exists()
+        val has = AodOverlay.mediaFile(this).exists()
         card(list) {
-            button(it, if (has) "Change image" else "Choose image") {
+            button(it, if (has) "Change picture or video" else "Choose picture or video") {
+                // The system photo picker offers both pictures and videos.
                 val pick = if (Build.VERSION.SDK_INT >= 33) {
                     Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
                 } else {
-                    Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
+                    Intent(Intent.ACTION_GET_CONTENT).setType("*/*")
+                        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
                 }
                 runCatching { startActivityForResult(pick, REQUEST_AOD_IMAGE) }
             }
@@ -189,11 +191,6 @@ class SetupActivity : Activity() {
                 )
                 slider(it, "Size", Prefs.AOD_SIZE, 100, 40, 100, "%", "Room for the clock", "Full screen")
             }
-            caption(list, "Keep the clock visible")
-            card(list) {
-                slider(it, "Clock position", Prefs.AOD_CLOCK_Y, 28, 5, 95, "%", "Top", "Bottom")
-                slider(it, "Clear gap", Prefs.AOD_CLOCK_GAP, 24, 0, 60, "%", "None", "Tall")
-            }
         }
         caption(list, "Emergency stop")
         card(list) {
@@ -207,7 +204,7 @@ class SetupActivity : Activity() {
             list,
             "If the picture ever stays on top of your screen, press volume down three times quickly. " +
                 "It turns this off at once. The picture never takes your touches, and it goes away as soon as the screen turns on. " +
-                "The picture sits above the AOD, so it leaves a clear, softly faded gap where the clock is. Move the gap to match your clock, or set it to none. " +
+                "Videos play muted and on a loop, only while AOD is showing; they use more battery than a picture. " +
                 "A still picture on AOD can burn into an OLED screen over time, so it moves by a few pixels every minute.",
         )
         return scroll(list)
@@ -220,13 +217,13 @@ class SetupActivity : Activity() {
         if (requestCode != REQUEST_AOD_IMAGE || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         Thread {
-            val ok = AodOverlay.importImage(this, uri)
+            val ok = AodOverlay.importMedia(this, uri)
             runOnUiThread {
                 if (ok) {
                     prefs.edit().putBoolean(Prefs.AOD_ENABLED, true).apply()
                     show(::aodPage, 0)
                 } else {
-                    android.widget.Toast.makeText(this, "Couldn't use that image", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(this, "Couldn't use that file", android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }.start()

@@ -42,9 +42,10 @@ object Prefs {
         AOD_HIGH -> 0.40f
         else -> 0.25f
     }
-    /** Where the AOD clock sits (% of screen height) and how tall a clear gap to leave for it. */
-    const val AOD_CLOCK_Y = "aod_clock_y"
-    const val AOD_CLOCK_GAP = "aod_clock_gap"
+    /** AOD media: a picture or a video. */
+    const val AOD_KIND = "aod_kind"
+    const val AOD_KIND_IMAGE = "image"
+    const val AOD_KIND_VIDEO = "video"
     const val AOD_IMAGE_VERSION = "aod_image_version"
     const val GLASS_SMOKED = "smoked"
     const val GLASS_CAPTURE = "capture"

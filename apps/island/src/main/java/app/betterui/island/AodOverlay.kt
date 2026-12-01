@@ -15,6 +15,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.net.Uri
@@ -89,7 +90,11 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         handler.post(check)
     }
 
-    val enabled get() = prefs.getBoolean(Prefs.AOD_ENABLED, false) && imageFile(service).exists()
+    val enabled get() = prefs.getBoolean(Prefs.AOD_ENABLED, false) && mediaFile(service).exists()
+
+    private val isVideo get() = prefs.getString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE) == Prefs.AOD_KIND_VIDEO
+    private var video: AodVideoView? = null
+    private var shownKey = 
 
     fun start() {
         dm.registerDisplayListener(displayListener, handler)
@@ -129,19 +134,30 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         val r = root ?: return
         root = null
         image = null
+        video?.release()
+        video = null
         runCatching { wm.removeViewImmediate(r) }
     }
 
     private fun show() {
+        val key = (if (isVideo) "v" else "i") + prefs.getLong(Prefs.AOD_IMAGE_VERSION, 0L)
+        if (root != null && key != shownKey) hide()
         if (root != null) {
             ensureImage()
             return
         }
+        shownKey = key
         val r = FrameLayout(service)
-        r.setBackgroundColor(Color.BLACK)
-        val iv = AodImageView(service)
-        r.addView(iv, FrameLayout.LayoutParams(-1, -1))
-        image = iv
+        r.setBackgroundColor(Color.TRANSPARENT)
+        if (isVideo) {
+            val vv = AodVideoView(service, videoFile(service))
+            r.addView(vv, FrameLayout.LayoutParams(-1, -1))
+            video = vv
+        } else {
+            val iv = AodImageView(service)
+            r.addView(iv, FrameLayout.LayoutParams(-1, -1))
+            image = iv
+        }
         r.alpha = Prefs.aodAlpha(prefs)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -175,9 +191,6 @@ class AodOverlay(private val service: IslandAccessibilityService) {
             iv.bitmap = runCatching { BitmapFactory.decodeFile(imageFile(service).path) }.getOrNull()
         }
         iv.size = prefs.getInt(Prefs.AOD_SIZE, 100) / 100f
-        iv.gapCenter = prefs.getInt(Prefs.AOD_CLOCK_Y, 28) / 100f
-        iv.gapHeight = prefs.getInt(Prefs.AOD_CLOCK_GAP, 24) / 100f
-        root?.setBackgroundColor(Color.TRANSPARENT)
         iv.invalidate()
     }
 
@@ -221,6 +234,33 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         private const val NOTIFICATION_ID = 4107
 
         fun imageFile(context: Context) = File(context.filesDir, "aod_image.png")
+        fun videoFile(context: Context) = File(context.filesDir, "aod_video.mp4")
+
+        /** The file for the chosen kind (picture or video). */
+        fun mediaFile(context: Context): File =
+            if (Prefs.get(context).getString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE) == Prefs.AOD_KIND_VIDEO) videoFile(context) else imageFile(context)
+
+        /** A picked picture or video; videos are copied as they are. */
+        fun importMedia(context: Context, uri: Uri): Boolean {
+            val type = context.contentResolver.getType(uri).orEmpty()
+            if (!type.startsWith("video/")) {
+                if (!importImage(context, uri)) return false
+                Prefs.get(context).edit().putString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE).apply()
+                return true
+            }
+            val ok = runCatching {
+                val tmp = File(context.filesDir, "aod_video.tmp")
+                context.contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                tmp.renameTo(videoFile(context))
+            }.getOrDefault(false)
+            if (ok) {
+                Prefs.get(context).edit()
+                    .putString(Prefs.AOD_KIND, Prefs.AOD_KIND_VIDEO)
+                    .putLong(Prefs.AOD_IMAGE_VERSION, System.currentTimeMillis())
+                    .apply()
+            }
+            return ok
+        }
 
         /** Turns the feature off and takes the picture down at once. */
         fun emergencyStop(context: Context) {
@@ -256,52 +296,76 @@ class AodStopReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = AodOverlay.emergencyStop(context)
 }
 
-/**
- * The AOD picture: fills the screen (or a centred share of its width), with a soft see-through
- * band where the AOD clock sits. Our window is above the AOD, so this gap is how the clock stays
- * readable at full brightness.
- */
+/** The AOD picture: fills the screen (or a centred share of its width), keeping its proportions. */
 class AodImageView(context: Context) : android.view.View(context) {
     var bitmap: Bitmap? = null
     var size = 1f
-    var gapCenter = 0.28f
-    var gapHeight = 0.24f
     private val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG)
-    private val cut = android.graphics.Paint()
     private val dst = android.graphics.RectF()
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         val b = bitmap ?: return
         val vw = width.toFloat()
         val vh = height.toFloat()
-        val save = canvas.saveLayer(0f, 0f, vw, vh, null)
-        if (size >= 0.999f) {
-            // Centre crop, keeping the picture's own proportions.
-            val s = max(vw / b.width, vh / b.height)
-            val dw = b.width * s
-            val dh = b.height * s
-            dst.set((vw - dw) / 2f, (vh - dh) / 2f, (vw + dw) / 2f, (vh + dh) / 2f)
-        } else {
-            val bw = vw * size
-            val s = minOf(bw / b.width, vh / b.height)
-            val dw = b.width * s
-            val dh = b.height * s
-            dst.set((vw - dw) / 2f, (vh - dh) / 2f, (vw + dw) / 2f, (vh + dh) / 2f)
-        }
+        val s = if (size >= 0.999f) max(vw / b.width, vh / b.height) else minOf(vw * size / b.width, vh / b.height)
+        val dw = b.width * s
+        val dh = b.height * s
+        dst.set((vw - dw) / 2f, (vh - dh) / 2f, (vw + dw) / 2f, (vh + dh) / 2f)
         canvas.drawBitmap(b, null, dst, paint)
-        if (gapHeight > 0.01f) {
-            // Feathered band, fully clear in its middle half.
-            val cy = vh * gapCenter
-            val half = vh * gapHeight / 2f
-            cut.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
-            cut.shader = android.graphics.LinearGradient(
-                0f, cy - half, 0f, cy + half,
-                intArrayOf(Color.TRANSPARENT, Color.BLACK, Color.BLACK, Color.TRANSPARENT),
-                floatArrayOf(0f, 0.25f, 0.75f, 1f),
-                android.graphics.Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(0f, cy - half, vw, cy + half, cut)
-        }
-        canvas.restoreToCount(save)
     }
+}
+
+/**
+ * An AOD video: muted, looping, centre-cropped to fill the screen. It plays only while the
+ * overlay is up (AOD) and is released the moment the overlay goes, so it costs nothing otherwise.
+ */
+class AodVideoView(context: Context, private val file: File) : android.view.TextureView(context), android.view.TextureView.SurfaceTextureListener {
+    private var player: android.media.MediaPlayer? = null
+    private var surface: android.view.Surface? = null
+
+    init {
+        surfaceTextureListener = this
+        isOpaque = false
+    }
+
+    override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) {
+        val sf = android.view.Surface(st)
+        surface = sf
+        player = runCatching {
+            android.media.MediaPlayer().apply {
+                setDataSource(file.path)
+                setSurface(sf)
+                isLooping = true
+                setVolume(0f, 0f)
+                setOnVideoSizeChangedListener { _, vw, vh -> crop(vw, vh) }
+                setOnPreparedListener { it.start() }
+                prepareAsync()
+            }
+        }.getOrNull()
+    }
+
+    private fun crop(vw: Int, vh: Int) {
+        if (vw <= 0 || vh <= 0 || width == 0 || height == 0) return
+        // The surface is stretched to the view; scale back to the video's shape, then cover.
+        val sx = width.toFloat() / vw
+        val sy = height.toFloat() / vh
+        val s = max(sx, sy)
+        val m = Matrix()
+        m.setScale(vw * s / width, vh * s / height, width / 2f, height / 2f)
+        setTransform(m)
+    }
+
+    fun release() {
+        runCatching { player?.release() }
+        player = null
+        surface?.release()
+        surface = null
+    }
+
+    override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) = Unit
+    override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean {
+        release()
+        return true
+    }
+    override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) = Unit
 }
