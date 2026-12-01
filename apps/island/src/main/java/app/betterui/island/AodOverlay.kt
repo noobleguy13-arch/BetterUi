@@ -61,7 +61,9 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         override fun onDisplayAdded(displayId: Int) = Unit
         override fun onDisplayRemoved(displayId: Int) = Unit
         override fun onDisplayChanged(displayId: Int) {
-            if (displayId == Display.DEFAULT_DISPLAY) update()
+            if (displayId != Display.DEFAULT_DISPLAY) return
+            log("display " + AodLog.state(dm.getDisplay(Display.DEFAULT_DISPLAY)?.state) + " interactive=" + pm.isInteractive)
+            update()
         }
     }
 
@@ -95,6 +97,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
 
     /** The screen went off: start watching for AOD. */
     fun arm() {
+        log("screen off: enabled=$enabled kind=$kind file=${mediaFile(service).exists()} display=" + AodLog.state(dm.getDisplay(Display.DEFAULT_DISPLAY)?.state))
         if (enabled) runCatching { wake.acquire(if (kind == Prefs.AOD_KIND_SUPER) 12_000L else 4_000L) }
         handler.removeCallbacks(check)
         handler.post(check)
@@ -110,6 +113,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         root?.let { r ->
             val target = Prefs.aodAlpha(prefs)
             if (r.alpha != target) {
+                log("fade-in stalled at alpha=${r.alpha}, forced to $target")
                 r.animate().cancel()
                 r.alpha = target
             }
@@ -125,7 +129,25 @@ class AodOverlay(private val service: IslandAccessibilityService) {
 
     fun start() {
         dm.registerDisplayListener(displayListener, handler)
+        log("service started")
         refresh()
+    }
+
+    private fun log(msg: String) = AodLog.log(service, msg)
+
+    /**
+     * The super wallpaper is set and the user never picked other AOD media: AOD plays its
+     * opening without any extra tap.
+     */
+    private fun autoLink() {
+        if (prefs.getBoolean(Prefs.AOD_USER_PICKED, false) || kind == Prefs.AOD_KIND_SUPER) return
+        if (!SuperWallpaperService.videoFile(service).exists()) return
+        val active = runCatching {
+            android.app.WallpaperManager.getInstance(service).wallpaperInfo?.packageName == service.packageName
+        }.getOrDefault(false)
+        if (!active) return
+        log("auto-linked AOD to the super wallpaper")
+        prefs.edit().putString(Prefs.AOD_KIND, Prefs.AOD_KIND_SUPER).apply()
     }
 
     fun stop() {
@@ -137,6 +159,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
 
     /** Settings changed: re-evaluate (and reload the picture if it changed). */
     fun refresh() {
+        autoLink()
         loadedVersion = -1L
         ensureImage()
         root?.let { it.animate().cancel(); it.alpha = Prefs.aodAlpha(prefs) }
@@ -157,8 +180,33 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         return state != Display.STATE_OFF && state != Display.STATE_UNKNOWN
     }
 
+    private var lastDecision = ""
+
+    /** The display state the picture was put up in. */
+    private var shownInState = Display.STATE_UNKNOWN
+
+    private fun dozing(s: Int) = s == Display.STATE_DOZE || s == Display.STATE_DOZE_SUSPEND
+
     fun update() {
-        if (enabled && inAod()) show() else hide(fade = true)
+        val want = enabled && inAod()
+        val state = dm.getDisplay(Display.DEFAULT_DISPLAY)?.state ?: Display.STATE_UNKNOWN
+        val decision = "show=$want display=" + AodLog.state(state) + " interactive=" + pm.isInteractive
+        if (decision != lastDecision) {
+            lastDecision = decision
+            log("update: $decision")
+        }
+        if (!want) {
+            hide(fade = true)
+            return
+        }
+        // Put up while the screen was still on (straight from an app or home): the system adds its
+        // own AOD window after that and can end up on top of ours. Once AOD is really on, put the
+        // picture up again so it's the newest window.
+        if (root != null && dozing(state) && !dozing(shownInState)) {
+            log("restack: shown in " + AodLog.state(shownInState) + ", now " + AodLog.state(state))
+            hide()
+        }
+        show()
     }
 
     /**
@@ -172,6 +220,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         }
         handler.removeCallbacks(settle)
         val r = root ?: return
+        log("hide fade=$fade")
         root = null
         image = null
         val v = video
@@ -207,11 +256,11 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         if (kind == Prefs.AOD_KIND_SUPER) {
             // The super wallpaper's opening plays here and holds where the lock screen picks up.
             val end = prefs.getInt(Prefs.SUPER_AOD, 15).coerceIn(0, 90) / 100f
-            val vv = AodVideoView(service, SuperWallpaperService.videoFile(service), loop = false, stopAt = end)
+            val vv = AodVideoView(service, SuperWallpaperService.videoFile(service), loop = false, stopAt = end) { log(it) }
             r.addView(vv, FrameLayout.LayoutParams(-1, -1))
             video = vv
         } else if (isVideo) {
-            val vv = AodVideoView(service, videoFile(service))
+            val vv = AodVideoView(service, videoFile(service)) { log(it) }
             r.addView(vv, FrameLayout.LayoutParams(-1, -1))
             video = vv
         } else {
@@ -238,7 +287,10 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         // Fades in from dark as AOD comes on.
         val target = r.alpha
         r.alpha = 0f
-        if (runCatching { wm.addView(r, lp) }.isFailure) return
+        val added = runCatching { wm.addView(r, lp) }
+        shownInState = dm.getDisplay(Display.DEFAULT_DISPLAY)?.state ?: Display.STATE_UNKNOWN
+        log("show kind=$kind added=${added.isSuccess} display=" + AodLog.state(shownInState) + (added.exceptionOrNull()?.let { " error=$it" } ?: ""))
+        if (added.isFailure) return
         r.animate().alpha(target).setDuration(fadeMs()).start()
         root = r
         // Frames can be scarce while the display settles into AOD; never leave it faded out.
@@ -316,7 +368,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
             val type = context.contentResolver.getType(uri).orEmpty()
             if (!type.startsWith("video/")) {
                 if (!importImage(context, uri)) return false
-                Prefs.get(context).edit().putString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE).apply()
+                Prefs.get(context).edit().putString(Prefs.AOD_KIND, Prefs.AOD_KIND_IMAGE).putBoolean(Prefs.AOD_USER_PICKED, true).apply()
                 return true
             }
             val ok = runCatching {
@@ -327,6 +379,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
             if (ok) {
                 Prefs.get(context).edit()
                     .putString(Prefs.AOD_KIND, Prefs.AOD_KIND_VIDEO)
+                    .putBoolean(Prefs.AOD_USER_PICKED, true)
                     .putLong(Prefs.AOD_IMAGE_VERSION, System.currentTimeMillis())
                     .apply()
             }
@@ -397,15 +450,19 @@ class AodVideoView(
     private val file: File,
     private val loop: Boolean = true,
     private val stopAt: Float = -1f,
+    private val log: (String) -> Unit = {},
 ) : android.view.TextureView(context), android.view.TextureView.SurfaceTextureListener {
     private var player: android.media.MediaPlayer? = null
     private var surface: android.view.Surface? = null
     private var stopMs = -1
+    /** Frames that reached the screen; tells whether the display takes new frames during AOD. */
+    private var frames = 0
     private val watch = object : Runnable {
         override fun run() {
             val p = player ?: return
             if (runCatching { p.isPlaying && p.currentPosition >= stopMs }.getOrDefault(false)) {
                 runCatching { p.pause() }
+                log("AOD video held at ${runCatching { p.currentPosition }.getOrDefault(-1)} ms after $frames frames")
                 return
             }
             if (runCatching { p.isPlaying }.getOrDefault(false)) postDelayed(this, 16L)
@@ -422,6 +479,7 @@ class AodVideoView(
         surface = sf
         player = runCatching {
             android.media.MediaPlayer().apply {
+                setOnErrorListener { _, what, extra -> log("AOD video error $what/$extra"); false }
                 setDataSource(file.path)
                 setSurface(sf)
                 isLooping = loop
@@ -433,6 +491,7 @@ class AodVideoView(
                         return@setOnPreparedListener
                     }
                     stopMs = (p.duration * stopAt).toInt()
+                    log("AOD video ready: ${p.duration} ms, AOD part to $stopMs ms")
                     if (stopMs <= 40) {
                         // No AOD part: just the first frame.
                         p.seekTo(0L, android.media.MediaPlayer.SEEK_CLOSEST)
@@ -459,6 +518,7 @@ class AodVideoView(
 
     fun release() {
         removeCallbacks(watch)
+        if (player != null) log("AOD video released after $frames frames")
         runCatching { player?.release() }
         player = null
         surface?.release()
@@ -470,5 +530,7 @@ class AodVideoView(
         release()
         return true
     }
-    override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) {
+        frames++
+    }
 }

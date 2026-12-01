@@ -63,6 +63,8 @@ object Prefs {
     const val AOD_KIND_VIDEO = "video"
     /** AOD plays the super wallpaper's opening, which then carries on into lock and home. */
     const val AOD_KIND_SUPER = "super"
+    /** The user chose AOD media themselves; don't switch AOD to the super wallpaper on our own. */
+    const val AOD_USER_PICKED = "aod_user_picked"
     const val AOD_IMAGE_VERSION = "aod_image_version"
     const val GLASS_SMOKED = "smoked"
     const val GLASS_CAPTURE = "capture"

@@ -55,6 +55,7 @@ class SuperWallpaperService : WallpaperService() {
 
         private val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
+                log("wallpaper: ${i.action?.substringAfterLast('.')} visible=$visibleNow preview=$isPreview")
                 when (i.action) {
                     Intent.ACTION_SCREEN_OFF -> {
                         pendingUnlock = false
@@ -105,7 +106,12 @@ class SuperWallpaperService : WallpaperService() {
             super.onSurfaceDestroyed(holder)
         }
 
+        private fun log(msg: String) {
+            if (!isPreview) AodLog.log(this@SuperWallpaperService, msg)
+        }
+
         override fun onVisibilityChanged(visible: Boolean) {
+            log("wallpaper visible=$visible position=${runCatching { player?.takeIf { prepared }?.currentPosition }.getOrNull()}")
             visibleNow = visible
             if (!visible) {
                 player?.takeIf { prepared && it.isPlaying }?.pause()
@@ -136,6 +142,7 @@ class SuperWallpaperService : WallpaperService() {
                     setOnCompletionListener { homeLoop() }
                     setOnPreparedListener {
                         prepared = true
+                        log("wallpaper ready: ${it.duration} ms")
                         it.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
                         // Opened while in use (e.g. just set): show the home end.
                         if (isPreview) lockAct() else if (loopHome) homeLoop() else it.seekTo(it.duration.coerceAtLeast(1) - 1)
@@ -156,6 +163,7 @@ class SuperWallpaperService : WallpaperService() {
             val p = player ?: return
             if (!prepared) return
             stopAt = to
+            log("wallpaper play from=$from to=$to (at ${p.currentPosition})")
             if (from >= 0) seek(p, from)
             p.start()
             handler.removeCallbacks(watch)
@@ -224,6 +232,7 @@ class SuperWallpaperService : WallpaperService() {
             if (!videoFile(context).exists()) return false
             Prefs.get(context).edit()
                 .putString(Prefs.AOD_KIND, Prefs.AOD_KIND_SUPER)
+                .putBoolean(Prefs.AOD_USER_PICKED, false)
                 .putLong(Prefs.AOD_IMAGE_VERSION, System.currentTimeMillis())
                 .putBoolean(Prefs.AOD_ENABLED, true)
                 .apply()
@@ -256,6 +265,7 @@ class SuperWallpaperService : WallpaperService() {
                 zip.getInputStream(pick).use { input -> out.outputStream().use { input.copyTo(it) } }
                 Prefs.get(context).edit()
                     .putString(Prefs.AOD_KIND, if (isVideo) Prefs.AOD_KIND_VIDEO else Prefs.AOD_KIND_IMAGE)
+                    .putBoolean(Prefs.AOD_USER_PICKED, true)
                     .putLong(Prefs.AOD_IMAGE_VERSION, System.currentTimeMillis())
                     .putBoolean(Prefs.AOD_ENABLED, true)
                     .apply()

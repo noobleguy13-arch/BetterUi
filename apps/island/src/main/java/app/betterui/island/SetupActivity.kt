@@ -202,6 +202,18 @@ class SetupActivity : Activity() {
                 show(::aodPage, 0)
             }
         }
+        caption(list, "Diagnostics (beta)")
+        card(list) {
+            button(it, "Copy diagnostic log") {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("BetterUi AOD log", AodLog.text(this).ifEmpty { "(empty)" }))
+                android.widget.Toast.makeText(this, "Log copied. Paste it in the chat.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            button(it, "Clear log") {
+                AodLog.clear(this)
+                android.widget.Toast.makeText(this, "Log cleared", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
         tip(
             list,
             "If the picture ever stays on top of your screen, press volume down three times quickly. " +
