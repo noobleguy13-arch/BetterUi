@@ -187,7 +187,7 @@ object BetterWallpaper {
             p.shader = RadialGradient(cx, cy, r, color, color and 0x00FFFFFF, Shader.TileMode.CLAMP)
             c.drawCircle(cx, cy, r, p)
         }
-        glow(w * 0.15f, h * 0.18f, w * 0.9f, 0x806FA8DC)
+        glow(w * 0.15f, h * 0.18f, w * 0.9f, 0x806FA8DC.toInt())
         glow(w * 0.95f, h * 0.55f, w * 0.85f, 0x707A5CC7)
         glow(w * 0.3f, h * 0.95f, w * 0.9f, 0x60464D9E)
         glow(w * 0.7f, h * 0.08f, w * 0.5f, 0x40B9C6F2)
