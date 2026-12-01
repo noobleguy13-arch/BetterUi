@@ -2140,7 +2140,11 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     @Override
     public RunnableList startActivitySafely(View v, Intent intent, ItemInfo item) {
-        if (!hasBeenResumed()) {
+        // BetterUi: the deferral below only guards Quickstep's own recents animation. As a normal
+        // (non-recents) launcher the system plays the home animation, and Launcher isn't resumed
+        // until it ends, so deferring held every tap made during the swipe home: apps could not
+        // be opened back to back like on One UI. Launch straight away instead.
+        if (!hasBeenResumed() && LawnchairApp.isRecentsEnabled()) {
             RunnableList result = new RunnableList();
             // Workaround an issue where the WM launch animation is clobbered when finishing the
             // recents animation into launcher. Defer launching the activity until Launcher is
