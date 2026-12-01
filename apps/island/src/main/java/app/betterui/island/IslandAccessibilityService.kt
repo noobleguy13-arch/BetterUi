@@ -66,7 +66,7 @@ class IslandAccessibilityService : AccessibilityService() {
             if (i.action == Intent.ACTION_SCREEN_OFF) {
                 panel?.hideNow()
                 shade?.hideNow()
-                aodOverlay?.update()
+                aodOverlay?.arm()
                 return
             }
             // The phone is in use: the AOD picture must be gone, whatever the display reports.

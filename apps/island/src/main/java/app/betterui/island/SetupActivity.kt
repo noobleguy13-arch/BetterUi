@@ -186,6 +186,11 @@ class SetupActivity : Activity() {
                 slider(it, "Brightness", Prefs.AOD_OPACITY, 100, 10, 100, "%")
                 slider(it, "Size", Prefs.AOD_SIZE, 100, 40, 100, "%", "Room for the clock", "Full screen")
             }
+            caption(list, "Keep the clock visible")
+            card(list) {
+                slider(it, "Clock position", Prefs.AOD_CLOCK_Y, 28, 5, 95, "%", "Top", "Bottom")
+                slider(it, "Clear gap", Prefs.AOD_CLOCK_GAP, 24, 0, 60, "%", "None", "Tall")
+            }
         }
         caption(list, "Emergency stop")
         card(list) {
@@ -199,7 +204,7 @@ class SetupActivity : Activity() {
             list,
             "If the picture ever stays on top of your screen, press volume down three times quickly. " +
                 "It turns this off at once. The picture never takes your touches, and it goes away as soon as the screen turns on. " +
-                "At full size it covers the AOD clock; make it smaller, or use a picture with transparent parts, to keep the clock visible. " +
+                "The picture sits above the AOD, so it leaves a clear, softly faded gap where the clock is. Move the gap to match your clock, or set it to none. " +
                 "A still picture on AOD can burn into an OLED screen over time, so it moves by a few pixels every minute.",
         )
         return scroll(list)

@@ -15,7 +15,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.net.Uri
@@ -28,7 +27,6 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.ImageView
 import java.io.File
 import kotlin.math.max
 
@@ -53,7 +51,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     private val prefs = Prefs.get(service)
     private val handler = Handler(Looper.getMainLooper())
     private var root: FrameLayout? = null
-    private var image: ImageView? = null
+    private var image: AodImageView? = null
     private var loadedVersion = -1L
     private var shownAt = 0L
     private val volumePresses = LongArray(3)
@@ -66,7 +64,11 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         }
     }
 
-    /** While shown: re-checks every second, and nudges the picture a little each minute. */
+    /**
+     * Runs every second while the phone isn't in use: shows the picture once the display has
+     * settled into AOD (display-state callbacks alone were missed after a wake to the lock screen),
+     * takes it down if anything says the phone is in use, and nudges it a little each minute.
+     */
     private val check = object : Runnable {
         override fun run() {
             update()
@@ -76,9 +78,15 @@ class AodOverlay(private val service: IslandAccessibilityService) {
                 val dp = service.resources.displayMetrics.density
                 r.translationX = ((step % 5) - 2) * 1.5f * dp
                 r.translationY = (((step / 5) % 5) - 2) * 1.5f * dp
-                handler.postDelayed(this, 1000L)
             }
+            if (!pm.isInteractive && enabled) handler.postDelayed(this, 1000L)
         }
+    }
+
+    /** The screen went off: start watching for AOD. */
+    fun arm() {
+        handler.removeCallbacks(check)
+        handler.post(check)
     }
 
     val enabled get() = prefs.getBoolean(Prefs.AOD_ENABLED, false) && imageFile(service).exists()
@@ -102,6 +110,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         notify(enabled)
         service.setKeyFilter(prefs.getBoolean(Prefs.AOD_ENABLED, false))
         update()
+        if (!pm.isInteractive) arm()
     }
 
     private fun inAod(): Boolean {
@@ -116,7 +125,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
 
     /** Hard stop, for every "the phone is in use" signal. */
     fun hide() {
-        handler.removeCallbacks(check)
+        if (pm.isInteractive) handler.removeCallbacks(check)
         val r = root ?: return
         root = null
         image = null
@@ -130,7 +139,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         }
         val r = FrameLayout(service)
         r.setBackgroundColor(Color.BLACK)
-        val iv = ImageView(service)
+        val iv = AodImageView(service)
         r.addView(iv, FrameLayout.LayoutParams(-1, -1))
         image = iv
         r.alpha = prefs.getInt(Prefs.AOD_OPACITY, 100) / 100f
@@ -161,22 +170,15 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     private fun ensureImage() {
         val iv = image ?: return
         val version = prefs.getLong(Prefs.AOD_IMAGE_VERSION, 0L)
-        if (version == loadedVersion) return
-        loadedVersion = version
-        val b = runCatching { BitmapFactory.decodeFile(imageFile(service).path) }.getOrNull()
-        iv.setImageBitmap(b)
-        val size = prefs.getInt(Prefs.AOD_SIZE, 100)
-        if (size >= 100) {
-            iv.scaleType = ImageView.ScaleType.CENTER_CROP
-            iv.layoutParams = FrameLayout.LayoutParams(-1, -1)
-        } else {
-            // Smaller: centred, leaving room for the AOD clock around it.
-            val w = service.resources.displayMetrics.widthPixels * size / 100
-            iv.scaleType = ImageView.ScaleType.FIT_CENTER
-            iv.layoutParams = FrameLayout.LayoutParams(w, -1, Gravity.CENTER)
-            root?.setBackgroundColor(Color.TRANSPARENT)
+        if (version != loadedVersion) {
+            loadedVersion = version
+            iv.bitmap = runCatching { BitmapFactory.decodeFile(imageFile(service).path) }.getOrNull()
         }
-        if (size >= 100) root?.setBackgroundColor(Color.BLACK)
+        iv.size = prefs.getInt(Prefs.AOD_SIZE, 100) / 100f
+        iv.gapCenter = prefs.getInt(Prefs.AOD_CLOCK_Y, 28) / 100f
+        iv.gapHeight = prefs.getInt(Prefs.AOD_CLOCK_GAP, 24) / 100f
+        root?.setBackgroundColor(Color.TRANSPARENT)
+        iv.invalidate()
     }
 
     /** Emergency stop: volume down three times within 1.5 s. Never eats the key. */
@@ -234,21 +236,15 @@ class AodOverlay(private val service: IslandAccessibilityService) {
             val dm = context.resources.displayMetrics
             val w = minOf(dm.widthPixels, dm.heightPixels)
             val h = max(dm.widthPixels, dm.heightPixels)
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= w && bounds.outHeight / (sample * 2) >= h) sample *= 2
-            val src = context.contentResolver.openInputStream(uri).use {
-                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-            } ?: return false
-            val s = max(w / src.width.toFloat(), h / src.height.toFloat()).coerceAtMost(1f)
-            val out = if (s < 1f) {
-                val m = Matrix().apply { setScale(s, s) }
-                Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
-            } else {
-                src
+            // ImageDecoder applies the photo's EXIF rotation, so portrait stays portrait.
+            val src = android.graphics.ImageDecoder.decodeBitmap(
+                android.graphics.ImageDecoder.createSource(context.contentResolver, uri),
+            ) { decoder, info, _ ->
+                decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                val s = max(w / info.size.width.toFloat(), h / info.size.height.toFloat()).coerceAtMost(1f)
+                if (s < 1f) decoder.setTargetSize((info.size.width * s).toInt().coerceAtLeast(1), (info.size.height * s).toInt().coerceAtLeast(1))
             }
-            imageFile(context).outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            imageFile(context).outputStream().use { src.compress(Bitmap.CompressFormat.PNG, 100, it) }
             Prefs.get(context).edit().putLong(Prefs.AOD_IMAGE_VERSION, System.currentTimeMillis()).apply()
             true
         }.getOrDefault(false)
@@ -258,4 +254,54 @@ class AodOverlay(private val service: IslandAccessibilityService) {
 /** The notification's Stop button. */
 class AodStopReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = AodOverlay.emergencyStop(context)
+}
+
+/**
+ * The AOD picture: fills the screen (or a centred share of its width), with a soft see-through
+ * band where the AOD clock sits. Our window is above the AOD, so this gap is how the clock stays
+ * readable at full brightness.
+ */
+class AodImageView(context: Context) : android.view.View(context) {
+    var bitmap: Bitmap? = null
+    var size = 1f
+    var gapCenter = 0.28f
+    var gapHeight = 0.24f
+    private val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val cut = android.graphics.Paint()
+    private val dst = android.graphics.RectF()
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val b = bitmap ?: return
+        val vw = width.toFloat()
+        val vh = height.toFloat()
+        val save = canvas.saveLayer(0f, 0f, vw, vh, null)
+        if (size >= 0.999f) {
+            // Centre crop, keeping the picture's own proportions.
+            val s = max(vw / b.width, vh / b.height)
+            val dw = b.width * s
+            val dh = b.height * s
+            dst.set((vw - dw) / 2f, (vh - dh) / 2f, (vw + dw) / 2f, (vh + dh) / 2f)
+        } else {
+            val bw = vw * size
+            val s = minOf(bw / b.width, vh / b.height)
+            val dw = b.width * s
+            val dh = b.height * s
+            dst.set((vw - dw) / 2f, (vh - dh) / 2f, (vw + dw) / 2f, (vh + dh) / 2f)
+        }
+        canvas.drawBitmap(b, null, dst, paint)
+        if (gapHeight > 0.01f) {
+            // Feathered band, fully clear in its middle half.
+            val cy = vh * gapCenter
+            val half = vh * gapHeight / 2f
+            cut.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
+            cut.shader = android.graphics.LinearGradient(
+                0f, cy - half, 0f, cy + half,
+                intArrayOf(Color.TRANSPARENT, Color.BLACK, Color.BLACK, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.25f, 0.75f, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+            canvas.drawRect(0f, cy - half, vw, cy + half, cut)
+        }
+        canvas.restoreToCount(save)
+    }
 }

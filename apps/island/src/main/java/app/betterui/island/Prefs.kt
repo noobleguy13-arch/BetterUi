@@ -32,6 +32,9 @@ object Prefs {
     const val AOD_ENABLED = "aod_enabled"
     const val AOD_OPACITY = "aod_opacity"
     const val AOD_SIZE = "aod_size"
+    /** Where the AOD clock sits (% of screen height) and how tall a clear gap to leave for it. */
+    const val AOD_CLOCK_Y = "aod_clock_y"
+    const val AOD_CLOCK_GAP = "aod_clock_gap"
     const val AOD_IMAGE_VERSION = "aod_image_version"
     const val GLASS_SMOKED = "smoked"
     const val GLASS_CAPTURE = "capture"
