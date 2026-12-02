@@ -680,6 +680,7 @@ class SetupActivity : Activity() {
                 nav(it, "Glass style", "Same glass as the quick panel: blur, refraction, reflection, rim and shadow") { open(::panelPage) }
             }
         }
+        if (prefs.getBoolean(Prefs.ISLAND_GLASS, true)) glassPreviewCard(list, GlassPreview.Shape.OPEN)
         tip(
             list,
             "Liquid glass needs Android's screen capture to see what's behind the island: tap Start liquid glass. " +
@@ -826,6 +827,7 @@ class SetupActivity : Activity() {
                 "stops it, e.g. when the phone locks), the panel uses the solid colour above.",
         )
         caption(list, "Glass style")
+        glassPreviewCard(list, GlassPreview.Shape.PANEL)
         card(list) {
             // Same knobs as GlassLayer's "Glass style" page, 0 to 200% (100% = its default look).
             slider(it, "Blur", Prefs.GLASS_BLUR, 100, 0, 200, "%")
@@ -1222,6 +1224,51 @@ class SetupActivity : Activity() {
     }
 
     /** A live island that moves with the current settings. */
+    /**
+     * Live liquid glass sample with a switch between the surfaces it dresses. It follows the
+     * glass sliders as they move and needs no screen capture.
+     */
+    private fun glassPreviewCard(list: LinearLayout, start: GlassPreview.Shape) {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = AppTheme.card(dp)
+            setPadding(px(10f), px(10f), px(10f), px(8f))
+        }
+        val preview = GlassPreview(this).apply { shape = start }
+        c.addView(preview, LinearLayout.LayoutParams(-1, -2))
+        val chips = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, px(10f), 0, 0)
+        }
+        val views = ArrayList<TextView>()
+        fun paint(sel: GlassPreview.Shape) {
+            GlassPreview.Shape.values().forEachIndexed { i, s ->
+                val on = s == sel
+                views[i].setTextColor(if (on) Color.WHITE else OneUi.SECONDARY)
+                views[i].background = GradientDrawable().apply {
+                    cornerRadius = 18 * dp
+                    setColor(if (on) AppTheme.withAlpha(AppTheme.accent.color, 150) else 0x14FFFFFF)
+                }
+            }
+        }
+        for (s in GlassPreview.Shape.values()) {
+            val v = text(s.label, 13.5f, 600, OneUi.SECONDARY).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, px(8f), 0, px(8f))
+                setOnClickListener {
+                    preview.shape = s
+                    preview.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                    paint(s)
+                }
+            }
+            views += v
+            chips.addView(v, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = px(3f); rightMargin = px(3f) })
+        }
+        paint(start)
+        c.addView(chips)
+        list.addView(c, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
+    }
+
     private fun previewCard(list: LinearLayout) {
         val c = FrameLayout(this).apply {
             background = AppTheme.card(dp)
