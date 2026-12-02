@@ -726,6 +726,9 @@ class SetupActivity : Activity() {
             switch(it, "Navigation", "Next turn from Maps and other navigation apps", Prefs.EV_NAVIGATION, true)
             switch(it, "Charging", "Battery level when you plug in", Prefs.EV_CHARGING, true)
             switch(it, "Flashlight", "A card with the beam opens when the torch turns on; slide to change its strength", Prefs.EV_FLASHLIGHT, true)
+            switch(it, "Volume", "A level bar while media plays and you change the volume", Prefs.EV_VOLUME, true)
+            switch(it, "Live updates and progress", "Downloads, uploads and other progress from apps like Play Store or Telegram", Prefs.EV_PROGRESS, true)
+            nav(it, "System events", "Unlock, battery, Wi-Fi, Bluetooth, sound, display, USB and more") { open(::systemEventsPage) }
         }
         caption(list, "Flashlight fade")
         card(list) {
@@ -736,6 +739,23 @@ class SetupActivity : Activity() {
             slider(it, "Keep notifications open for", Prefs.EV_DURATION, 4, 2, 8, " s")
         }
         tip(list, "Tap the small pill to open it, tap again to open the app. Long-press goes straight to the app. Silent notifications and Do not disturb are respected.")
+        return scroll(list)
+    }
+
+    private fun systemEventsPage(): View {
+        val list = pageList()
+        titleBar(list, "System events")
+        var group = ""
+        var current: LinearLayout? = null
+        for (d in SystemEvents.ALL) {
+            if (d.group != group) {
+                group = d.group
+                caption(list, group)
+                card(list) { current = it }
+            }
+            current?.let { switch(it, d.title, d.summary, Prefs.EV_SYS_PREFIX + d.id, true) }
+        }
+        tip(list, "Each pops the punches or the pill open for a moment. Nothing here needs root or extra permissions; headphones are seen through the audio system, so Bluetooth permission isn't needed.")
         return scroll(list)
     }
 

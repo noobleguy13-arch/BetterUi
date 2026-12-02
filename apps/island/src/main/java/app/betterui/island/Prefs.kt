@@ -115,6 +115,10 @@ object Prefs {
     const val EV_NAVIGATION = "ev_navigation"
     const val EV_CHARGING = "ev_charging"
     const val EV_FLASHLIGHT = "ev_flashlight"
+    const val EV_PROGRESS = "ev_progress"
+    const val EV_VOLUME = "ev_volume"
+    /** System events: each id in [SystemEvents.ALL] is a switch under this prefix (default on). */
+    const val EV_SYS_PREFIX = "ev_sys_"
     /** Torch fades through its strength steps when it turns on and off. */
     const val FLASH_FADE = "flash_fade"
     /** Time per strength step while fading (ms). */

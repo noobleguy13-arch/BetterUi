@@ -623,12 +623,14 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         }
     }
 
-    private fun glyphFor(e: IslandEvent) = when (e.kind) {
+    private fun glyphFor(e: IslandEvent) = e.glyph ?: when (e.kind) {
         IslandEvent.Kind.CALL -> Glyphs.PHONE
         IslandEvent.Kind.TIMER -> Glyphs.TIMER
         IslandEvent.Kind.NAVIGATION -> Glyphs.NAV
         IslandEvent.Kind.CHARGING -> Glyphs.BOLT
         IslandEvent.Kind.NOTIFICATION -> Glyphs.BELL
+        IslandEvent.Kind.PROGRESS -> Glyphs.DOWNLOAD
+        IslandEvent.Kind.SYSTEM -> Glyphs.BELL
     }
 
     private fun drawEventIcon(canvas: Canvas, e: IslandEvent, cx: Float, cy: Float, r: Float, a: Float) {
@@ -641,7 +643,18 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         canvas.drawCircle(cx, cy, r, paint)
         paint.color = alphaOf(e.tint, a)
         Glyphs.draw(canvas, glyphFor(e), cx, cy, r * 1.15f, paint)
+        if (e.off) {
+            // "Turned off": a slash across the icon, with a dark gap so it reads.
+            val k = r * 0.62f
+            slash.strokeWidth = 4.2f * dp
+            slash.color = alphaOf(Color.BLACK, a)
+            canvas.drawLine(cx - k, cy - k, cx + k, cy + k, slash)
+            slash.strokeWidth = 1.8f * dp
+            slash.color = alphaOf(e.tint, a)
+            canvas.drawLine(cx - k, cy - k, cx + k, cy + k, slash)
+        }
     }
+    private val slash = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
 
     private fun trailing(e: IslandEvent): String? = LiveEvents.clock(e) ?: e.shortText?.toString()
 

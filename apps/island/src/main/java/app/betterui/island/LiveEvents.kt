@@ -39,8 +39,11 @@ data class IslandEvent(
     val contentIntent: PendingIntent? = null,
     val actions: List<Notification.Action> = emptyList(),
     val shortText: CharSequence? = null,
+    /** Icon path for a system event (see [Glyphs]); [off] draws a slash through it. */
+    val glyph: String? = null,
+    val off: Boolean = false,
 ) {
-    enum class Kind { NOTIFICATION, CALL, TIMER, NAVIGATION, CHARGING }
+    enum class Kind { NOTIFICATION, CALL, TIMER, NAVIGATION, CHARGING, PROGRESS, SYSTEM }
 }
 
 /**
@@ -130,7 +133,7 @@ class LiveEvents(
     }
 
     private fun publishLive() {
-        val order = listOf(IslandEvent.Kind.CALL, IslandEvent.Kind.TIMER, IslandEvent.Kind.NAVIGATION)
+        val order = listOf(IslandEvent.Kind.CALL, IslandEvent.Kind.TIMER, IslandEvent.Kind.NAVIGATION, IslandEvent.Kind.PROGRESS)
         onLive(live.values.minByOrNull { order.indexOf(it.kind) })
     }
 
@@ -140,6 +143,8 @@ class LiveEvents(
         IslandEvent.Kind.NAVIGATION -> prefs.getBoolean(Prefs.EV_NAVIGATION, true)
         IslandEvent.Kind.CHARGING -> prefs.getBoolean(Prefs.EV_CHARGING, true)
         IslandEvent.Kind.NOTIFICATION -> prefs.getBoolean(Prefs.EV_NOTIFICATIONS, true)
+        IslandEvent.Kind.PROGRESS -> prefs.getBoolean(Prefs.EV_PROGRESS, true)
+        IslandEvent.Kind.SYSTEM -> true
     }
 
     private fun classify(sbn: StatusBarNotification): IslandEvent.Kind? {
@@ -150,6 +155,9 @@ class LiveEvents(
             n.category == Notification.CATEGORY_NAVIGATION -> IslandEvent.Kind.NAVIGATION
             n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) -> IslandEvent.Kind.TIMER
             n.category == "stopwatch" -> IslandEvent.Kind.TIMER
+            // Downloads, uploads, deliveries: anything ongoing with a real progress bar.
+            n.extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 &&
+                !n.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE) -> IslandEvent.Kind.PROGRESS
             else -> null
         }
     }
@@ -177,6 +185,7 @@ class LiveEvents(
             IslandEvent.Kind.CALL -> 0xFF34C759.toInt()
             IslandEvent.Kind.TIMER -> 0xFFFF9F0A.toInt()
             IslandEvent.Kind.NAVIGATION -> 0xFF0A84FF.toInt()
+            IslandEvent.Kind.PROGRESS -> 0xFFFF9F0A.toInt()
             else -> if (n.color != 0 && n.color != Notification.COLOR_DEFAULT) n.color or 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
         }
         val actions = n.actions.orEmpty().filter { it.remoteInputs.isNullOrEmpty() && it.actionIntent != null }.take(2)

@@ -54,6 +54,7 @@ class IslandAccessibilityService : AccessibilityService() {
     private val touchRect = Rect()
 
     private var live: LiveEvents? = null
+    private var system: SystemEvents? = null
 
     /**
      * Keeps the island's windows healthy over time: after the screen turns on or the phone is
@@ -140,6 +141,10 @@ class IslandAccessibilityService : AccessibilityService() {
                 island?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
             },
         ).also { it.start() }
+        system = SystemEvents(this) { e ->
+            island?.pill?.flash(e)
+            island?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }.also { it.start() }
         updateGeometry()
         updateTrigger()
         if (!media.start()) Hub.onListenerConnected(listenerConnected)
@@ -243,6 +248,8 @@ class IslandAccessibilityService : AccessibilityService() {
         runCatching { unregisterReceiver(screenReceiver) }
         handler.removeCallbacksAndMessages(null)
         live?.stop()
+        system?.stop()
+        system = null
         Hub.remove(listenerConnected)
         Hub.removePosted(recPosted)
         Hub.removeRemoved(recRemoved)
