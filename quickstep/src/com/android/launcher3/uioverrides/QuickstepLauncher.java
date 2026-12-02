@@ -1402,6 +1402,47 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         return activityOptions;
     }
 
+    /**
+     * BetterUi: launch options for a custom (resource) app-open animation, wired up like the
+     * stock remote-animation launch so Launcher's launch bookkeeping still completes: the end
+     * callbacks run when the transition finishes or aborts (or when Launcher resumes, whichever
+     * comes first), and the launch cookie ties the task to its icon for the way home.
+     */
+    public ActivityOptionsWrapper makeCustomLaunchOptions(View v, @Nullable ItemInfo item,
+            int enterResId, int exitResId) {
+        return wrapLaunchOptions(v, item,
+                ActivityOptions.makeCustomAnimation(this, enterResId, exitResId));
+    }
+
+    /**
+     * BetterUi: wraps any launch [options] (custom, scale-up...) with Quickstep's own launch
+     * bookkeeping, so the next tap launches right away.
+     */
+    public ActivityOptionsWrapper wrapLaunchOptions(View v, @Nullable ItemInfo item,
+            ActivityOptions options) {
+        RunnableList callbacks = new RunnableList();
+        IRemoteCallback endCallback = completeRunnableListCallback(callbacks, this);
+        options.setOnAnimationAbortListener(endCallback);
+        options.setOnAnimationFinishedListener(endCallback);
+        ItemInfo info = item != null ? item : (v != null && v.getTag() instanceof ItemInfo
+                ? (ItemInfo) v.getTag() : null);
+        if (info != null) {
+            options.setLaunchCookie(StableViewInfo.toLaunchCookie(info));
+        }
+        if (mLastTouchUpTime > 0) {
+            options.setSourceInfo(ActivityOptions.SourceInfo.TYPE_LAUNCHER, mLastTouchUpTime);
+        }
+        if (ATLEAST_T) {
+            options.setSplashScreenStyle(SplashScreen.SPLASH_SCREEN_STYLE_ICON);
+        }
+        options.setLaunchDisplayId(v != null && v.getDisplay() != null
+                ? v.getDisplay().getDisplayId() : DEFAULT_DISPLAY);
+        Utilities.allowBGLaunch(options);
+        addEventCallback(com.android.launcher3.BaseActivity.EVENT_RESUMED,
+                callbacks::executeAllAndDestroy);
+        return new ActivityOptionsWrapper(options, callbacks);
+    }
+
     @Override
     public ActivityOptionsWrapper makeDefaultActivityOptions(int splashScreenStyle) {
         RunnableList callbacks = new RunnableList();

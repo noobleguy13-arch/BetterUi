@@ -903,13 +903,17 @@ public class DeviceProfile {
         // Ensure there is enough space for folder icons and vertical centering in dock cells.
         hotseatCellHeightPx = app.lawnchair.util.DockCellSize.calculate(
                 hotseatIconSizePx, iconTextHeight, isLabelInDock, pxFromDp(48, mMetrics));
-        hotseatQsbSpace = mHotseatQsbSpaceBase;
+        // BetterUi: One UI keeps the search bar ~19dp above the dock (HOMEPAGE capture).
+        hotseatQsbSpace = pxFromDp(19, mMetrics);
         hotseatQsbSpace += isQsbEnable && isLabelInDock ? (iconTextHeight / 2) : 0;
         
         int space = Math.abs(hotseatCellHeightPx / 2) - 16;
 
-        hotseatBarBottomSpacePx *= PreferenceCacheExtensionsKt
-            .firstCached(preferenceManager2.getHotseatBottomFactor());
+        // BetterUi: One UI's dock sits ~28dp above the bottom edge (HOMEPAGE capture). Set, not
+        // multiplied, so repeated calls don't compound.
+        hotseatBarBottomSpacePx = (int) (Math.max(pxFromDp(28, mMetrics),
+                mInsets.bottom + pxFromDp(8, mMetrics)) * PreferenceCacheExtensionsKt
+            .firstCached(preferenceManager2.getHotseatBottomFactor()));
 
         // Extra height needed for additional dock rows
         int extraRowsHeight = (numHotseatRows - 1) * hotseatCellHeightPx;
@@ -925,6 +929,16 @@ public class DeviceProfile {
         } else if (isQsbOnTop()) { // LC-Note: isQsbOnTop, this usually is a foldable device, not a tablet
             hotseatBarSizePx = hotseatIconSizePx
                     + hotseatQsbSpace
+                    + getHotseatProfile().getQsbVisualHeight()
+                    + hotseatBarBottomSpacePx
+                    + extraRowsHeight;
+        } else if (isQsbEnable && PreferenceCacheExtensionsKt.firstCached(
+                preferenceManager2.getSearchBarAboveDock())) {
+            // BetterUi: One UI order, search pill above the dock. Reserve exactly the visible
+            // icon, the 20.5dp gap, the visible pill and the bottom space; Hotseat#onLayout
+            // places them from those edges (docs/reference/home-dock.jpg).
+            hotseatBarSizePx = Math.round(hotseatIconSizePx * ICON_VISIBLE_AREA_FACTOR)
+                    + pxFromDp(20.5f, mMetrics)
                     + getHotseatProfile().getQsbVisualHeight()
                     + hotseatBarBottomSpacePx
                     + extraRowsHeight;

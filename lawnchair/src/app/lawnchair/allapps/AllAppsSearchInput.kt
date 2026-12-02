@@ -91,6 +91,8 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
     private lateinit var hint: TextView
     private lateinit var input: FallbackSearchInputView
     private lateinit var qsbShell: ComposeView
+    /** BetterUi: true when the bottom pill draws live liquid glass behind the Compose content. */
+    private var glassPill by androidx.compose.runtime.mutableStateOf(false)
 
     private val qsbMarginTopAdjusting = resources.getDimensionPixelSize(R.dimen.qsb_margin_top_adjusting)
     private val allAppsSearchVerticalOffset = resources.getDimensionPixelSize(R.dimen.all_apps_search_vertical_offset)
@@ -192,6 +194,7 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
                 // visible while typing.
                 val searchAtBottom by prefs2.drawerSearchAtBottom.asState()
                 val backgroundColor = when {
+                    searchAtBottom && glassPill -> 0x00000000
                     searchAtBottom -> ONE_UI_SEARCH_PILL_COLOR
                     supportBlur -> ColorTokens.SearchboxHighlightBlur.resolveColor(context)
                     else -> ColorTokens.SearchboxHighlight.resolveColor(context)
@@ -209,8 +212,8 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
                     backgroundAlpha = backgroundAlpha,
                     cornerRadius = 1f,
                     // BetterUi: a faint glass edge on the bottom pill.
-                    strokeColor = if (searchAtBottom) 0x38FFFFFF else null,
-                    strokeWidth = if (searchAtBottom) 3f else 0f,
+                    strokeColor = if (searchAtBottom && !glassPill) 0x38FFFFFF else null,
+                    strokeWidth = if (searchAtBottom && !glassPill) 3f else 0f,
                 )
 
                 val actions = QsbActions(
@@ -472,6 +475,15 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
             this,
         )
         input.initialize(appsView)
+        // BetterUi: the bottom search pill is live liquid glass over the app list behind it.
+        if (LIVE_GLASS_PILL && android.os.Build.VERSION.SDK_INT >= 33 && prefs2.drawerSearchAtBottom.firstCached()) {
+            runCatching {
+                qsbShell.background = app.lawnchair.glass.BackdropGlassDrawable(qsbShell, {
+                    if (appsView.isSearching) appsView.mSearchRecyclerView else appsView.activeRecyclerView
+                })
+                glassPill = true
+            }
+        }
     }
 
     override fun resetSearch() {
@@ -623,4 +635,9 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
 }
 
 /** BetterUi: One UI Apps screen search pill colour. */
-private const val ONE_UI_SEARCH_PILL_COLOR = 0xE60C0C0A.toInt()
+// BetterUi: One UI 9's Apps search pill is a white ~22% tint over the drawer (user capture:
+// (74,73,69) over (22,20,13)), not near-black.
+private const val ONE_UI_SEARCH_PILL_COLOR = 0x38FFFFFF
+
+// BetterUi: the live glass pill rendered solid black on the S23+; off until it's fixed on device.
+private const val LIVE_GLASS_PILL = false

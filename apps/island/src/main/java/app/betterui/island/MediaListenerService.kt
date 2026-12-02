@@ -23,9 +23,15 @@ class MediaListenerService : NotificationListenerService() {
         if (instance === this) instance = null
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification?) = Hub.notifyNotificationsChanged()
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        sbn?.let { Hub.notifyPosted(it) }
+        Hub.notifyNotificationsChanged()
+    }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) = Hub.notifyNotificationsChanged()
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        sbn?.let { Hub.notifyRemoved(it) }
+        Hub.notifyNotificationsChanged()
+    }
 
     companion object {
         @Volatile
@@ -53,6 +59,15 @@ object Hub {
         listenerConnected.remove(cb)
         notificationsChanged.remove(cb)
     }
+
+    private val posted = mutableListOf<(StatusBarNotification) -> Unit>()
+    private val removed = mutableListOf<(StatusBarNotification) -> Unit>()
+    fun onPosted(cb: (StatusBarNotification) -> Unit) { posted += cb }
+    fun onRemoved(cb: (StatusBarNotification) -> Unit) { removed += cb }
+    fun removePosted(cb: (StatusBarNotification) -> Unit) { posted.remove(cb) }
+    fun removeRemoved(cb: (StatusBarNotification) -> Unit) { removed.remove(cb) }
+    fun notifyPosted(sbn: StatusBarNotification) = posted.toList().forEach { it(sbn) }
+    fun notifyRemoved(sbn: StatusBarNotification) = removed.toList().forEach { it(sbn) }
 
     fun notifyListenerConnected() = listenerConnected.toList().forEach { it() }
     fun notifyNotificationsChanged() = notificationsChanged.toList().forEach { it() }

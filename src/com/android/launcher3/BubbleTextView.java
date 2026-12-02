@@ -934,6 +934,8 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         drawRunningAppIndicatorIfNecessary(canvas);
     }
 
+    private final Rect mGlassIconBounds = new Rect();
+
     /** BetterUi: One UI style depth finish over app icons. */
     private void drawIconDepthIfNecessary(Canvas canvas) {
         if (!mIsIconVisible || mIcon == null || mIcon instanceof PreloadIconDrawable
@@ -942,19 +944,28 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         }
         float depth = PreferenceCacheExtensionsKt.firstCached(
                 PreferenceManager2.getInstance(getContext()).getIconDepth());
-        if (depth <= 0f) {
+        float glass = app.lawnchair.adjust.Adjust.glassIconLevel(getContext());
+        if (depth <= 0f && glass <= 0f) {
             return;
         }
         getIconBounds(mDepthBounds);
+        mGlassIconBounds.set(mDepthBounds);
         Utilities.scaleRectAboutCenter(mDepthBounds, ICON_VISIBLE_AREA_FACTOR);
         final int scrollX = getScrollX();
         final int scrollY = getScrollY();
         canvas.translate(scrollX, scrollY);
+        // BetterUi: GPU liquid glass (GlassLayer refraction of the icon's own artwork). When it
+        // runs, the CPU glass finish below is skipped.
+        if (glass > 0f && app.lawnchair.glass.IconGlass.draw(canvas, this, mIcon.bitmapInfo.icon,
+                mGlassIconBounds, mDepthBounds, glass, getResources().getDisplayMetrics().density,
+                ThemeManager.INSTANCE.get(getContext()).getIconShape())) {
+            glass = 0f;
+        }
         IconDepthRenderer.draw(canvas, mDepthBounds,
                 ThemeManager.INSTANCE.get(getContext()).getIconShape(), depth,
                 (getResources().getConfiguration().uiMode
                         & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                        == android.content.res.Configuration.UI_MODE_NIGHT_YES);
+                        == android.content.res.Configuration.UI_MODE_NIGHT_YES, glass);
         canvas.translate(-scrollX, -scrollY);
     }
 

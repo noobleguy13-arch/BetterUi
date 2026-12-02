@@ -11,8 +11,8 @@ android {
         applicationId = "app.betterui.island"
         // Display cutout + WindowMetrics APIs.
         minSdk = 30
-        versionCode = 1
-        versionName = "0.1.0-beta"
+        versionCode = 3
+        versionName = "1.0.0-beta"
     }
 
     signingConfigs {
@@ -22,6 +22,22 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // The real release key comes from CI secrets (see docs/signing.md). Without them the
+        // release build falls back to the debug key, so local and fork builds still work.
+        release {
+            def ks = System.getenv("CORE_KEYSTORE_FILE")
+            if (ks != null && file(ks).exists()) {
+                storeFile = file(ks)
+                storePassword = System.getenv("CORE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("CORE_KEY_ALIAS") ?: "betterui-core"
+                keyPassword = System.getenv("CORE_KEY_PASSWORD") ?: System.getenv("CORE_KEYSTORE_PASSWORD")
+            } else {
+                storeFile = rootProject.file("debug.keystore")
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {
@@ -30,7 +46,7 @@ android {
         }
         release {
             minifyEnabled = false
-            signingConfig = signingConfigs.debug
+            signingConfig = signingConfigs.release
         }
     }
 

@@ -6,17 +6,210 @@ package app.betterui.island
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlin.math.pow
 
+/** Every setting of the app, with its default. The settings screen edits these live. */
 object Prefs {
+    // Island.
     const val ISLAND_ENABLED = "island_enabled"
-    const val PANEL_ENABLED = "panel_enabled"
+    /** [STYLE_PUNCH] (camera punches) or [STYLE_PILL] (a pill). */
+    const val ISLAND_STYLE = "island_style"
+    const val STYLE_PUNCH = "punch"
+    const val STYLE_PILL = "pill"
+    const val ISLAND_SPEED = "island_speed"
+    const val ISLAND_BOUNCE = "island_bounce"
+    const val ISLAND_COLOR = "island_color"
+    const val ISLAND_ACCENT = "island_accent"
+    const val ACCENT_FROM_ART = "accent_from_art"
+    const val SHOW_ART = "show_art"
+    const val RECORD_SIZE = "record_size"
+    const val AUTO_CLOSE = "auto_close"
+    const val ISLAND_GLASS = "island_glass"
+    const val ISLAND_REFRACTION = "island_refraction"
+    /** Pill glass: [GLASS_SMOKED] (no permissions) or [GLASS_CAPTURE] (see-through, uses screen capture). */
+    const val ISLAND_GLASS_MODE = "island_glass_mode"
+    /** Full-screen AOD image (beta). */
+    const val AOD_ENABLED = "aod_enabled"
+    const val AOD_OPACITY = "aod_opacity"
+    const val AOD_SIZE = "aod_size"
+    /** AOD picture brightness: three levels (the old slider's 10%, 25% and 40%). */
+    const val AOD_LEVEL = "aod_level"
+    const val AOD_LOW = "low"
+    const val AOD_MID = "mid"
+    const val AOD_HIGH = "high"
+    /** Picks Low, Medium or High from the room's light as AOD comes on. */
+    const val AOD_AUTO = "auto"
+    /** The level the light sensor last picked, for [AOD_AUTO]. */
+    @Volatile var autoAlpha = 0.25f
+    fun aodAlpha(p: android.content.SharedPreferences) = when (p.getString(AOD_LEVEL, AOD_MID)) {
+        AOD_LOW -> 0.10f
+        AOD_HIGH -> 0.40f
+        AOD_AUTO -> autoAlpha
+        else -> 0.25f
+    }
+
+    /** Room light (lux) to an AOD picture level: night, dim room, indoor light, bright. */
+    fun alphaForLux(lux: Float) = when {
+        lux < 3f -> 0.10f
+        lux < 40f -> 0.18f
+        lux < 250f -> 0.28f
+        else -> 0.40f
+    }
+    /** Super wallpaper: where the lock act ends (% of the video), and the imported video's version. */
+    const val SUPER_SPLIT = "super_split"
+    const val SUPER_VERSION = "super_version"
+    const val SUPER_LOOP = "super_loop"
+    /** Where the AOD part of the super wallpaper ends (% of the video). */
+    const val SUPER_AOD = "super_aod"
+    /** Fade between the lock screen and AOD, in ms. */
+    const val AOD_FADE = "aod_fade"
+    /** Effect drawn over the stock unlock animation. */
+    const val UNLOCK_EFFECT = "unlock_effect"
+    const val UNLOCK_NONE = "none"
+    const val UNLOCK_FADE = "fade"
+    const val UNLOCK_IRIS = "iris"
+    const val UNLOCK_CURTAIN = "curtain"
+    const val UNLOCK_GLOW = "glow"
+    /** AOD media: a picture or a video. */
+    const val AOD_KIND = "aod_kind"
+    const val AOD_KIND_IMAGE = "image"
+    const val AOD_KIND_VIDEO = "video"
+    /** AOD plays the super wallpaper's opening, which then carries on into lock and home. */
+    const val AOD_KIND_SUPER = "super"
+    /** The user chose AOD media themselves; don't switch AOD to the super wallpaper on our own. */
+    const val AOD_USER_PICKED = "aod_user_picked"
+    /** The burn-in and beta warnings were accepted for the current "on". */
+    const val AOD_ACK = "aod_ack"
+    /** Pixel shift (burn-in care), on by default. */
+    const val AOD_SHIFT = "aod_shift"
+    /** Take the picture off AOD after [AOD_TIMEOUT] minutes; off keeps it until wake. */
+    const val AOD_TIMEOUT_ON = "aod_timeout_on"
+    const val AOD_TIMEOUT = "aod_timeout"
+    const val AOD_IMAGE_VERSION = "aod_image_version"
+    const val GLASS_SMOKED = "smoked"
+    const val GLASS_CAPTURE = "capture"
+
+    // The camera punch.
     /** Punch size calibration, percent of the cutout's reported size. */
     const val PUNCH_SCALE = "punch_scale"
     /** Vertical nudge in px, for cutouts that report a slightly offset box. */
     const val PUNCH_OFFSET_Y = "punch_offset_y"
+    /** Extra black ring drawn around the real punch so it looks bigger, in dp (0 = off). */
+    const val BIG_PUNCH = "big_punch"
+    /** True while the Camera punch settings page is open: the punch is drawn with a bright guide. */
+    const val CALIBRATING = "calibrating"
+
+    // Quick actions on the punch.
+    const val ACTION_TAP = "action_tap"
+    const val ACTION_DOUBLE_TAP = "action_double_tap"
+    const val ACTION_LONG_PRESS = "action_long_press"
+    const val ACTION_SWIPE_DOWN = "action_swipe_down"
+    /** The app for [Actions.APP], per gesture: key + "_pkg". */
+    const val ACTION_APP_SUFFIX = "_pkg"
+
+    // Live events.
+    const val EV_MUSIC = "ev_music"
+    const val EV_NOTIFICATIONS = "ev_notifications"
+    const val EV_CALLS = "ev_calls"
+    const val EV_TIMERS = "ev_timers"
+    const val EV_NAVIGATION = "ev_navigation"
+    const val EV_CHARGING = "ev_charging"
+    const val EV_FLASHLIGHT = "ev_flashlight"
+    const val EV_PROGRESS = "ev_progress"
+    const val EV_VOLUME = "ev_volume"
+    /** System events: each id in [SystemEvents.ALL] is a switch under this prefix (default on). */
+    const val EV_SYS_PREFIX = "ev_sys_"
+    /** Torch fades through its strength steps when it turns on and off. */
+    const val FLASH_FADE = "flash_fade"
+    /** Time per strength step while fading (ms). */
+    const val FLASH_FADE_MS = "flash_fade_ms"
+    /** The open island's liquid glass ([ISLAND_GLASS]): its blur, refraction, darkness. */
+    const val ISLAND_BLUR = "island_blur"
+    const val ISLAND_REFRACT = "island_refract"
+    const val ISLAND_DIM = "island_dim"
+    /** Where the pill is glass: only open ([GLASS_OPEN]) or also the small pill's sides ([GLASS_ALWAYS]). */
+    const val ISLAND_GLASS_WHERE = "island_glass_where"
+    /** How often the live glass refreshes from the screen capture: "60", "90" or "120" fps. */
+    const val GLASS_FPS = "glass_fps"
+    const val GLASS_OPEN = "open"
+    const val GLASS_ALWAYS = "always"
+    const val EV_DURATION = "ev_duration"
+
+    // Quick panel.
+    const val PANEL_ENABLED = "panel_enabled"
     const val PANEL_TRIGGER_WIDTH = "panel_trigger_width"
+    const val PANEL_ANIM = "panel_anim"
+    const val ANIM_COLOROS = "coloros"
+    const val ANIM_ONEUI = "oneui"
+    const val ANIM_POUR = "pour"
+    const val PANEL_SPEED = "panel_speed"
+    const val PANEL_BOUNCE = "panel_bounce"
+    const val PANEL_FOLLOW = "panel_follow"
+    const val PANEL_BLUR = "panel_blur"
+    const val PANEL_DIM = "panel_dim"
+    const val PANEL_GLASS = "panel_glass"
+    const val PANEL_REFRACTION = "panel_refraction"
     const val WIDE_TILE_PREFIX = "wide_"
+    /** [BACKDROP_BLUR] (frosted, see-through) or [BACKDROP_SOLID] (a plain colour, easiest to read). */
+    const val PANEL_BACKDROP = "panel_backdrop"
+    const val BACKDROP_BLUR = "blur"
+    const val BACKDROP_SOLID = "solid"
+    /** See-through liquid glass: the screen behind, frosted and bent by the cards (screen capture). */
+    const val BACKDROP_GLASS = "glass"
+    // GlassLayer's glass style, each 0..200% (100 = GlassLayer's default).
+    const val GLASS_BLUR = "glass_style_blur"
+    const val GLASS_REFRACT = "glass_style_refraction"
+    const val GLASS_REFLECT = "glass_style_reflection"
+    const val GLASS_RIM = "glass_style_rim"
+    const val GLASS_SHADOW = "glass_style_shadow"
+    const val PANEL_SOLID_COLOR = "panel_solid_color"
+
+    // Notification shade.
+    const val SHADE_ENABLED = "shade_enabled"
+
+    /**
+     * Master switch: off turns every BetterUI Core feature off at once; on brings back each one
+     * exactly as the user had it (their own settings are never touched).
+     */
+    const val MASTER = "master_on"
+    /** Show all three punches all the time; idle, they look like a triple camera. */
+    const val ALWAYS_PUNCHES = "always_punches"
+    /** Draw the middle (real) camera bigger than the side ones, always. */
+    const val BIG_MAIN = "big_main_camera"
+    /** Set once the first-start welcome has been finished. */
+    const val WELCOME_DONE = "welcome_done"
+    // Pill style: always-on pill, its size and position.
+    const val PILL_ALWAYS = "pill_always"
+    const val PILL_WIDTH = "pill_width"
+    const val PILL_HEIGHT = "pill_height"
+    const val PILL_X = "pill_x"
+    const val PILL_Y = "pill_y"
+    // The app's own look (Customize).
+    const val APP_ACCENT = "app_accent"
+    const val APP_BG = "app_bg"
+    const val APP_GLASS = "app_glass"
+    const val APP_STYLE = "app_style"
+    const val APP_REFRACT = "app_refract"
+    const val APP_FROST = "app_frost"
+    const val APP_ICON_MATCH = "app_icon_match"
+    fun master(p: SharedPreferences) = p.getBoolean(MASTER, true)
 
     fun get(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences("island", Context.MODE_PRIVATE)
+
+    /** 0..100 slider to a time multiplier: 0.5x at 0, 1x at 50, 2x at 100. */
+    fun speed(p: SharedPreferences, key: String): Float =
+        2f.pow((p.getInt(key, 50).coerceIn(0, 100) - 50) / 50f)
+
+    /**
+     * Scales a spring's damping ratio by a 0..100 bounciness slider: 50 keeps the tuned value,
+     * 100 makes it about twice as wobbly, 0 settles without overshoot.
+     */
+    fun damping(p: SharedPreferences, key: String, base: Float): Float {
+        val b = p.getInt(key, 50).coerceIn(0, 100) / 100f
+        val f = if (b < 0.5f) 1f + (0.5f - b) * 2f * (1f / base - 1f) else 1f - (b - 0.5f) * 1.1f
+        return (base * f).coerceIn(0.12f, 1f)
+    }
+
+    fun on(p: SharedPreferences, key: String) = p.getBoolean(key, true)
 }

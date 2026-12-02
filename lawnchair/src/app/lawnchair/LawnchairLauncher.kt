@@ -142,6 +142,9 @@ class LawnchairLauncher : QuickstepLauncher() {
         }
         override fun onStateTransitionComplete(finalState: LauncherState) {}
     }
+    /** BetterUi: ColorOS-style reveal after unlock. */
+    private val unlockAnimator by lazy { app.lawnchair.motion.UnlockAnimator(this) }
+
     private val clearSearchStateListener = object : StateManager.StateListener<LauncherState> {
         override fun onStateTransitionComplete(finalState: LauncherState) {
             if (finalState == LauncherState.NORMAL && mAppsView != null && mAppsView.isSearching) {
@@ -167,6 +170,15 @@ class LawnchairLauncher : QuickstepLauncher() {
             defaultOverlay.setEnableFeed(enable)
         }.launchIn(scope = lifecycleScope)
         launcher.stateManager.addStateListener(clearSearchStateListener)
+        unlockAnimator.register()
+        // BetterUi: the wallpaper the liquid glass icons bend. First run sets BetterUi's own.
+        app.lawnchair.wallpaper.BetterWallpaper.onChanged = {
+            workspace?.mapOverItems { _, v ->
+                v?.invalidate()
+                false
+            }
+        }
+        app.lawnchair.wallpaper.BetterWallpaper.ensureDefault(this)
 
         if (prefs.autoLaunchRoot.get()) {
             lifecycleScope.launch {
@@ -437,14 +449,13 @@ class LawnchairLauncher : QuickstepLauncher() {
 
     override fun getActivityLaunchOptions(v: View?, item: ItemInfo?): ActivityOptionsWrapper {
         // BetterUi Adjust: tuned app-open animation (speed, curve, start point).
+        app.lawnchair.adjust.Adjust.noteLaunch(this, item?.targetComponent)
+        if (v != null && app.lawnchair.adjust.Adjust.fromIcon(this)) {
+            return wrapLaunchOptions(v, item, app.lawnchair.adjust.Adjust.fromIconOptions(v))
+        }
         if (v != null) {
-            app.lawnchair.adjust.Adjust.launchOptions(this, v)?.let { options ->
-                Utilities.allowBGLaunch(options)
-                if (Utilities.ATLEAST_T) {
-                    options.splashScreenStyle = SplashScreen.SPLASH_SCREEN_STYLE_ICON
-                }
-                options.launchDisplayId = v.display?.displayId ?: Display.DEFAULT_DISPLAY
-                return ActivityOptionsWrapper(options, RunnableList())
+            app.lawnchair.adjust.Adjust.launchAnims(this, v)?.let { (enter, exit) ->
+                return makeCustomLaunchOptions(v, item, enter, exit)
             }
         }
         return runCatching {
@@ -490,6 +501,8 @@ class LawnchairLauncher : QuickstepLauncher() {
     override fun onResume() {
         super.onResume()
         app.lawnchair.adjust.Adjust.applyRefreshRate(this)
+        app.lawnchair.adjust.Adjust.applyHomeGlass(this)
+        unlockAnimator.onResume()
         restartIfPending()
         refreshPredictionContainersFromModel()
 
@@ -519,6 +532,7 @@ class LawnchairLauncher : QuickstepLauncher() {
     }
 
     override fun onDestroy() {
+        unlockAnimator.unregister()
         super.onDestroy()
         // Only actually closes if required, safe to call if not enabled
         SmartspacerClient.close()

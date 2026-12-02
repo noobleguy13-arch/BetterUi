@@ -260,6 +260,12 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
             Toast.makeText(launcher, message, Toast.LENGTH_SHORT).show();
             return false;
         }
+        // BetterUi: our own picker, so the wallpaper is one the liquid glass can read.
+        if (true) {
+            launcher.startActivity(new Intent(launcher,
+                    app.lawnchair.wallpaper.WallpaperActivity.class));
+            return true;
+        }
         Intent intent = new Intent(Intent.ACTION_SET_WALLPAPER)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 .putExtra(EXTRA_WALLPAPER_OFFSET,

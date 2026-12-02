@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BetterUi Adjust: generated app-open animation. GPL-3.0-or-later. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shareInterpolator="false"
+    android:zAdjustment="top">
+    <!-- Grow out of the icon on an iOS-like curve. -->
+    <scale
+        android:duration="500"
+        android:fromXScale="0.14"
+        android:fromYScale="0.14"
+        android:interpolator="@interpolator/bu_curve_3"
+        android:pivotX="17%"
+        android:pivotY="50%"
+        android:toXScale="1"
+        android:toYScale="1" />
+    <!-- Pull/warp: height lags width, so the window stretches out of the icon and settles. -->
+    <scale
+        android:duration="550"
+        android:fromXScale="1.06"
+        android:fromYScale="0.82"
+        android:interpolator="@interpolator/bu_curve_3_lag"
+        android:pivotX="17%"
+        android:pivotY="50%"
+        android:toXScale="1"
+        android:toYScale="1" />
+    <alpha
+        android:duration="150"
+        android:fromAlpha="0"
+        android:interpolator="@android:interpolator/linear"
+        android:toAlpha="1" />
+</set>
