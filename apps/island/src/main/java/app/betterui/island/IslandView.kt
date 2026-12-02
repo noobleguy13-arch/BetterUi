@@ -71,8 +71,8 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     /**
      * What the side punches show. MUSIC: album art on the left, visualizer on the right. ACTION
-     * (no music playing, something running): album art on the left, the running thing on the
-     * right (torch, screen recording); tap it to open it.
+     * (something running, music or not): album art on the left, the running thing on the right
+     * (torch, screen recording) in place of the visualizer; tap it to open it.
      */
     enum class Sides { MUSIC, ACTION, IDLE }
     var sides = Sides.MUSIC

@@ -630,7 +630,7 @@ class IslandAccessibilityService : AccessibilityService() {
         }
         val enabled = master && prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait()
         val show = enabled && prefs.getBoolean(Prefs.EV_MUSIC, true) && hasMusic && (media.isPlaying || recent)
-        // Something running besides music: it takes the right punch whenever music isn't playing.
+        // Something running besides music: it takes the right punch.
         val action = when {
             recording != null -> IslandView.ACTION_RECORD
             flashlight?.isOn == true && prefs.getBoolean(Prefs.EV_FLASHLIGHT, true) -> IslandView.ACTION_TORCH
@@ -642,8 +642,10 @@ class IslandAccessibilityService : AccessibilityService() {
         val always = enabled && prefs.getBoolean(Prefs.ALWAYS_PUNCHES, false)
         view.setSides(
             when {
-                musicPlaying -> IslandView.Sides.MUSIC
+                // A running action (torch, recording) always takes the right punch, even over
+                // the visualizer; it goes back to the visualizer when the action ends.
                 actionShow -> IslandView.Sides.ACTION
+                musicPlaying -> IslandView.Sides.MUSIC
                 show -> IslandView.Sides.MUSIC
                 else -> IslandView.Sides.IDLE
             },
