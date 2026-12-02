@@ -119,13 +119,18 @@ object PanelGlass {
         image.setLocalMatrix(matrix)
         val density = host.resources.displayMetrics.density
         val r = radius.coerceIn(0f, minOf(rect.width(), rect.height()) / 2f)
-        val edge = (minOf(rect.width(), rect.height()) * 0.18f).coerceAtMost(28f * density)
+        val baseEdge = (minOf(rect.width(), rect.height()) * 0.18f).coerceAtMost(28f * density)
+        // The bend must never pull a point past the one inside it, or the rim shows a mirrored
+        // second copy of what is behind (the "ghost"). With the cubic falloff that holds while the
+        // pull stays under a third of the band, so a stronger pull gets a wider band instead.
+        val pull = baseEdge * (0.5f + 1.2f * refraction)
+        val edge = maxOf(baseEdge, pull * BAND_PER_PULL).coerceAtMost(minOf(rect.width(), rect.height()) / 2f).coerceAtLeast(1f)
         s.setInputShader("image", image)
         s.setFloatUniform("origin", rect.left, rect.top)
         s.setFloatUniform("size", rect.width(), rect.height())
         s.setFloatUniform("radius", r)
-        s.setFloatUniform("edge", edge.coerceAtLeast(1f))
-        s.setFloatUniform("refraction", edge * (0.5f + 1.2f * refraction))
+        s.setFloatUniform("edge", edge)
+        s.setFloatUniform("refraction", minOf(pull, edge / BAND_PER_PULL))
         s.setFloatUniform("dispersion", 0.06f)
         s.setFloatUniform("saturation", 1.15f)
         s.setFloatUniform("frost", 14f * density * frost)
@@ -135,6 +140,9 @@ object PanelGlass {
         paint.shader = null
         return true
     }
+
+    /** Band width per unit of pull that keeps the cubic bend free of folds (needs > 3). */
+    const val BAND_PER_PULL = 3.3f
 
     private const val SOURCE = """
         uniform shader image;

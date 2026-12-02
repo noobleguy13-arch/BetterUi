@@ -72,7 +72,8 @@ class LiveGlass {
         s.setFloatUniform("radius", r)
         s.setFloatUniform("edge", edge)
         s.setFloatUniform("reach", 1.2f + 1.4f * refraction)
-        s.setFloatUniform("refraction", edge * (0.4f + 0.8f * refraction))
+        // Capped so the bend never folds back on itself (a mirrored ghost along the rim).
+        s.setFloatUniform("refraction", minOf(edge * (0.4f + 0.8f * refraction), edge / PanelGlass.BAND_PER_PULL))
         s.setFloatUniform("dispersion", 0.08f)
         s.setFloatUniform("dim", dim.coerceIn(0f, 1f))
         s.setFloatUniform("camera", cameraX, cameraY, cameraR)
