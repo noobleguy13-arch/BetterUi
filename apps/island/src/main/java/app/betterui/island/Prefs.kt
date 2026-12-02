@@ -115,6 +115,10 @@ object Prefs {
     const val EV_NAVIGATION = "ev_navigation"
     const val EV_CHARGING = "ev_charging"
     const val EV_FLASHLIGHT = "ev_flashlight"
+    /** Torch fades through its strength steps when it turns on and off. */
+    const val FLASH_FADE = "flash_fade"
+    /** Time per strength step while fading (ms). */
+    const val FLASH_FADE_MS = "flash_fade_ms"
     /** The open island's liquid glass ([ISLAND_GLASS]): its blur, refraction, darkness. */
     const val ISLAND_BLUR = "island_blur"
     const val ISLAND_REFRACT = "island_refract"

@@ -727,6 +727,11 @@ class SetupActivity : Activity() {
             switch(it, "Charging", "Battery level when you plug in", Prefs.EV_CHARGING, true)
             switch(it, "Flashlight", "A card with the beam opens when the torch turns on; slide to change its strength", Prefs.EV_FLASHLIGHT, true)
         }
+        caption(list, "Flashlight fade")
+        card(list) {
+            switch(it, "Fade in and out", "Turning on rises from the lowest strength to the highest; turning off from the card falls back to the lowest first", Prefs.FLASH_FADE, true)
+            slider(it, "Time per step", Prefs.FLASH_FADE_MS, 60, 20, 200, " ms", "Quick", "Slow")
+        }
         card(list) {
             slider(it, "Keep notifications open for", Prefs.EV_DURATION, 4, 2, 8, " s")
         }

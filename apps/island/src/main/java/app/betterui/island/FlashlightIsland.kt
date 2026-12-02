@@ -83,14 +83,11 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             val was = torchOn
             torchOn = enabled
             view?.kick()
-            if (enabled && !was && !ramping && maxLevel > 1 && Build.VERSION.SDK_INT >= 33) {
-                // Turned on (from the tile or anywhere): start dim and rise to its strength.
-                val target = runCatching { camera.getTorchStrengthLevel(cameraId) }.getOrDefault(maxLevel).coerceIn(1, maxLevel)
-                level = target / maxLevel.toFloat()
-                if (target > 1) {
-                    runCatching { camera.turnOnTorchWithStrengthLevel(cameraId, 1) }
-                    ramp(1, target)
-                }
+            if (enabled && !was && !ramping && fade() && maxLevel > 1 && Build.VERSION.SDK_INT >= 33) {
+                // Turned on (from the tile or anywhere): start at the lowest step, rise to the top.
+                level = 1f
+                runCatching { camera.turnOnTorchWithStrengthLevel(cameraId, 1) }
+                ramp(1, maxLevel)
             }
             if (!enabled) {
                 handler.removeCallbacks(rampTick)
@@ -220,7 +217,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             }
             rampStep += if (rampTo > rampStep) 1 else -1
             runCatching { camera.turnOnTorchWithStrengthLevel(id, rampStep) }
-            handler.postDelayed(this, RAMP_MS)
+            handler.postDelayed(this, prefs.getInt(Prefs.FLASH_FADE_MS, 60).coerceIn(20, 200).toLong())
         }
     }
 
@@ -238,11 +235,20 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         handler.post(rampTick)
     }
 
-    /** Fades the torch down through its steps, then turns it off. */
+    private fun fade() = prefs.getBoolean(Prefs.FLASH_FADE, true)
+
+    /** Fades the torch down through its steps to the lowest, then turns it off. */
     private fun fadeOff() {
         val id = torchId ?: return
         val now = (level * maxLevel).toInt().coerceIn(1, maxLevel)
-        ramp(now, 1) { runCatching { camera.setTorchMode(id, false) } }
+        if (!fade()) {
+            runCatching { camera.setTorchMode(id, false) }
+            return
+        }
+        ramp(now, 1) {
+            level = 1f / maxLevel
+            runCatching { camera.setTorchMode(id, false) }
+        }
     }
 
     @SuppressLint("ViewConstructor")
@@ -594,7 +600,5 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
 
     private companion object {
         const val CLOSE_MS = 3500L
-        /** Time per torch strength step while fading. */
-        const val RAMP_MS = 45L
     }
 }
