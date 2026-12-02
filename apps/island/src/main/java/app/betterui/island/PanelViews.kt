@@ -56,6 +56,7 @@ object PanelStyle {
         islandBlur = p.getInt(Prefs.ISLAND_BLUR, 60) / 100f
         islandDim = p.getInt(Prefs.ISLAND_DIM, 45) / 100f
         islandGlassCompact = p.getString(Prefs.ISLAND_GLASS_WHERE, Prefs.GLASS_OPEN) == Prefs.GLASS_ALWAYS
+        CaptureHub.maxFps = (p.getString(Prefs.GLASS_FPS, "60")?.toIntOrNull() ?: 60).coerceIn(30, 120)
         val opacity = p.getInt(Prefs.PANEL_GLASS, 15).coerceIn(0, 100)
         surface = Color.argb((255 * opacity / 100f).toInt(), 0, 0, 0)
         refraction = p.getInt(Prefs.PANEL_REFRACTION, 50) / 100f

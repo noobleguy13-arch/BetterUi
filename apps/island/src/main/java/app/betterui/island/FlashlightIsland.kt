@@ -82,7 +82,20 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             if (cameraId != torchId) return
             val was = torchOn
             torchOn = enabled
-            view?.invalidate()
+            view?.kick()
+            if (enabled && !was && !ramping && maxLevel > 1 && Build.VERSION.SDK_INT >= 33) {
+                // Turned on (from the tile or anywhere): start dim and rise to its strength.
+                val target = runCatching { camera.getTorchStrengthLevel(cameraId) }.getOrDefault(maxLevel).coerceIn(1, maxLevel)
+                level = target / maxLevel.toFloat()
+                if (target > 1) {
+                    runCatching { camera.turnOnTorchWithStrengthLevel(cameraId, 1) }
+                    ramp(1, target)
+                }
+            }
+            if (!enabled) {
+                handler.removeCallbacks(rampTick)
+                ramping = false
+            }
             if (enabled && !was && Prefs.master(prefs) && prefs.getBoolean(Prefs.EV_FLASHLIGHT, true)) show()
             if (enabled && !isOn) {
                 isOn = true
@@ -102,7 +115,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
 
         override fun onTorchStrengthLevelChanged(cameraId: String, newStrengthLevel: Int) {
             if (cameraId != torchId || maxLevel <= 1) return
-            if (view?.dragging != true) level = newStrengthLevel / maxLevel.toFloat()
+            if (view?.dragging != true && !ramping) level = newStrengthLevel / maxLevel.toFloat()
             view?.invalidate()
         }
     }
@@ -167,6 +180,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             fitInsetsTypes = 0
         }
+        v.winX = lp.x
         v.originX = px - lp.x
         v.originY = py
         v.originR = pr
@@ -177,6 +191,8 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
     }
 
     private fun setLevel(f: Float) {
+        handler.removeCallbacks(rampTick)
+        ramping = false
         level = f.coerceIn(0.05f, 1f)
         lastLevelAt = SystemClock.uptimeMillis()
         val id = torchId ?: return
@@ -186,6 +202,49 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         }
     }
 
+    // ---- fade in / fade out -----------------------------------------------------------------
+    // The torch has only the strength steps the phone reports (5 on a Galaxy S23+), so a fade
+    // walks through them quickly; the card's beam fades smoothly on top of that.
+    private var ramping = false
+    private var rampStep = 0
+    private var rampTo = 0
+    private var rampDone: (() -> Unit)? = null
+    private val rampTick = object : Runnable {
+        override fun run() {
+            val id = torchId ?: return
+            if (rampStep == rampTo) {
+                ramping = false
+                rampDone?.invoke()
+                rampDone = null
+                return
+            }
+            rampStep += if (rampTo > rampStep) 1 else -1
+            runCatching { camera.turnOnTorchWithStrengthLevel(id, rampStep) }
+            handler.postDelayed(this, RAMP_MS)
+        }
+    }
+
+    private fun ramp(from: Int, to: Int, done: (() -> Unit)? = null) {
+        handler.removeCallbacks(rampTick)
+        if (maxLevel <= 1 || Build.VERSION.SDK_INT < 33 || from == to) {
+            ramping = false
+            done?.invoke()
+            return
+        }
+        ramping = true
+        rampStep = from
+        rampTo = to
+        rampDone = done
+        handler.post(rampTick)
+    }
+
+    /** Fades the torch down through its steps, then turns it off. */
+    private fun fadeOff() {
+        val id = torchId ?: return
+        val now = (level * maxLevel).toInt().coerceIn(1, maxLevel)
+        ramp(now, 1) { runCatching { camera.setTorchMode(id, false) } }
+    }
+
     @SuppressLint("ViewConstructor")
     private inner class CardView(private val cardW: Int, private val cardH: Int, private val top: Float) :
         View(service), Choreographer.FrameCallback {
@@ -193,6 +252,8 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         var originY = 0f
         var originR = 0f
         var dragging = false
+        /** Drawn strength (0 = off), easing towards the torch's. */
+        private var disp = 0f
         private val open = Spring(0f, stiffness = 380f, dampingRatio = 0.72f, epsilon = 0.002f)
         private var closing = false
         private var last = 0L
@@ -211,6 +272,19 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         private var waiting: (() -> Unit)? = null
         private val snapOwner = Any()
         private val rimShader = GlassShader()
+        private val liveGlass = LiveGlass()
+        /** Where the island was (card coords) when [snap] was taken; it is in that frame. */
+        private val snapSelf = RectF()
+        var winX = 0
+
+        private fun markSelf() {
+            if (!service.islandRectOnScreen(snapSelf)) {
+                snapSelf.setEmpty()
+                return
+            }
+            // The window sits at (winX, 0); it may not be laid out yet when this runs.
+            snapSelf.offset(-winX.toFloat(), 0f)
+        }
 
         init {
             open.target = 1f
@@ -221,6 +295,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         private fun grabGlass() {
             if (!wantGlass() || snap != null || waiting != null) return
             CaptureHub.frame?.let { f ->
+                markSelf()
                 snap = runCatching { f.copy(android.graphics.Bitmap.Config.ARGB_8888, false) }.getOrNull()?.let { PanelGlass.soften(it) }
                 if (snap != null) {
                     invalidate()
@@ -234,6 +309,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
                     if (waiting !== this) return
                     waiting = null
                     val f = CaptureHub.frame ?: return
+                    markSelf()
                     snap = runCatching { f.copy(android.graphics.Bitmap.Config.ARGB_8888, false) }.getOrNull()?.let { PanelGlass.soften(it) }
                     invalidate()
                 }
@@ -260,12 +336,18 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             Choreographer.getInstance().postFrameCallback(this)
         }
 
+        /** Runs the frame loop again (the drawn strength fades to the torch's). */
+        fun kick() {
+            Choreographer.getInstance().removeFrameCallback(this)
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+
         fun reopen() {
             closing = false
             open.target = 1f
             handler.removeCallbacks(autoClose)
             if (!dragging) handler.postDelayed(autoClose, CLOSE_MS)
-            Choreographer.getInstance().postFrameCallback(this)
+            kick()
         }
 
         fun close() {
@@ -273,14 +355,18 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             closing = true
             open.target = 0f
             handler.removeCallbacks(autoClose)
-            Choreographer.getInstance().postFrameCallback(this)
+            kick()
         }
 
         override fun doFrame(frameTimeNanos: Long) {
             val now = SystemClock.uptimeMillis()
             val dt = if (last == 0L) 0.016f else ((now - last) / 1000f).coerceAtMost(0.05f)
             last = now
-            val moving = open.step(dt)
+            // The drawn strength glides to the torch's, so on, off and every step fade.
+            val want = if (torchOn) level else 0f
+            disp += (want - disp) * (dt * 9f).coerceAtMost(1f)
+            if (kotlin.math.abs(want - disp) < 0.003f) disp = want
+            val moving = open.step(dt) or (disp != want)
             invalidate()
             if (closing && open.value <= 0.01f) {
                 runCatching { wm.removeViewImmediate(this) }
@@ -320,7 +406,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
                     if (!dragging && e.actionMasked == MotionEvent.ACTION_UP) {
                         // Tap on the phone: torch off.
                         if (e.y > top + cardH * 0.62f) {
-                            torchId?.let { id -> runCatching { camera.setTorchMode(id, false) } }
+                            fadeOff()
                             performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                         }
                     }
@@ -346,8 +432,16 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             clip.reset()
             clip.addRoundRect(rect, r, r, Path.Direction.CW)
             canvas.clipPath(clip)
-            val glass = wantGlass() && snap != null &&
-                PanelGlass.drawBody(canvas, this, rect, r, PanelStyle.refract * 0.5f, PanelStyle.glassDim, from = snap)
+            // Live glass: the rim bends in the screen around the card, fresh every frame; the
+            // middle is the screen from just before the card opened, never sampling where our
+            // own island was then (no ghost of it).
+            val glass = wantGlass() && snap != null && (
+                liveGlass.draw(
+                    canvas, this, rect, r, CaptureHub.frame, snap, originX, originY, originR,
+                    PanelStyle.refract * 0.5f, PanelStyle.glassDim,
+                    stillSelf = snapSelf.takeUnless { it.isEmpty }, stillSelfRadius = snapSelf.height() / 2f,
+                ) || PanelGlass.drawBody(canvas, this, rect, r, PanelStyle.refract * 0.5f, PanelStyle.glassDim, from = snap)
+            )
             // Over glass the dark body thins out so the screen shows through, like the panel.
             paint.shader = if (glass) {
                 LinearGradient(0f, top, 0f, top + h, 0x66060608, 0x99141418.toInt(), Shader.TileMode.CLAMP)
@@ -368,8 +462,8 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             val lensGap = 19f * dp
             val flashX = lensX + 19f * dp
             val flashY = lensY0
-            val on = torchOn
-            val lv = if (on) level else 0f
+            val lv = disp
+            val on = lv > 0.01f
 
             // Beam: a cone out of the flash that reaches higher and burns brighter with the level,
             // so it moves up and down with the finger.
@@ -500,5 +594,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
 
     private companion object {
         const val CLOSE_MS = 3500L
+        /** Time per torch strength step while fading. */
+        const val RAMP_MS = 45L
     }
 }

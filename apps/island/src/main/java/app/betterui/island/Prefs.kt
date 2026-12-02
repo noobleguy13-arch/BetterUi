@@ -121,6 +121,8 @@ object Prefs {
     const val ISLAND_DIM = "island_dim"
     /** Where the pill is glass: only open ([GLASS_OPEN]) or also the small pill's sides ([GLASS_ALWAYS]). */
     const val ISLAND_GLASS_WHERE = "island_glass_where"
+    /** How often the live glass refreshes from the screen capture: "60", "90" or "120" fps. */
+    const val GLASS_FPS = "glass_fps"
     const val GLASS_OPEN = "open"
     const val GLASS_ALWAYS = "always"
     const val EV_DURATION = "ev_duration"

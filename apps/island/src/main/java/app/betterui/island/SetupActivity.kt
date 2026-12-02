@@ -683,6 +683,10 @@ class SetupActivity : Activity() {
                     it, "Glass on", Prefs.ISLAND_GLASS_WHERE, Prefs.GLASS_OPEN,
                     listOf(Prefs.GLASS_OPEN to "The open island", Prefs.GLASS_ALWAYS to "Also the small pill: black over the camera, glass towards the sides"),
                 )
+                choice(
+                    it, "Live glass refresh rate", Prefs.GLASS_FPS, "60",
+                    listOf("60" to "60 fps (saves battery)", "90" to "90 fps", "120" to "120 fps (needs the screen at 120 Hz)"),
+                )
                 captureButton(it)
                 nav(it, "Glass style", "Same glass as the quick panel: blur, refraction, reflection, rim and shadow") { open(::panelPage) }
             }

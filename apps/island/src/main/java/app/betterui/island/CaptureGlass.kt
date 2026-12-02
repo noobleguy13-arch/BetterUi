@@ -69,6 +69,14 @@ object CaptureHub {
 
     val running get() = projection != null
 
+    /**
+     * Live glass refresh cap (frames a second). Android sends a capture frame each time the screen
+     * changes, at most at the display's refresh rate (120 on a 120 Hz panel), so higher only helps
+     * while the phone runs at that rate.
+     */
+    @Volatile var maxFps = 60
+    private var lastPost = 0L
+
     private val listeners = mutableSetOf<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
     private var thread: HandlerThread? = null
@@ -122,7 +130,14 @@ object CaptureHub {
                 while (held.size > HELD) runCatching { held.removeLast().close() }
             }
             frame = bmp
-            if (wanted) main.post { listeners.toList().forEach { it() } }
+            if (wanted) {
+                val now = android.os.SystemClock.uptimeMillis()
+                // A little slack so a 120 Hz screen isn't cut to 60 by frame timing jitter.
+                if (now - lastPost >= 1000L / maxFps.coerceAtLeast(1) - 2L) {
+                    lastPost = now
+                    main.post { listeners.toList().forEach { it() } }
+                }
+            }
         }, handler)
         display = try {
             mp.createVirtualDisplay(

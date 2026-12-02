@@ -41,6 +41,12 @@ class LiveGlass {
         refraction: Float, dim: Float,
         /** 0..1: how far the glass reaches in from the rim; 1 makes the whole shape rim glass. */
         fullRim: Float = 0f,
+        /**
+         * Where our own overlay was on screen when [still] was taken (local coords), or null.
+         * The middle never samples inside it, so the island doesn't show itself (no ghost).
+         */
+        stillSelf: RectF? = null,
+        stillSelfRadius: Float = 0f,
     ): Boolean {
         if (live == null || Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated) return false
         val s = shader ?: try {
@@ -76,7 +82,17 @@ class LiveGlass {
         s.setFloatUniform("refraction", minOf(edge * (0.4f + 0.8f * refraction), edge / PanelGlass.BAND_PER_PULL))
         s.setFloatUniform("dispersion", 0.08f)
         s.setFloatUniform("dim", dim.coerceIn(0f, 1f))
-        s.setFloatUniform("camera", cameraX, cameraY, cameraR)
+        s.setFloatUniform("camera", cameraX, cameraY, cameraR.coerceAtLeast(0.5f))
+        // Out past the glass's own shadow and glow, which the capture records too.
+        val margin = 12f * density
+        s.setFloatUniform("margin", margin)
+        if (stillSelf != null && !stillSelf.isEmpty) {
+            s.setFloatUniform("oldRect", stillSelf.left, stillSelf.top, stillSelf.right, stillSelf.bottom)
+            s.setFloatUniform("oldRadius", stillSelfRadius.coerceIn(0f, minOf(stillSelf.width(), stillSelf.height()) / 2f))
+        } else {
+            s.setFloatUniform("oldRect", 0f, 0f, 0f, 0f)
+            s.setFloatUniform("oldRadius", 0f)
+        }
         paint.shader = s
         canvas.drawRoundRect(rect, r, r, paint)
         paint.shader = null
@@ -97,6 +113,17 @@ class LiveGlass {
             uniform float dispersion;
             uniform float dim;
             uniform float3 camera;
+            uniform float margin;
+            uniform float4 oldRect;
+            uniform float oldRadius;
+
+            // Signed distance to the rounded rect where our overlay was in the still frame.
+            float oldShape(float2 p) {
+                float2 c = (oldRect.xy + oldRect.zw) * 0.5;
+                float2 hs = (oldRect.zw - oldRect.xy) * 0.5;
+                float2 q = abs(p - c) - hs + oldRadius;
+                return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - oldRadius;
+            }
 
             float corner(float2 a, float r) {
                 float2 q = r - a;
@@ -130,7 +157,7 @@ class LiveGlass {
                 // Rim: the live screen just outside the glass, pulled in. Depth into the glass
                 // maps to distance out from it, so the surroundings wrap around the edge.
                 float depth = max(-d, 0.0);
-                float2 out = coord + normal * (2.0 + depth * reach);
+                float2 out = coord + normal * (margin + depth * reach);
                 half3 rim;
                 rim.r = live.eval(out + normal * depth * dispersion * 4.0).r;
                 rim.g = live.eval(out).g;
@@ -138,6 +165,18 @@ class LiveGlass {
 
                 // Middle: the screen as the island opened, bent inwards towards the rim.
                 float2 inward = coord - normal * refraction * bend;
+                // The still frame has our own overlay in it where it was then: step out of it.
+                if (oldRect.z > oldRect.x) {
+                    float od = oldShape(inward);
+                    if (od < margin) {
+                        float2 g = float2(
+                            oldShape(inward + e.xy) - oldShape(inward - e.xy),
+                            oldShape(inward + e.yx) - oldShape(inward - e.yx)
+                        );
+                        g = g / max(length(g), 0.0001);
+                        inward += g * (margin - od);
+                    }
+                }
                 half3 mid = hasStill > 0.5 ? still.eval(inward).rgb : half3(0.0);
 
                 half w = half(smoothstep(0.0, 1.0, band));

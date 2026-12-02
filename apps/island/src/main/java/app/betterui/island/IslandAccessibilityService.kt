@@ -197,6 +197,21 @@ class IslandAccessibilityService : AccessibilityService() {
     private var flashlight: FlashlightIsland? = null
 
     /** The camera punch's centre and radius on screen, for things that grow out of it. */
+    private val islandLoc = IntArray(2)
+
+    /** Where the island (pill and side punches) is on screen; false when it isn't shown. */
+    fun islandRectOnScreen(out: android.graphics.RectF): Boolean {
+        val v = island ?: return false
+        if (!v.isAttachedToWindow) return false
+        v.pill.bounds(out)
+        val half = v.visualR * 4f + 18 * dp
+        val around = android.graphics.RectF(v.punchX - half, v.punchY - v.visualR * 1.8f, v.punchX + half, v.punchY + v.visualR * 1.8f)
+        if (out.width() <= 0f || out.height() <= 0f) out.set(around) else out.union(around)
+        v.getLocationOnScreen(islandLoc)
+        out.offset(islandLoc[0].toFloat(), islandLoc[1].toFloat())
+        return true
+    }
+
     fun punchInfo(): Triple<Float, Float, Float> {
         val v = island ?: return Triple(resources.displayMetrics.widthPixels / 2f, 14 * dp, 11 * dp)
         return Triple(v.punchX, v.punchY, v.visualR)

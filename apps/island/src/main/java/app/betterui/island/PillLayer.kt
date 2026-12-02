@@ -293,9 +293,22 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         val wantGlass = glassAmt > 0f && PanelStyle.islandGlass && CaptureHub.running
         if (wantGlass && playerSnap == null && playerWaiting == null) grabPlayerGlass()
         var glassDrawn = false
+        if (!wantGlass) setLive(false)
         if (wantGlass) {
             canvas.saveLayerAlpha(rect, (255 * glassAmt).toInt())
-            glassDrawn = PanelGlass.drawBody(canvas, host, rect, radius, PanelStyle.refract * 0.5f, PanelStyle.glassDim, from = playerSnap)
+            // Live: the rim (and the whole small pill) bends in the screen around the island,
+            // fresh every capture frame; only the open island's middle uses the frame taken as
+            // it opened. Nothing is sampled where our own island is in the capture, so it never
+            // shows a copy of itself.
+            glassDrawn = liveGlassShader.draw(
+                canvas, host, rect, radius, CaptureHub.frame, playerSnap, host.punchX, host.punchY, pr,
+                PanelStyle.refract * 0.5f, PanelStyle.glassDim,
+                fullRim = 1f - open, stillSelf = snapSelf, stillSelfRadius = snapSelf.height() / 2f,
+            )
+            setLive(glassDrawn)
+            if (!glassDrawn) {
+                glassDrawn = PanelGlass.drawBody(canvas, host, rect, radius, PanelStyle.refract * 0.5f, PanelStyle.glassDim, from = playerSnap)
+            }
             if (glassDrawn) {
                 // Black over the camera: a hard core that fades out into the glass sideways.
                 val core = pr + 9f * dp
@@ -388,13 +401,26 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     // The screen as the island opened (the glass's middle). The capture records our own window,
     // so the middle can't be live; see LiveGlass.
     private var playerSnap: Bitmap? = null
+    /** Where the island itself was when [playerSnap] was taken (it is in that frame). */
+    private val snapSelf = RectF()
     private var playerWaiting: (() -> Unit)? = null
+
+    private fun markSelf() {
+        bounds(tmpSelf)
+        if (snapSelf.isEmpty) snapSelf.set(tmpSelf) else snapSelf.union(tmpSelf)
+        // The side punches (art, visualizer) sit around the camera too.
+        val half = host.visualR * 4f + 18f * dp
+        snapSelf.union(host.punchX - half, host.punchY - host.visualR * 1.8f, host.punchX + half, host.punchY + host.visualR * 1.8f)
+    }
+    private val tmpSelf = RectF()
     private val snapOwner = Any()
 
     private fun grabPlayerGlass() {
         dropPlayerGlass()
         if (!CaptureHub.running || !PanelStyle.islandGlass) return
         // Use the newest frame at once; on a still screen no new one comes until something moves.
+        snapSelf.setEmpty()
+        markSelf()
         CaptureHub.frame?.let { f ->
             playerSnap = runCatching { f.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()?.let { PanelGlass.soften(it) }
             if (playerSnap != null) {
@@ -409,6 +435,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
                 if (playerWaiting !== this) return
                 playerWaiting = null
                 val f = CaptureHub.frame ?: return
+                markSelf()
                 playerSnap = runCatching { f.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()?.let { PanelGlass.soften(it) }
                 host.invalidate()
             }
