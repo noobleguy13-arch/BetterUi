@@ -35,7 +35,7 @@ import kotlin.math.sin
 /**
  * The flashlight card: when the torch turns on (from the quick panel, Quick Settings or a quick
  * action), a black card grows out of the camera punch. A beam fans out of the top of a phone,
- * with a little rainbow at its edges. Slide across the card to change the beam's strength (on
+ * with a little rainbow at its edges. Slide up or down on the card to change the beam's strength (on
  * phones that allow torch levels); tap the phone to turn the torch off. It folds back into the
  * punch after a few seconds; the torch stays on.
  */
@@ -306,11 +306,12 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
                     handler.removeCallbacks(autoClose)
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = e.x - downX
-                    if (!dragging && abs(dx) > 8 * dp) dragging = true
+                    // Up for brighter, down for dimmer.
+                    val dy = downY - e.y
+                    if (!dragging && abs(dy) > 8 * dp) dragging = true
                     if (dragging) {
                         val before = (level * 10).toInt()
-                        setLevel(downLevel + dx / (cardW * 0.7f))
+                        setLevel(downLevel + dy / (cardH * 0.6f))
                         if ((level * 10).toInt() != before) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         invalidate()
                     }
