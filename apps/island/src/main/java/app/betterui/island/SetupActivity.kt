@@ -180,6 +180,10 @@ class SetupActivity : Activity() {
         }
         header.addView(IslandPreview(this), LinearLayout.LayoutParams(-1, -2))
         header.addView(text("BetterUI Core", 32f, 400, Color.WHITE).apply { gravity = Gravity.CENTER })
+        header.addView(text("by SuleTech and S23_hype", 12.5f, 400, 0x80FFFFFF.toInt()).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, px(2f), 0, 0)
+        })
         header.addView(text(statusLine(), 15f, 400, OneUi.SECONDARY).apply {
             gravity = Gravity.CENTER
             setPadding(0, (8 * dp).toInt(), 0, 0)
