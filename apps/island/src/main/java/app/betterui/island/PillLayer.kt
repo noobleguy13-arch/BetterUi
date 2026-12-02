@@ -55,6 +55,18 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     var glass = false
     var refraction = 0.5f
     var flashMs = 4000L
+    /** Pill style with "always show": an empty pill rests around the camera. */
+    var restPill = false
+        set(v) {
+            if (field == v) return
+            field = v
+            retarget()
+        }
+    /** Resting pill length (px), height scale, and nudge from the camera (px). */
+    var restW = 0f
+    var heightScale = 1f
+    var offX = 0f
+    var offY = 0f
 
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -81,7 +93,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     // ---- geometry ----------------------------------------------------------------------------
 
     private val pr get() = host.visualR
-    private val compactH get() = pr * 2f + 9f * dp
+    private val compactH get() = (pr * 2f + 9f * dp) * heightScale
+    private val restWidth get() = maxOf(restW, compactH)
     private val compactW get() = pr * 2f + 2f * maxOf(compactH + 14f * dp, 64f * dp)
     private val expandedW get() = host.width.coerceAtLeast(1) - 22f * dp
     private fun expandedH(c: Content) = when (c) {
@@ -157,8 +170,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         }
         if (c == null) {
             expanded = false
-            w.target = pr * 2f
-            h.target = pr * 2f
+            w.target = if (restPill) restWidth else pr * 2f
+            h.target = if (restPill) compactH else pr * 2f
             fade.target = 0f
         } else {
             w.target = if (expanded) expandedW else compactW
@@ -168,8 +181,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         if (w.value == 0f) {
             w.snapTo(pr * 2f)
             h.snapTo(pr * 2f)
-            w.target = if (c == null) pr * 2f else if (expanded) expandedW else compactW
-            h.target = if (c == null) pr * 2f else if (expanded) expandedH(c) else compactH
+            w.target = if (c == null) (if (restPill) restWidth else pr * 2f) else if (expanded) expandedW else compactW
+            h.target = if (c == null) (if (restPill) compactH else pr * 2f) else if (expanded) expandedH(c) else compactH
         }
         host.onTargetsChanged?.invoke()
         host.kick()
@@ -187,8 +200,12 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     fun bounds(out: RectF) {
         val ww = w.value.coerceAtLeast(0f)
         val hh = h.value.coerceAtLeast(0f)
-        val top = if (hh <= compactH) host.punchY - hh / 2f else host.punchY - compactH / 2f
-        out.set(host.punchX - ww / 2f, top, host.punchX + ww / 2f, top + hh)
+        // Position nudge only while small: the open island stays centred under the camera.
+        val small = ((compactH * 1.6f - hh) / (compactH * 0.6f)).coerceIn(0f, 1f)
+        val cx = host.punchX + offX * small
+        val cy = host.punchY + offY * small
+        val top = if (hh <= compactH) cy - hh / 2f else cy - compactH / 2f
+        out.set(cx - ww / 2f, top, cx + ww / 2f, top + hh)
     }
 
     fun touchRect(out: Rect) {
@@ -314,7 +331,18 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             clip.reset()
             clip.addRoundRect(rect, radius, radius, Path.Direction.CW)
             canvas.clipPath(clip)
-            canvas.drawCircle(host.punchX, host.punchY, pr + 7f * dp, camPaint)
+            // Solid over the camera itself, then a long soft fade into the glass, so it reads as
+            // the camera's dark housing rather than a cut-out disc.
+            val solid = pr + 3f * dp
+            val reach = pr + 30f * dp
+            camPaint.shader = android.graphics.RadialGradient(
+                host.punchX, host.punchY, reach,
+                intArrayOf(Color.BLACK, Color.BLACK, Color.argb(150, 0, 0, 0), Color.argb(40, 0, 0, 0), Color.TRANSPARENT),
+                floatArrayOf(0f, solid / reach, (solid / reach + 1f) / 2f - 0.1f, 0.8f, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+            canvas.drawCircle(host.punchX, host.punchY, reach, camPaint)
+            camPaint.shader = null
             canvas.restore()
         }
 

@@ -206,6 +206,9 @@ class SetupActivity : Activity() {
                 it, "Style", Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH,
                 listOf(Prefs.STYLE_PUNCH to "Camera punches", Prefs.STYLE_PILL to "Pill"),
             )
+            if (prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) {
+                nav(it, "Pill size and position", if (prefs.getBoolean(Prefs.PILL_ALWAYS, true)) "Always shown · ${prefs.getInt(Prefs.PILL_WIDTH, 104)} dp long" else "Only when something is on") { open(::pillPage) }
+            }
         }
         card(list) {
             nav(it, "Look", "Colours, album art, liquid glass, refraction", Icons.PALETTE) { open(::lookPage) }
@@ -767,6 +770,32 @@ class SetupActivity : Activity() {
             }
         }
         tip(list, "While this page is open, a green ring shows the edge of the punch BetterUi draws and a red crosshair marks its centre, so you can line it up even on a black background. With a bigger punch, the orange ring is the calibrated camera hole. Changes show right away.")
+        return scroll(list)
+    }
+
+    /** Pill style: keep it on screen, and its size and position around the camera. */
+    private fun pillPage(): View {
+        val list = pageList()
+        titleBar(list, "Pill")
+        previewCard(list)
+        card(list) {
+            switch(it, "Always show the pill", "It rests around the camera even with nothing playing", Prefs.PILL_ALWAYS, true)
+        }
+        caption(list, "Size")
+        card(list) {
+            slider(it, "Length", Prefs.PILL_WIDTH, 104, 60, 200, " dp", "Short", "Long")
+            slider(it, "Height", Prefs.PILL_HEIGHT, 100, 80, 140, "%", "Slim", "Tall")
+        }
+        caption(list, "Position")
+        card(list) {
+            slider(it, "Left / right", Prefs.PILL_X, 0, -24, 24, " dp")
+            slider(it, "Up / down", Prefs.PILL_Y, 0, -10, 10, " dp")
+            button(it, "Reset size and position") {
+                prefs.edit().putInt(Prefs.PILL_WIDTH, 104).putInt(Prefs.PILL_HEIGHT, 100).putInt(Prefs.PILL_X, 0).putInt(Prefs.PILL_Y, 0).apply()
+                show(stack[stack.size - 1], 0)
+            }
+        }
+        tip(list, "Changes show on the real pill right away. Keep the camera inside the pill so it stays hidden; moving it far to one side can uncover the camera hole. The open island always centres under the camera.")
         return scroll(list)
     }
 

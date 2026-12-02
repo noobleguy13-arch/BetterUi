@@ -166,6 +166,11 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         pill.glass = false
         pill.refraction = refraction
         pill.flashMs = p.getInt(Prefs.EV_DURATION, 4) * 1000L
+        pill.restW = p.getInt(Prefs.PILL_WIDTH, 104) * dp
+        pill.heightScale = p.getInt(Prefs.PILL_HEIGHT, 100) / 100f
+        pill.offX = p.getInt(Prefs.PILL_X, 0) * dp
+        pill.offY = p.getInt(Prefs.PILL_Y, 0) * dp
+        pill.retarget()
         onGeometryChanged()
         invalidate()
     }

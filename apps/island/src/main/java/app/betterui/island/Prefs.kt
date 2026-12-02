@@ -168,6 +168,12 @@ object Prefs {
     const val BIG_MAIN = "big_main_camera"
     /** Set once the first-start welcome has been finished. */
     const val WELCOME_DONE = "welcome_done"
+    // Pill style: always-on pill, its size and position.
+    const val PILL_ALWAYS = "pill_always"
+    const val PILL_WIDTH = "pill_width"
+    const val PILL_HEIGHT = "pill_height"
+    const val PILL_X = "pill_x"
+    const val PILL_Y = "pill_y"
     // The app's own look (Customize).
     const val APP_ACCENT = "app_accent"
     const val APP_BG = "app_bg"

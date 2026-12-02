@@ -466,9 +466,17 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             if (wantGlass() && snap != null) {
                 canvas.save()
                 canvas.clipPath(clip)
+                // Solid over the camera, then a long soft fade into the glass.
+                val solid = originR + 3f * dp
+                val reach = originR + 34f * dp
+                paint.shader = RadialGradient(
+                    originX, originY, reach,
+                    intArrayOf(Color.BLACK, Color.BLACK, Color.argb(150, 0, 0, 0), Color.argb(40, 0, 0, 0), Color.TRANSPARENT),
+                    floatArrayOf(0f, solid / reach, (solid / reach + 1f) / 2f - 0.1f, 0.8f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawCircle(originX, originY, reach, paint)
                 paint.shader = null
-                paint.color = Color.BLACK
-                canvas.drawCircle(originX, originY, originR + 7f * dp, paint)
                 canvas.restore()
             }
             if (wantGlass() && snap != null &&

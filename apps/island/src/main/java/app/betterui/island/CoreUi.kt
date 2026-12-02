@@ -295,7 +295,7 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
         super.onDetachedFromWindow()
     }
 
-    private fun restW() = if (prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) 104f else 30f
+    private fun restW() = if (prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) prefs.getInt(Prefs.PILL_WIDTH, 104).toFloat() else 30f
 
     private fun target(s: Int) {
         val (tw, th) = when (s) {

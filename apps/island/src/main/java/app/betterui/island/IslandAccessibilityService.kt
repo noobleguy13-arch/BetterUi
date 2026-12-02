@@ -653,12 +653,14 @@ class IslandAccessibilityService : AccessibilityService() {
         )
         val pillStyle = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
         if (pillStyle) {
-            // Pill style: music lives in the pill.
+            // Pill style: music lives in the pill, which can rest around the camera all the time.
             view.setActive(false)
+            view.pill.restPill = enabled && prefs.getBoolean(Prefs.PILL_ALWAYS, true)
             view.pill.setMusicLive(show)
         } else {
             // Camera punch style: the punches carry music; an event in the pill takes over for a moment.
             view.pill.setMusicLive(false)
+            view.pill.restPill = false
             view.setActive((show || actionShow || always) && !view.pill.hasEvent)
         }
         if (!enabled) view.pill.setLive(null)
