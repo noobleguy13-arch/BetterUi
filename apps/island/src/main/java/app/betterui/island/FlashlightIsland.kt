@@ -169,6 +169,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         }
         v.originX = px - lp.x
         v.originY = py
+        v.originR = pr
         if (runCatching { wm.addView(v, lp) }.isFailure) return
         view = v
         handler.removeCallbacks(autoClose)
@@ -190,6 +191,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         View(service), Choreographer.FrameCallback {
         var originX = 0f
         var originY = 0f
+        var originR = 0f
         var dragging = false
         private val open = Spring(0f, stiffness = 380f, dampingRatio = 0.72f, epsilon = 0.002f)
         private var closing = false
@@ -459,6 +461,15 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             canvas.save()
             canvas.scale(s, s, originX, originY)
             rect.set(0f, top, w, top + h)
+            // Over glass, pure black around the camera so the real hole disappears into it.
+            if (wantGlass() && snap != null) {
+                canvas.save()
+                canvas.clipPath(clip)
+                paint.shader = null
+                paint.color = Color.BLACK
+                canvas.drawCircle(originX, originY, originR + 7f * dp, paint)
+                canvas.restore()
+            }
             if (wantGlass() && snap != null &&
                 rimShader.draw(canvas, rect, r, dp, PanelStyle.rim, PanelStyle.reflect, PanelStyle.shadow, PanelStyle.refract)
             ) {

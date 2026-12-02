@@ -281,8 +281,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             glassDrawn = PanelGlass.drawBody(canvas, host, rect, radius, PanelStyle.refract * 0.5f, PanelStyle.glassDim, from = playerSnap)
             if (glassDrawn) {
                 // Black over the camera: a hard core that fades out into the glass sideways.
-                val core = pr * (if (open < 1f && PanelStyle.islandGlassCompact) 1.25f else 1.05f)
-                val reach = core + (if (PanelStyle.islandGlassCompact) 46f else 26f) * dp * (1f - 0.4f * open)
+                val core = pr + 9f * dp
+                val reach = core + (if (PanelStyle.islandGlassCompact) 46f else 30f) * dp * (1f - 0.3f * open)
                 camPaint.shader = android.graphics.RadialGradient(
                     host.punchX, host.punchY, reach,
                     intArrayOf(Color.BLACK, Color.BLACK, Color.TRANSPARENT),
@@ -303,6 +303,18 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
                 tmp.set(rect.left + 0.5f * dp, rect.top + 0.5f * dp, rect.right - 0.5f * dp, rect.bottom - 0.5f * dp)
                 canvas.drawRoundRect(tmp, radius, radius, rim)
             }
+            canvas.restore()
+        }
+        // Pure OLED black around the camera, on top of the glass and its rim at full strength, so
+        // the real camera hole disappears into it (user screenshot 2026-12-02).
+        if (glassDrawn) {
+            camPaint.shader = null
+            camPaint.color = Color.BLACK
+            canvas.save()
+            clip.reset()
+            clip.addRoundRect(rect, radius, radius, Path.Direction.CW)
+            canvas.clipPath(clip)
+            canvas.drawCircle(host.punchX, host.punchY, pr + 7f * dp, camPaint)
             canvas.restore()
         }
 
