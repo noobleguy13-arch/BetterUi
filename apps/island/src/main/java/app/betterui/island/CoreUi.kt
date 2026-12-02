@@ -138,15 +138,17 @@ class GlassBackdrop(context: Context) : View(context) {
                 }
             }
             else -> {
-                // Night: near black, one soft light from the top in the accent colour, and a quiet
-                // dot grid so the glass has something to bend.
+                // Night: near black with two soft lights in the accent colour (top and lower
+                // right) and a dot grid, so the glass has edges and colour to bend.
                 canvas.drawColor(0xFF050506.toInt())
-                paint.shader = RadialGradient(w * 0.5f, -h * 0.08f, h * 0.62f, AppTheme.withAlpha(accent, 58), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                paint.shader = RadialGradient(w * 0.3f, h * 0.02f, h * 0.55f, AppTheme.withAlpha(accent, 110), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, w, h, paint)
+                paint.shader = RadialGradient(w * 0.95f, h * 0.7f, h * 0.45f, AppTheme.withAlpha(AppTheme.lighten(accent, 0.3f), 80), Color.TRANSPARENT, Shader.TileMode.CLAMP)
                 canvas.drawRect(0f, 0f, w, h, paint)
                 paint.shader = null
-                val step = 22f * dp
-                dots.strokeWidth = 1.6f * dp
-                dots.color = 0x14FFFFFF
+                val step = 20f * dp
+                dots.strokeWidth = 2.4f * dp
+                dots.color = 0x2EFFFFFF
                 var y = step / 2f
                 while (y < h) {
                     var x = step / 2f
@@ -164,7 +166,8 @@ class GlassBackdrop(context: Context) : View(context) {
     private fun renderFrame() {
         if (width == 0 || height == 0) return
         val dm = resources.displayMetrics
-        val scale = 1f / 6f
+        // A third of the screen keeps the dots and edges sharp enough to see them bend.
+        val scale = 1f / 3f
         val bw = (dm.widthPixels * scale).toInt().coerceAtLeast(1)
         val bh = (dm.heightPixels * scale).toInt().coerceAtLeast(1)
         getLocationOnScreen(loc)
@@ -187,6 +190,7 @@ class GlassBackdrop(context: Context) : View(context) {
  * at the top edge.
  */
 class GlassDrawable(private val radius: Float, private val density: Float, private val tint: Int = 0x8C121216.toInt()) : Drawable() {
+    private val rimShader = GlassShader()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val r = RectF()
@@ -198,10 +202,12 @@ class GlassDrawable(private val radius: Float, private val density: Float, priva
         var glass = false
         if (AppTheme.glass && host != null) {
             AppGlass.register(host)
-            glass = PanelGlass.drawBody(canvas, host, r, radius, AppTheme.refraction, 0.2f, AppGlass.frame, frost = 0.4f + AppTheme.frost * 1.6f)
+            glass = PanelGlass.drawBody(canvas, host, r, radius, AppTheme.refraction * 1.6f, 0.12f, AppGlass.frame, frost = 0.2f + AppTheme.frost * 1.4f)
         }
-        fill.color = if (glass) 0x47141418 else tint
+        fill.color = if (glass) 0x2A141418 else tint
         canvas.drawRoundRect(r, radius, radius, fill)
+        // The same lit rim and edge bend as the panel glass.
+        if (glass && rimShader.draw(canvas, r, radius, density, 1f, 1f, 0.6f, 0.6f + AppTheme.refraction)) return
         val sw = 1f * density
         rim.strokeWidth = sw
         rim.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0x4DFFFFFF, 0x0FFFFFFF, 0x1AFFFFFF), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)

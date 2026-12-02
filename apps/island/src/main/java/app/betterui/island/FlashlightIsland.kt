@@ -203,13 +203,58 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         private var downY = 0f
         private var downLevel = 0f
 
+        // Liquid glass, the same as the control panel and the open pill: one frame of the screen
+        // behind the card (screen capture glass), refracted by the panel glass shader.
+        private var snap: android.graphics.Bitmap? = null
+        private var waiting: (() -> Unit)? = null
+        private val snapOwner = Any()
+        private val rimShader = GlassShader()
+
         init {
             open.target = 1f
+        }
+
+        private fun wantGlass() = PanelStyle.islandGlass && CaptureHub.running
+
+        private fun grabGlass() {
+            if (!wantGlass() || snap != null || waiting != null) return
+            CaptureHub.frame?.let { f ->
+                snap = runCatching { f.copy(android.graphics.Bitmap.Config.ARGB_8888, false) }.getOrNull()?.let { PanelGlass.soften(it) }
+                if (snap != null) {
+                    invalidate()
+                    return
+                }
+            }
+            val l = object : () -> Unit {
+                override fun invoke() {
+                    CaptureHub.removeListener(this)
+                    CaptureHub.want(snapOwner, false)
+                    if (waiting !== this) return
+                    waiting = null
+                    val f = CaptureHub.frame ?: return
+                    snap = runCatching { f.copy(android.graphics.Bitmap.Config.ARGB_8888, false) }.getOrNull()?.let { PanelGlass.soften(it) }
+                    invalidate()
+                }
+            }
+            waiting = l
+            CaptureHub.addListener(l)
+            CaptureHub.want(snapOwner, true)
+        }
+
+        override fun onDetachedFromWindow() {
+            waiting?.let {
+                CaptureHub.removeListener(it)
+                CaptureHub.want(snapOwner, false)
+            }
+            waiting = null
+            snap = null
+            super.onDetachedFromWindow()
         }
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
             performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            grabGlass()
             Choreographer.getInstance().postFrameCallback(this)
         }
 
@@ -298,7 +343,14 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             clip.reset()
             clip.addRoundRect(rect, r, r, Path.Direction.CW)
             canvas.clipPath(clip)
-            paint.shader = LinearGradient(0f, top, 0f, top + h, 0xFF060608.toInt(), 0xFF141418.toInt(), Shader.TileMode.CLAMP)
+            val glass = wantGlass() && snap != null &&
+                PanelGlass.drawBody(canvas, this, rect, r, PanelStyle.refract * 0.5f, PanelStyle.glassDim, from = snap)
+            // Over glass the dark body thins out so the screen shows through, like the panel.
+            paint.shader = if (glass) {
+                LinearGradient(0f, top, 0f, top + h, 0x66060608, 0x99141418.toInt(), Shader.TileMode.CLAMP)
+            } else {
+                LinearGradient(0f, top, 0f, top + h, 0xFF060608.toInt(), 0xFF141418.toInt(), Shader.TileMode.CLAMP)
+            }
             canvas.drawRect(rect, paint)
             paint.shader = null
 
@@ -407,6 +459,12 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             canvas.save()
             canvas.scale(s, s, originX, originY)
             rect.set(0f, top, w, top + h)
+            if (wantGlass() && snap != null &&
+                rimShader.draw(canvas, rect, r, dp, PanelStyle.rim, PanelStyle.reflect, PanelStyle.shadow, PanelStyle.refract)
+            ) {
+                canvas.restore()
+                return
+            }
             stroke.strokeWidth = 1.2f * dp
             stroke.color = Color.WHITE
             stroke.shader = LinearGradient(0f, top, 0f, top + h, Color.argb((90 * min(o, 1f)).toInt(), 255, 255, 255), 0x10FFFFFF, Shader.TileMode.CLAMP)
