@@ -285,8 +285,8 @@ class SetupActivity : Activity() {
             appLookRows(c)
         }
         expander(list, "Credits", "Who made this") { c ->
-            step(c, 1, "SuleTech", "TikTok @s23plus_hype2323")
-            step(c, 2, "S23_hype", "TikTok @s23_hype55")
+            step(c, 1, "SuleTech", "The whole app, animations and system integrations, with the help of Claude. TikTok @s23plus_hype2323")
+            step(c, 2, "S23_hype", "The liquid glass framework. TikTok @s23_hype55")
             c.addView(text("Built on Lawnchair and AOSP Launcher3. Open source under GPL-3.0.", 13.5f, 400, OneUi.SECONDARY).apply {
                 setPadding(px(22f), px(4f), px(22f), px(16f))
             })
@@ -1287,8 +1287,8 @@ class SetupActivity : Activity() {
         titleBar(list, "Credits")
         caption(list, "Developers")
         card(list) {
-            nav(it, "SuleTech", "TikTok @s23plus_hype2323") {}
-            nav(it, "S23_hype", "TikTok @s23_hype55") {}
+            nav(it, "SuleTech", "The whole app, animations and system integrations, with the help of Claude · TikTok @s23plus_hype2323") {}
+            nav(it, "S23_hype", "The liquid glass framework · TikTok @s23_hype55") {}
         }
         caption(list, "Built on")
         card(list) {
