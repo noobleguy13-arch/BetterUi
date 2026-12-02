@@ -371,10 +371,11 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             val on = torchOn
             val lv = if (on) level else 0f
 
-            // Beam: a cone out of the flash, wider and brighter with the level.
+            // Beam: a cone out of the flash that reaches higher and burns brighter with the level,
+            // so it moves up and down with the finger.
             if (on && content > 0f) {
-                val spread = Math.toRadians((14f + 30f * lv).toDouble())
-                val reach = h * 0.62f
+                val spread = Math.toRadians(22.0)
+                val reach = h * (0.22f + 0.42f * lv)
                 val t = SystemClock.uptimeMillis() / 900.0
                 for ((i, tint) in intArrayOf(0xFF6FE7FF.toInt(), 0xFFFF6FD8.toInt(), Color.WHITE).withIndex()) {
                     // Two faint coloured cones a hair wider for the rainbow edge, then the white one.
@@ -401,20 +402,22 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
                 paint.shader = null
             }
 
-            // Strength arc with a sun at its end.
+            // Strength bar: vertical, along the right edge, filling from the bottom, with a sun
+            // on top. It moves the same way as the finger.
             if (content > 0f) {
-                val ar = w * 0.36f
-                val acy = top + h * 0.56f
-                rect.set(cx - ar, acy - ar, cx + ar, acy + ar)
-                stroke.strokeWidth = 2f * dp
+                val bx = w - 30f * dp
+                val by0 = top + h * 0.58f
+                val by1 = top + h * 0.2f
                 stroke.shader = null
-                stroke.color = Color.argb((90 * content).toInt(), 255, 255, 255)
-                canvas.drawArc(rect, 215f, 110f, false, stroke)
-                stroke.color = Color.argb((230 * content).toInt(), 255, 255, 255)
-                if (on) canvas.drawArc(rect, 215f, 110f * lv, false, stroke)
-                val end = Math.toRadians(215.0 + 110.0 + 9.0)
-                val sx = cx + (ar * cos(end)).toFloat()
-                val sy = acy + (ar * sin(end)).toFloat()
+                stroke.strokeWidth = 6f * dp
+                stroke.color = Color.argb((70 * content).toInt(), 255, 255, 255)
+                canvas.drawLine(bx, by0, bx, by1, stroke)
+                if (on) {
+                    stroke.color = Color.argb((235 * content).toInt(), 255, 255, 255)
+                    canvas.drawLine(bx, by0, bx, by0 + (by1 - by0) * lv.coerceIn(0.02f, 1f), stroke)
+                }
+                val sx = bx
+                val sy = by1 - 16f * dp
                 stroke.strokeWidth = 1.4f * dp
                 stroke.color = Color.argb((200 * content).toInt(), 255, 255, 255)
                 canvas.drawCircle(sx, sy, 3.6f * dp, stroke)
