@@ -88,13 +88,24 @@ class GlassBackdrop(context: Context) : View(context) {
         invalidate()
     }
 
+    // Each frame, glass cards that moved re-sample what is behind them (see AppGlass.track).
+    private val tracker = object : android.view.Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!isAttachedToWindow) return
+            if (AppTheme.glass) AppGlass.track()
+            android.view.Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         reload()
+        android.view.Choreographer.getInstance().postFrameCallback(tracker)
     }
 
     override fun onDetachedFromWindow() {
         anim.cancel()
+        android.view.Choreographer.getInstance().removeFrameCallback(tracker)
         super.onDetachedFromWindow()
     }
 

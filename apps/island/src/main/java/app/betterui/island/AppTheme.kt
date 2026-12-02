@@ -170,14 +170,32 @@ object AppGlass {
     /** Quarter-size picture of the app background, laid out like the screen. */
     var frame: Bitmap? = null
         internal set
-    private val views = WeakHashMap<View, Boolean>()
+    private val views = WeakHashMap<View, IntArray>()
+    private val loc = IntArray(2)
 
     fun register(v: View) {
-        views[v] = true
+        if (!views.containsKey(v)) views[v] = intArrayOf(Int.MIN_VALUE, Int.MIN_VALUE)
     }
 
     /** The background changed: glass redraws. */
     fun changed() {
         for (v in views.keys.toList()) v.invalidate()
+    }
+
+    /**
+     * Called every frame by the backdrop: a card that moved on screen (scrolling, page slides,
+     * cards rising in) has new background behind it, so it redraws right away instead of on the
+     * next touch. Cards that stayed put cost nothing.
+     */
+    fun track() {
+        for ((v, last) in views.entries.toList()) {
+            if (!v.isAttachedToWindow) continue
+            v.getLocationOnScreen(loc)
+            if (loc[0] != last[0] || loc[1] != last[1]) {
+                last[0] = loc[0]
+                last[1] = loc[1]
+                v.invalidate()
+            }
+        }
     }
 }
