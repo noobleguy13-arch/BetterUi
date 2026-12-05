@@ -152,7 +152,18 @@ object BetterWallpaper {
     }
 
     private fun apply(context: Context, bitmap: Bitmap): Boolean {
-        File(context.filesDir, FILE).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // Own temp file, then one rename: a failed or overlapping write never leaves a broken file.
+        val target = File(context.filesDir, FILE)
+        val tmp = File.createTempFile("$FILE.", ".part", context.filesDir)
+        try {
+            tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (!tmp.renameTo(target)) {
+                target.delete()
+                if (!tmp.renameTo(target)) return false
+            }
+        } finally {
+            if (tmp.exists()) tmp.delete()
+        }
         val wm = WallpaperManager.getInstance(context)
         val id = wm.setBitmap(bitmap, null, true, WallpaperManager.FLAG_SYSTEM)
         val stored = if (id > 0) id else runCatching { wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }.getOrDefault(0)

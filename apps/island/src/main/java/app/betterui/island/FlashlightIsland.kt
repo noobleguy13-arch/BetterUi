@@ -190,7 +190,9 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
     private fun setLevel(f: Float) {
         handler.removeCallbacks(rampTick)
         ramping = false
-        level = f.coerceIn(0.05f, 1f)
+        // On/off-only torches (Android 12 and older, or no strength control in the camera HAL)
+        // stay at full: the beam shouldn't pretend to dim when the hardware can't.
+        level = if (maxLevel > 1 && Build.VERSION.SDK_INT >= 33) f.coerceIn(0.05f, 1f) else 1f
         lastLevelAt = SystemClock.uptimeMillis()
         val id = torchId ?: return
         if (maxLevel > 1 && Build.VERSION.SDK_INT >= 33) {

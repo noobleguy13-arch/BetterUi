@@ -224,9 +224,15 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     }
 
     fun stop() {
-        dm.unregisterDisplayListener(displayListener)
+        runCatching { dm.unregisterDisplayListener(displayListener) }
+        // Nothing may outlive the service: the wake lock, the light sensor, the timeout alarm
+        // and any pending check (which could put the overlay back up).
         runCatching { if (wake.isHeld) wake.release() }
+        lightListener?.let { l -> runCatching { sensors?.unregisterListener(l) } }
+        lightListener = null
+        cancelTimeout()
         hide()
+        handler.removeCallbacksAndMessages(null)
         notify(false)
     }
 
@@ -507,7 +513,8 @@ class AodOverlay(private val service: IslandAccessibilityService) {
                 val s = max(w / info.size.width.toFloat(), h / info.size.height.toFloat()).coerceAtMost(1f)
                 if (s < 1f) decoder.setTargetSize((info.size.width * s).toInt().coerceAtLeast(1), (info.size.height * s).toInt().coerceAtLeast(1))
             }
-            imageFile(context).outputStream().use { src.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val r = SafeImport.write(imageFile(context)) { src.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (r != SafeImport.Result.OK) return false
             Prefs.get(context).edit().putLong(Prefs.AOD_IMAGE_VERSION, System.currentTimeMillis()).apply()
             true
         }.getOrDefault(false)

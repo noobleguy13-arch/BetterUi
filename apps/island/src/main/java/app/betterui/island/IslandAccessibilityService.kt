@@ -120,6 +120,11 @@ class IslandAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        // Android can connect a service again without destroying it (the user toggles it, or the
+        // system rebinds after a crash elsewhere): drop the previous windows, receivers and
+        // listeners first, or they'd be added twice and leak.
+        if (connected) teardown()
+        connected = true
         instance = this
         wm = getSystemService(WindowManager::class.java)
         prefs = Prefs.get(this)
@@ -239,8 +244,25 @@ class IslandAccessibilityService : AccessibilityService() {
 
     override fun onKeyEvent(event: android.view.KeyEvent): Boolean = aodOverlay?.onKey(event) ?: false
 
+    /** True between onServiceConnected and teardown. */
+    private var connected = false
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        teardown()
+        if (instance === this) instance = null
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
         if (instance === this) instance = null
+        teardown()
+        super.onDestroy()
+    }
+
+    /** Undoes onServiceConnected; safe to call more than once. */
+    private fun teardown() {
+        if (!connected) return
+        connected = false
         aodOverlay?.stop()
         aodOverlay = null
         flashlight?.stop()
@@ -248,6 +270,7 @@ class IslandAccessibilityService : AccessibilityService() {
         runCatching { unregisterReceiver(screenReceiver) }
         handler.removeCallbacksAndMessages(null)
         live?.stop()
+        live = null
         system?.stop()
         system = null
         Hub.remove(listenerConnected)
@@ -262,7 +285,8 @@ class IslandAccessibilityService : AccessibilityService() {
         touchView = null
         triggerView = null
         shadeTrigger = null
-        super.onDestroy()
+        panel = null
+        shade = null
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {

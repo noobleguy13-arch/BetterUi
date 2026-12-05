@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <!-- Bluetooth tile: the system's "Turn on Bluetooth?" prompt (the user grants Nearby devices). -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Volume slider and the mute action in the pill (normal permission, granted at install). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Optional see-through glass: Android's own screen capture, with the user's consent. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
@@ -19,6 +23,10 @@
     <queries>
         <intent>
             <action android:name="android.service.wallpaper.WallpaperService" />
+        </intent>
+        <!-- Devices tile: any app offering Android's device controls, not one OEM's. -->
+        <intent>
+            <action android:name="android.service.controls.ControlsProviderService" />
         </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />

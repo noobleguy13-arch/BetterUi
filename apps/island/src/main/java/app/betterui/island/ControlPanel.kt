@@ -8,7 +8,6 @@ import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationManager
-import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -55,8 +54,8 @@ import kotlin.math.hypot
  * - One UI: everything fades and settles in together with the blur, no stagger.
  * - Pour: the older BetterUi "liquid from the corner" effect.
  *
- * Rootless limits: Wi-Fi, mobile data, Bluetooth, airplane mode and location can only open the
- * system panel or page. Torch, Do not disturb, auto-rotate, brightness and volume work directly
+ * Rootless limits: Wi-Fi, mobile data, airplane mode and location can only open the system panel
+ * or page; Bluetooth can be turned on through the system's prompt, not off (see [SystemCompat]). Torch, Do not disturb, auto-rotate, brightness and volume work directly
  * (the last three need the matching permission, which the app asks for).
  */
 class ControlPanel(
@@ -558,23 +557,19 @@ class ControlPanel(
         val sliders = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         val audio = ctx.getSystemService(AudioManager::class.java)
         val brightness = VerticalSlider(ctx, Glyphs.SUN, 0xFFE87034.toInt(), getter = {
-            Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f
+            SystemCompat.brightnessSlider(ctx)
         }, setter = { v ->
             if (Settings.System.canWrite(ctx)) {
-                Settings.System.putInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS, (v * 254).toInt() + 1)
-                true
+                SystemCompat.setBrightnessSlider(ctx, v)
             } else {
                 openWriteSettings()
                 false
             }
         }).tile()
         val volume = VerticalSlider(ctx, Glyphs.NOTE, ON_GLYPH, getter = {
-            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-            audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat()
+            SystemCompat.musicVolume(audio)
         }, setter = { v ->
-            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(v * max), 0)
-            true
+            SystemCompat.setMusicVolume(audio, v)
         }).tile()
         refreshables += brightness
         refreshables += volume
@@ -700,7 +695,7 @@ class ControlPanel(
             box.addView(GlyphButton(ctx, Glyphs.PLAY, 20f) { media.playPause() }, FrameLayout.LayoutParams(g, g).apply { leftMargin = px(15f); topMargin = px(8f) })
         }
         box.addView(GlyphButton(ctx, Glyphs.CAST, 20f) {
-            startAndClose(Intent("com.android.settings.panel.action.MEDIA_OUTPUT").putExtra("com.android.settings.panel.extra.PACKAGE_NAME", media.controller?.packageName ?: ""))
+            if (SystemCompat.openMediaOutput(ctx, media.controller?.packageName)) hide()
         }, FrameLayout.LayoutParams(g, g, Gravity.END).apply { rightMargin = px(15f); topMargin = px(8f) })
         if (hasMedia) {
             val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -822,13 +817,11 @@ class ControlPanel(
 
     private fun refreshTiles() = refreshables.forEach { it.refresh() }
 
-    private fun startAndClose(intent: Intent) {
-        try {
-            ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (e: RuntimeException) {
-            return
-        }
-        hide()
+    private fun startAndClose(intent: Intent) = startAndClose(listOf(intent))
+
+    /** Opens the first of [intents] the device has, then closes the panel. */
+    private fun startAndClose(intents: List<Intent>) {
+        if (SystemCompat.launchFirst(ctx, intents)) hide()
     }
 
     private fun openWriteSettings() = startAndClose(
@@ -840,25 +833,28 @@ class ControlPanel(
         val nm = ctx.getSystemService(NotificationManager::class.java)
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         val lm = ctx.getSystemService(LocationManager::class.java)
-        val bt = ctx.getSystemService(BluetoothManager::class.java)
         val audio = ctx.getSystemService(AudioManager::class.java)
         val ui = ctx.getSystemService(android.app.UiModeManager::class.java)
         val power = ctx.getSystemService(android.os.PowerManager::class.java)
         val nfc = runCatching { android.nfc.NfcAdapter.getDefaultAdapter(ctx) }.getOrNull()
-        fun dndOn() = nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
+        fun dndOn() = SystemCompat.dndOn(nm)
         return listOf(
+            // Android 10+ lets no app switch Wi-Fi: the system's in-place Wi-Fi panel is the
+            // closest rootless path (it toggles without leaving the current app).
             TileSpec("wifi", "Wi-Fi", Glyphs.WIFI, { runCatching { wifi.isWifiEnabled }.getOrDefault(false) }) {
-                startAndClose(Intent(Settings.Panel.ACTION_WIFI))
+                startAndClose(SystemCompat.wifiIntents())
             },
-            TileSpec("bluetooth", "Bluetooth", Glyphs.BLUETOOTH, {
-                try { bt.adapter?.isEnabled == true } catch (e: SecurityException) { false }
-            }) {
-                startAndClose(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+            // Off: the system's one-tap "Turn on Bluetooth?" prompt. On: settings (apps can't turn it off).
+            TileSpec("bluetooth", "Bluetooth", Glyphs.BLUETOOTH, { SystemCompat.bluetoothOn(ctx) }) {
+                if (SystemCompat.toggleBluetooth(ctx)) hide()
             },
+            // Only the system can switch mobile data: the in-place Internet panel, then settings pages.
             TileSpec("data", "Mobile data", Glyphs.DATA, {
-                cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+                SystemCompat.mobileDataOn(ctx) {
+                    cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+                }
             }) {
-                startAndClose(Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY))
+                startAndClose(SystemCompat.dataIntents())
             },
             TileSpec("sound", "Sound", Glyphs.MUTE, { audio.ringerMode != AudioManager.RINGER_MODE_NORMAL }) {
                 // Sound <-> vibrate works without extra access; silent needs DND access.
@@ -879,13 +875,15 @@ class ControlPanel(
                 torchId?.let { id -> runCatching { camera.setTorchMode(id, !torchOn) } }
             },
             TileSpec("dnd", "Do not disturb", Glyphs.MOON, { dndOn() }, subtitle = { if (dndOn()) "On" else null }) {
-                if (nm.isNotificationPolicyAccessGranted) {
-                    nm.setInterruptionFilter(
-                        if (dndOn()) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY,
-                    )
-                } else {
-                    startAndClose(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                val done = SystemCompat.toggleDnd(ctx, nm) { r, delay ->
+                    handler.postDelayed({
+                        r.run()
+                        // Still on after we asked: it's the user's or another app's DND, and
+                        // the DND page was opened instead.
+                        if (dndOn()) hide() else refreshTiles()
+                    }, delay)
                 }
+                if (!done) hide()
             },
             TileSpec("rotate", "Auto rotate", Glyphs.ROTATE, {
                 Settings.System.getInt(ctx.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
@@ -918,9 +916,8 @@ class ControlPanel(
                 startAndClose(Intent(Settings.ACTION_DISPLAY_SETTINGS))
             },
             TileSpec("devices", "Devices", Glyphs.DEVICES, { false }, subtitle = { "Device control" }) {
-                // Opens SmartThings when it's installed, else the connected-devices page.
-                val st = ctx.packageManager.getLaunchIntentForPackage("com.samsung.android.oneconnect")
-                startAndClose(st ?: Intent("android.settings.BLUETOOTH_SETTINGS"))
+                // Any device-controls app (Google Home, SmartThings, Xiaomi Home...), else settings.
+                if (SystemCompat.openDeviceControls(ctx)) hide()
             },
             TileSpec("eye", "Eye comfort", Glyphs.SUN, {
                 Settings.Secure.getInt(ctx.contentResolver, "night_display_activated", 0) == 1
@@ -932,10 +929,7 @@ class ControlPanel(
                 handler.postDelayed({ service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT) }, 450)
             },
             TileSpec("output", "Media output", Glyphs.SHARE, { false }) {
-                startAndClose(
-                    Intent("com.android.settings.panel.action.MEDIA_OUTPUT")
-                        .putExtra("com.android.settings.panel.extra.PACKAGE_NAME", media.controller?.packageName ?: ""),
-                )
+                if (SystemCompat.openMediaOutput(ctx, media.controller?.packageName)) hide()
             },
             TileSpec("datasaver", "Data saver", Glyphs.DATA, {
                 cm.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED

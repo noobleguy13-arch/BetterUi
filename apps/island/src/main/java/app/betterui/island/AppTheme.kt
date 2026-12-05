@@ -136,8 +136,7 @@ object AppTheme {
         val bmp = context.contentResolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
         } ?: return false
-        pictureFile(context).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-        true
+        SafeImport.write(pictureFile(context)) { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) } == SafeImport.Result.OK
     }.getOrDefault(false)
 
     fun loadPicture(context: Context): Bitmap? =
