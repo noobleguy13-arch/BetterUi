@@ -79,19 +79,32 @@ object CaptureHub {
 
     private val listeners = mutableSetOf<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
-    private var thread: HandlerThread? = null
-    private var projection: MediaProjection? = null
-    private var display: VirtualDisplay? = null
-    private var reader: ImageReader? = null
+    // Touched from the main thread and the capture thread; [lock] serializes resize and stop.
+    private val lock = Any()
+    @Volatile private var thread: HandlerThread? = null
+    @Volatile private var projection: MediaProjection? = null
+    @Volatile private var display: VirtualDisplay? = null
+    @Volatile private var reader: ImageReader? = null
     private val held = ArrayDeque<android.media.Image>()
     var onStopped: (() -> Unit)? = null
 
     fun addListener(l: () -> Unit) = listeners.add(l)
     fun removeListener(l: () -> Unit) = listeners.remove(l)
 
+    private var dpi = 0
+    private var displayListener: DisplayManager.DisplayListener? = null
+    private var displayManager: DisplayManager? = null
+
+    /**
+     * Starts capturing with [mp]. A capture already running is replaced quietly: its owner isn't
+     * told it stopped (that used to stop the service that was just starting the new one), and the
+     * old projection's late onStop can't tear down the new one (callbacks check identity).
+     */
     fun start(context: Context, mp: MediaProjection) {
-        stop()
-        val bounds = context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+        stop(notify = false)
+        val app = context.applicationContext
+        val wm = context.getSystemService(WindowManager::class.java)
+        val bounds = wm.maximumWindowMetrics.bounds
         val w = (bounds.width() * SCALE).toInt().coerceAtLeast(1)
         val h = (bounds.height() * SCALE).toInt().coerceAtLeast(1)
         val t = HandlerThread("BetterUiGlass").apply { start() }
@@ -99,17 +112,60 @@ object CaptureHub {
         thread = t
         projection = mp
         screenWidth = bounds.width()
+        dpi = context.resources.displayMetrics.densityDpi
+        // Android 14+ requires the callback before the virtual display is made.
         mp.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
-                main.post { stop() }
+                main.post { if (projection === mp) stop() }
+            }
+
+            // Android 14+: the captured content changed size (rotation, fold, resolution switch).
+            override fun onCapturedContentResize(width: Int, height: Int) {
+                handler.post { if (projection === mp) resize(mp, width, height) }
             }
         }, handler)
+        val r = newReader(w, h, handler)
+        reader = r
+        display = try {
+            mp.createVirtualDisplay(
+                "BetterUiGlass", w, h, dpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, handler,
+            )
+        } catch (e: RuntimeException) {
+            // SecurityException on a reused or expired token, IllegalStateException without the
+            // callback: give up cleanly; the island falls back to smoked glass.
+            stop()
+            null
+        }
+        if (display == null) return
+        // Older Android sends no resize callback, and some OEM builds skip it for full-screen
+        // capture: follow the default display's size too. resize() ignores no-op changes.
+        val dm = app.getSystemService(DisplayManager::class.java)
+        val l = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId != android.view.Display.DEFAULT_DISPLAY || projection !== mp) return
+                val b = runCatching { wm.maximumWindowMetrics.bounds }.getOrNull() ?: return
+                resize(mp, b.width(), b.height())
+            }
+        }
+        runCatching { dm.registerDisplayListener(l, handler) }
+        displayManager = dm
+        displayListener = l
+    }
+
+    private fun newReader(w: Int, h: Int, handler: Handler): ImageReader {
         val r = ImageReader.newInstance(
             w, h, PixelFormat.RGBA_8888, HELD + 2,
             android.hardware.HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or android.hardware.HardwareBuffer.USAGE_GPU_COLOR_OUTPUT,
         )
-        reader = r
         r.setOnImageAvailableListener({ ir ->
+            // A frame from a reader that was swapped out by a resize is dropped.
+            if (ir !== reader) {
+                runCatching { ir.acquireLatestImage()?.close() }
+                return@setOnImageAvailableListener
+            }
             val img = try { ir.acquireLatestImage() } catch (e: IllegalStateException) { null } ?: return@setOnImageAvailableListener
             // The newest frame is always kept, even when nobody draws from it right now: Android
             // only sends a frame when the screen changes, so on a still screen glass that waited
@@ -139,19 +195,62 @@ object CaptureHub {
                 }
             }
         }, handler)
-        display = try {
-            mp.createVirtualDisplay(
-                "BetterUiGlass", w, h, context.resources.displayMetrics.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, handler,
-            )
+        return r
+    }
+
+    /**
+     * Follows a new screen size (rotation, resolution change): a reader of the new size behind
+     * the same virtual display. Runs on the capture thread, so it can't race the frame listener.
+     */
+    private fun resize(mp: MediaProjection, width: Int, height: Int) {
+        synchronized(lock) { resizeLocked(mp, width, height) }
+    }
+
+    private fun resizeLocked(mp: MediaProjection, width: Int, height: Int) {
+        if (projection !== mp) return
+        val vd = display ?: return
+        val old = reader ?: return
+        val w = (width * SCALE).toInt().coerceAtLeast(1)
+        val h = (height * SCALE).toInt().coerceAtLeast(1)
+        if (w == old.width && h == old.height) return
+        val handler = Handler(thread?.looper ?: return)
+        val r = try { newReader(w, h, handler) } catch (e: RuntimeException) { return }
+        try {
+            vd.surface = r.surface
+            vd.resize(w, h, dpi)
         } catch (e: RuntimeException) {
-            stop()
-            null
+            r.close()
+            return
+        }
+        reader = r
+        screenWidth = width
+        // Frames of the old size would land in the wrong place: drop them, then the old reader.
+        frame = null
+        synchronized(held) {
+            held.forEach { runCatching { it.close() } }
+            held.clear()
+        }
+        runCatching { old.close() }
+        main.post { listeners.toList().forEach { it() } }
+    }
+
+    /** Stops the capture. [notify] = false when a new capture replaces it right away. */
+    fun stop(notify: Boolean = true) {
+        val was = synchronized(lock) { teardown() }
+        if (was && notify) {
+            onStopped?.invoke()
+            listeners.toList().forEach { it() }
         }
     }
 
-    fun stop() {
+    private fun teardown(): Boolean {
         val was = projection != null
+        displayListener?.let { l -> runCatching { displayManager?.unregisterDisplayListener(l) } }
+        displayListener = null
+        displayManager = null
+        // Clear first so callbacks of the projection being stopped see it isn't current.
+        val mp = projection
+        projection = null
         display?.release()
         display = null
         synchronized(held) {
@@ -160,15 +259,11 @@ object CaptureHub {
         }
         reader?.close()
         reader = null
-        runCatching { projection?.stop() }
-        projection = null
+        runCatching { mp?.stop() }
         thread?.quitSafely()
         thread = null
         frame = null
-        if (was) {
-            onStopped?.invoke()
-            listeners.toList().forEach { it() }
-        }
+        return was
     }
 }
 
@@ -224,18 +319,38 @@ class CaptureService : Service() {
             intent?.getParcelableExtra(EXTRA_DATA)
         }
         // Android 14+: the service must be in the foreground before the projection is created.
-        startForeground(ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        val mp = data?.let { getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, it) }
-        if (mp == null) {
-            stopSelf()
+        try {
+            startForeground(ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } catch (e: RuntimeException) {
+            // No valid consent behind this start (e.g. a restart after the token was used).
+            stopSelf(startId)
             return START_NOT_STICKY
         }
+        // A consent token works once (Android 14+): a redelivered or repeated start throws.
+        val mp = try {
+            data?.let { getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, it) }
+        } catch (e: RuntimeException) {
+            null
+        }
+        if (mp == null) {
+            // Keep a capture that's already running; otherwise there's nothing to do.
+            if (!CaptureHub.running) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+            }
+            return START_NOT_STICKY
+        }
+        // start() replaces a running capture quietly, so the handler below only ever fires for
+        // the capture it belongs to.
+        CaptureHub.start(this, mp)
         CaptureHub.onStopped = {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
-        CaptureHub.start(this, mp)
-        if (!CaptureHub.running) stopSelf()
+        if (!CaptureHub.running) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
 

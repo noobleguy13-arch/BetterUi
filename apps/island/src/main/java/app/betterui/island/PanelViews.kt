@@ -355,7 +355,13 @@ class VerticalSlider(
                 if (blocked) return true
                 // Relative drag, like One UI: the finger moves the level, it doesn't jump to it.
                 value = (downValue + (downY - event.y) / height).coerceIn(0f, 1f)
-                if (!setter(value)) blocked = true
+                // A refused or failing write (permission, DND, fixed volume, OEM quirk) stops the
+                // drag and shows the real level again; it must never take the service down.
+                if (!runCatching { setter(value) }.getOrDefault(false)) {
+                    blocked = true
+                    refresh()
+                    return true
+                }
                 invalidate()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {

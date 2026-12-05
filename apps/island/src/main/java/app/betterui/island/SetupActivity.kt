@@ -629,10 +629,10 @@ class SetupActivity : Activity() {
         }
         if (requestCode == REQUEST_SUPER_VIDEO) {
             Thread {
-                val ok = SuperWallpaperService.importVideo(this, uri)
+                val r = SuperWallpaperService.importVideo(this, uri)
                 runOnUiThread {
-                    if (ok) show(::superPage, 0)
-                    else android.widget.Toast.makeText(this, "Couldn't use that video", android.widget.Toast.LENGTH_SHORT).show()
+                    if (r == SafeImport.Result.OK) show(::superPage, 0)
+                    else android.widget.Toast.makeText(this, SafeImport.message(r, "video"), android.widget.Toast.LENGTH_LONG).show()
                 }
             }.start()
             return
@@ -938,6 +938,15 @@ class SetupActivity : Activity() {
             }
             nav(it, "Do not disturb access", allowed(getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted) + " · the Do not disturb tile") {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+            }
+            if (Build.VERSION.SDK_INT >= 31) {
+                nav(it, "Nearby devices", allowed(SystemCompat.canConnectBluetooth(this)) + " · lets the Bluetooth tile turn Bluetooth on") {
+                    if (SystemCompat.canConnectBluetooth(this)) {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    } else {
+                        requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 4)
+                    }
+                }
             }
         }
         return scroll(list)

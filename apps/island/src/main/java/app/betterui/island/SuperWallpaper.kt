@@ -213,16 +213,16 @@ class SuperWallpaperService : WallpaperService() {
     companion object {
         fun videoFile(context: Context) = File(context.filesDir, "super_wallpaper.mp4")
 
-        fun importVideo(context: Context, uri: Uri): Boolean = runCatching {
-            val tmp = File(context.filesDir, "super_wallpaper.tmp")
-            context.contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
-            tmp.renameTo(videoFile(context)).also {
-                if (it) {
-                    Prefs.get(context).edit().putLong(Prefs.SUPER_VERSION, System.currentTimeMillis()).apply()
-                    linkAod(context)
-                }
+        /** Copies the user's video in (own temp file, size-limited, atomic replace). */
+        fun importVideo(context: Context, uri: Uri): SafeImport.Result {
+            SafeImport.cleanStale(context)
+            val r = SafeImport.copyVideo(context, uri, videoFile(context))
+            if (r == SafeImport.Result.OK) {
+                Prefs.get(context).edit().putLong(Prefs.SUPER_VERSION, System.currentTimeMillis()).apply()
+                linkAod(context)
             }
-        }.getOrDefault(false)
+            return r
+        }
 
         /**
          * One set, AOD to lock to home: AOD plays the video's opening and holds where it ends,
@@ -262,7 +262,9 @@ class SuperWallpaperService : WallpaperService() {
                     ?: return false
                 val isVideo = videoExt.any { pick.name.lowercase().endsWith(it) }
                 val out = if (isVideo) AodOverlay.videoFile(context) else AodOverlay.imageFile(context)
-                zip.getInputStream(pick).use { input -> out.outputStream().use { input.copyTo(it) } }
+                if (pick.size > SafeImport.MAX_VIDEO_BYTES) return false
+                val r = zip.getInputStream(pick).use { input -> SafeImport.copyStream(input, out) }
+                if (r != SafeImport.Result.OK) return false
                 Prefs.get(context).edit()
                     .putString(Prefs.AOD_KIND, if (isVideo) Prefs.AOD_KIND_VIDEO else Prefs.AOD_KIND_IMAGE)
                     .putBoolean(Prefs.AOD_USER_PICKED, true)
