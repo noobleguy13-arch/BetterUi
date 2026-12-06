@@ -11,7 +11,13 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.RenderEffect
+import android.graphics.RenderNode
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Build
+import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.os.SystemClock
 import android.text.TextUtils
 import kotlin.math.abs
@@ -35,15 +41,29 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
 
     private val dp = host.resources.displayMetrics.density
 
+    // Motion 2.0 (2026-12-06). Two spring sets, like the iOS island: opening is lively (width
+    // overshoots, height lands a touch later so it reads as one liquid shape), closing is tighter
+    // so it snaps home without wobbling around the camera. Values are stiffness / damping ratio;
+    // stiffness = (2 pi / response)^2, so 300 is a ~0.36 s response.
     private val w = Spring(0f, stiffness = 300f, dampingRatio = 0.62f, epsilon = 0.3f)
     private val h = Spring(0f, stiffness = 340f, dampingRatio = 0.66f, epsilon = 0.3f)
     private val fade = Spring(0f, stiffness = 260f, dampingRatio = 1f, epsilon = 0.01f)
+    /** The outgoing content, blurring out while the new one blurs in. */
+    private val leave = Spring(0f, stiffness = 420f, dampingRatio = 1f, epsilon = 0.01f)
+    private var leaving: Content? = null
+    /** Icon pop: 0 -> 1 with overshoot each time new content arrives (drives scale and colour). */
+    private val pop = Spring(1f, stiffness = 520f, dampingRatio = 0.48f, epsilon = 0.004f)
+    private var speedK = 1f
+    private var dampingFn: (Float) -> Float = { it }
+    private var opening = true
 
     private var live: IslandEvent? = null
     private var musicLive = false
     private var flash: IslandEvent? = null
     private var flashUntil = 0L
     private var expanded = false
+    /** A live event the user swiped away; it stays hidden until it changes. */
+    private var dismissedLive: IslandEvent? = null
     private var shown: Content? = null
     private var clock = 0f
 
@@ -97,6 +117,14 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private val restWidth get() = maxOf(restW, compactH)
     private val compactW get() = pr * 2f + 2f * maxOf(compactH + 14f * dp, 64f * dp)
     private val expandedW get() = host.width.coerceAtLeast(1) - 22f * dp
+    /**
+     * A system toggle (Wi-Fi, torch, DND...) is a "glance": a wide compact pill with the icon and
+     * name left of the camera and the state right of it, the way the iOS island and One UI 9's
+     * Now Bar report a switch. No big card for a one-word message.
+     */
+    private val glanceW get() = minOf(host.width.coerceAtLeast(1) - 40f * dp, pr * 2f + 2f * 132f * dp)
+    private val glanceH get() = maxOf(compactH, 38f * dp)
+    private fun isGlance(c: Content?) = !expanded && c is Content.Event && c.e === flash && c.e.kind == IslandEvent.Kind.SYSTEM
     private fun expandedH(c: Content) = when (c) {
         // Camera row, art, scrubber, times, controls (the "DynamicI design" reference).
         Content.Music -> compactH + 186f * dp
@@ -120,21 +148,35 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     }
 
     fun setLive(e: IslandEvent?) {
+        // A swiped-away live event stays away while it lasts; the next one (a new call, another
+        // timer) shows again.
+        if (dismissedLive != null && (e == null || e.key != dismissedLive?.key)) dismissedLive = null
         live = e
+        if (dismissedLive != null && e != null) dismissedLive = e
         retarget()
     }
 
     fun flash(e: IslandEvent) {
+        val sameKey = flash?.key == e.key
         flash = e
         flashUntil = SystemClock.uptimeMillis() + flashMs
-        if (!expanded) grabPlayerGlass()
-        expanded = true
+        // Toggles stay a glance; notifications and the rest open as a card.
+        val open = e.kind != IslandEvent.Kind.SYSTEM
+        if (open && !expanded) grabPlayerGlass()
+        expanded = open
+        // A repeat of the same toggle (Wi-Fi off, on, off) re-pops the icon in place.
+        if (sameKey) { pop.snapTo(0f); pop.target = 1f }
         host.postDelayed({ expireFlash() }, flashMs + 30)
         retarget()
     }
 
     private fun expireFlash() {
-        if (flash == null || SystemClock.uptimeMillis() < flashUntil) return
+        if (flash == null) return
+        val left = flashUntil - SystemClock.uptimeMillis()
+        if (left > 0L || dragging) {
+            host.postDelayed({ expireFlash() }, if (left > 0L) left + 30 else 300L)
+            return
+        }
         flash = null
         expanded = false
         retarget()
@@ -147,22 +189,53 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         retarget()
     }
 
+    /**
+     * Swipe up: put it away. An open card folds; a pop-up goes; a live event (call, timer) hides
+     * until it changes; music folds back to the side punches.
+     */
+    fun dismiss() {
+        when {
+            expanded -> { expanded = false; flash = null }
+            flash != null -> flash = null
+            live != null -> dismissedLive = live
+            else -> return
+        }
+        retarget()
+    }
+
     private fun current(): Content? = flash?.let { Content.Event(it) }
-        ?: live?.let { Content.Event(it) }
+        ?: live?.takeIf { it != dismissedLive }?.let { Content.Event(it) }
         ?: if (musicLive) Content.Music else null
 
     fun applySprings(speed: Float, damping: (Float) -> Float) {
-        w.stiffness = 300f * speed * speed
-        h.stiffness = 340f * speed * speed
-        w.dampingRatio = damping(0.62f)
-        h.dampingRatio = damping(0.66f)
+        speedK = speed * speed
+        dampingFn = damping
+        tuneSprings()
+    }
+
+    private fun tuneSprings() {
+        if (opening) {
+            w.stiffness = 300f * speedK; w.dampingRatio = dampingFn(0.62f)
+            h.stiffness = 250f * speedK; h.dampingRatio = dampingFn(0.72f)
+        } else {
+            w.stiffness = 380f * speedK; w.dampingRatio = dampingFn(0.80f)
+            h.stiffness = 420f * speedK; h.dampingRatio = dampingFn(0.86f)
+        }
     }
 
     fun retarget() {
         val c = current()
         if (c != shown) {
-            fade.snapTo(0f)
             val was = shown
+            // The old content blurs out while the new one blurs in, instead of a hard cut.
+            if (was != null && fade.value > 0.05f) {
+                leaving = was
+                leave.snapTo(fade.value)
+                leave.target = 0f
+            }
+            fade.snapTo(0f)
+            pop.snapTo(0f)
+            pop.target = 1f
             shown = c
             if ((was == null) != (c == null) || was is Content.Music != c is Content.Music) {
                 host.post { onContentChanged?.invoke() }
@@ -174,15 +247,20 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             h.target = if (restPill) compactH else pr * 2f
             fade.target = 0f
         } else {
-            w.target = if (expanded) expandedW else compactW
-            h.target = if (expanded) expandedH(c) else compactH
+            w.target = if (expanded) expandedW else if (isGlance(c)) glanceW else compactW
+            h.target = if (expanded) expandedH(c) else if (isGlance(c)) glanceH else compactH
             fade.target = 1f
+        }
+        val grow = w.target * h.target >= w.value * h.value
+        if (grow != opening) {
+            opening = grow
+            tuneSprings()
         }
         if (w.value == 0f) {
             w.snapTo(pr * 2f)
             h.snapTo(pr * 2f)
-            w.target = if (c == null) (if (restPill) restWidth else pr * 2f) else if (expanded) expandedW else compactW
-            h.target = if (c == null) (if (restPill) compactH else pr * 2f) else if (expanded) expandedH(c) else compactH
+            w.target = if (c == null) (if (restPill) restWidth else pr * 2f) else if (expanded) expandedW else if (isGlance(c)) glanceW else compactW
+            h.target = if (c == null) (if (restPill) compactH else pr * 2f) else if (expanded) expandedH(c) else if (isGlance(c)) glanceH else compactH
         }
         host.onTargetsChanged?.invoke()
         host.kick()
@@ -191,15 +269,33 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     /** Advances the springs; true while anything moves. */
     fun step(dt: Float): Boolean {
         clock += dt
-        val moving = w.step(dt) or h.step(dt) or fade.step(dt)
+        val moving = w.step(dt) or h.step(dt) or fade.step(dt) or leave.step(dt) or pop.step(dt)
+        if (leave.value <= 0.01f) leaving = null
+        // Once it has settled, shrink the touch window to the pill again: while it collapses the
+        // window still covers the open size, and leaving it there blocked taps under it.
+        if (wasMoving && !moving) host.onTargetsChanged?.invoke()
+        wasMoving = moving
         val c = shown
         // Clocks, meters and progress keep ticking.
-        return moving || (c != null && (c is Content.Music || (c as? Content.Event)?.e?.chronoBase != 0L))
+        return moving || dragging || (c != null && (c is Content.Music || (c as? Content.Event)?.e?.chronoBase != 0L))
     }
 
+    private var wasMoving = false
+
     fun bounds(out: RectF) {
-        val ww = w.value.coerceAtLeast(0f)
-        val hh = h.value.coerceAtLeast(0f)
+        var ww = w.value.coerceAtLeast(0f)
+        var hh = h.value.coerceAtLeast(0f)
+        // Squash and stretch: while it shoots sideways it gets a little thinner, and fatter as it
+        // springs back, so the width overshoot reads as one soft body (mass preserved).
+        val sq = (w.velocity / (2600f * dp)).coerceIn(-0.5f, 0.5f)
+        hh *= 1f - 0.12f * sq
+        // The finger's pull: down stretches it (rubber band), up squeezes it towards the camera.
+        val rp = rubber(pull)
+        if (rp >= 0f) hh += rp else {
+            val k = 1f + rp / (compactH * 3f)
+            ww *= k.coerceAtLeast(0.7f)
+            hh *= k.coerceAtLeast(0.7f)
+        }
         // Position nudge only while small: the open island stays centred under the camera.
         val small = ((compactH * 1.6f - hh) / (compactH * 0.6f)).coerceIn(0f, 1f)
         val cx = host.punchX + offX * small
@@ -250,13 +346,129 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
                     collapse()
                 }
             }
+        } else if (isGlance(c)) {
+            // A toggle's glance: a tap sends it away (there's nothing more to open).
+            dismiss()
         } else {
+            // Compact: open what is showing. A pop-up stays the pop-up (it used to drop it and
+            // open whatever was underneath) and gets the full time again.
             expanded = true
-            flash = null
+            if (flash != null) flashUntil = SystemClock.uptimeMillis() + flashMs
             grabPlayerGlass()
             retarget()
         }
         return true
+    }
+
+    // ---- drag (pull down to open, flick up to put away) ---------------------------------------
+
+    /** How far the finger has pulled the pill (px, + down), while [dragging]. */
+    private var pull = 0f
+    var dragging = false
+        private set
+    private var tracking = false
+    private var downX = 0f
+    private var downY = 0f
+    private var velocity: VelocityTracker? = null
+
+    /** Rubber band: follows 1:1 at first, then gets stiffer, like iOS overscroll. */
+    private fun rubber(x: Float): Float {
+        if (x == 0f) return 0f
+        val lim = if (x > 0f) 90f * dp else compactH * 1.2f
+        val a = abs(x)
+        return Math.copySign(lim * (1f - 1f / (a * 0.55f / lim + 1f)), x)
+    }
+
+    /**
+     * Feeds the touch window's events (screen coordinates). Returns true once the finger is
+     * dragging the pill, so the caller stops treating it as a tap.
+     */
+    fun drag(e: MotionEvent, slop: Float): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                tracking = false
+                dragging = false
+                if (shown == null) return false
+                bounds(rect)
+                rect.inset(-12f * dp, -12f * dp)
+                if (!rect.contains(e.rawX, e.rawY)) return false
+                tracking = true
+                downX = e.rawX
+                downY = e.rawY
+                velocity?.recycle()
+                velocity = VelocityTracker.obtain().also { addRaw(it, e) }
+                return false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!tracking) return false
+                velocity?.let { addRaw(it, e) }
+                val dy = e.rawY - downY
+                val dx = e.rawX - downX
+                if (!dragging) {
+                    if (abs(dy) < slop || abs(dy) < abs(dx)) return false
+                    dragging = true
+                    // Start from here, so the pill doesn't jump by the slop.
+                    downY = e.rawY
+                }
+                pull = e.rawY - downY
+                host.kick()
+                host.invalidate()
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!tracking) return false
+                tracking = false
+                val vt = velocity
+                velocity = null
+                if (!dragging) {
+                    vt?.recycle()
+                    return false
+                }
+                dragging = false
+                vt?.let { addRaw(it, e) }
+                vt?.computeCurrentVelocity(1000)
+                val vy = vt?.yVelocity ?: 0f
+                vt?.recycle()
+                release(if (e.actionMasked == MotionEvent.ACTION_UP) vy else 0f)
+                return true
+            }
+        }
+        return dragging
+    }
+
+    /** The touch window moves with the pill, so track the finger in screen coordinates. */
+    private fun addRaw(vt: VelocityTracker, e: MotionEvent) {
+        val m = MotionEvent.obtain(e)
+        m.setLocation(e.rawX, e.rawY)
+        vt.addMovement(m)
+        m.recycle()
+    }
+
+    /** Hands the pull to the springs (no jump: the stretch becomes their start) and decides. */
+    private fun release(vy: Float) {
+        val rp = rubber(pull)
+        pull = 0f
+        if (rp >= 0f) {
+            h.value += rp
+        } else {
+            val k = (1f + rp / (compactH * 3f)).coerceAtLeast(0.7f)
+            w.value *= k
+            h.value *= k
+        }
+        // The flick's speed carries into the spring, so a hard flick lands with more bounce.
+        h.velocity += vy * 0.35f
+        val c = shown
+        when {
+            rp < -10f * dp || vy < -650f * dp -> dismiss()
+            !expanded && c != null && (rp > 36f * dp || vy > 800f * dp) && !isGlance(c) -> {
+                expanded = true
+                if (flash != null) flashUntil = SystemClock.uptimeMillis() + flashMs
+                grabPlayerGlass()
+                retarget()
+            }
+            else -> retarget()
+        }
+        host.kick()
     }
 
     fun longPress(x: Float, y: Float): Boolean {
@@ -360,21 +572,77 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         }
 
         targets.clear()
-        val c = shown ?: return
-        // Content fades in once the pill is close to its size, so it never spills.
-        val grown = ((w.value - pr * 2f) / (w.target - pr * 2f).coerceAtLeast(1f)).coerceIn(0f, 1f)
-        val alpha = (fade.value * grown * grown).coerceIn(0f, 1f)
-        if (alpha < 0.02f) return
         canvas.save()
         clip.reset()
         clip.addRoundRect(rect, radius, radius, Path.Direction.CW)
         canvas.clipPath(clip)
         val compact = h.value < compactH * 1.4f
-        when (c) {
-            Content.Music -> if (compact) drawMusicCompact(canvas, alpha) else drawMusicExpanded(canvas, alpha)
-            is Content.Event -> if (compact) drawEventCompact(canvas, c.e, alpha) else drawEventExpanded(canvas, c.e, alpha)
+        blurUsed = 0
+        // The old content leaves blurred and shrinking while the new one arrives.
+        leaving?.let { old ->
+            val la = leave.value.coerceIn(0f, 1f)
+            // Its icon is already settled; only the new content pops.
+            popNow = 1f
+            if (la > 0.02f) withBlur(canvas, la, compact) { cv, a -> drawContent(cv, old, compact, a) }
+            popNow = -1f
+            targets.clear()
+        }
+        val c = shown
+        if (c != null) {
+            // Content fades in once the pill is close to its size, so it never spills.
+            val grown = ((w.value - pr * 2f) / (w.target - pr * 2f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+            val alpha = (fade.value * grown * grown).coerceIn(0f, 1f)
+            if (alpha >= 0.02f) withBlur(canvas, alpha, compact) { cv, a -> drawContent(cv, c, compact, a) }
         }
         canvas.restore()
+    }
+
+    private fun drawContent(canvas: Canvas, c: Content, compact: Boolean, alpha: Float) {
+        when (c) {
+            Content.Music -> if (compact) drawMusicCompact(canvas, alpha) else drawMusicExpanded(canvas, alpha)
+            is Content.Event -> when {
+                compact && c.e.kind == IslandEvent.Kind.SYSTEM && w.target > compactW + 1f -> drawGlance(canvas, c.e, alpha)
+                compact -> drawEventCompact(canvas, c.e, alpha)
+                else -> drawEventExpanded(canvas, c.e, alpha)
+            }
+        }
+    }
+
+    // ---- blur transitions ---------------------------------------------------------------------
+    // One node per layer drawn in a frame (outgoing and incoming): a node can hold only one
+    // recording, and both are drawn in the same frame.
+    private val blurNodes = arrayOfNulls<RenderNode>(2)
+    private var blurUsed = 0
+
+    /**
+     * Draws content that is [a] of the way in: under 1 it is blurred, slightly smaller and faded,
+     * the "materialise" the iOS island uses between states. GPU blur (RenderEffect) on Android
+     * 12+; older phones get the scale and fade only.
+     */
+    private inline fun withBlur(canvas: Canvas, a: Float, compact: Boolean, draw: (Canvas, Float) -> Unit) {
+        val k = 1f - a
+        val scale = 1f - (if (compact) 0.10f else 0.05f) * k
+        val blurPx = 14f * dp * k
+        if (Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated && blurPx > 0.5f) {
+            val i = blurUsed++ % blurNodes.size
+            val node = blurNodes[i] ?: RenderNode("islandContent$i").also { blurNodes[i] = it }
+            // Recorded in the same (screen) coordinates as the host canvas, which is already
+            // shifted to them; the node sits at their origin.
+            node.setPosition(0, 0, host.width.coerceAtLeast(1), host.height.coerceAtLeast(1))
+            node.setClipToBounds(false)
+            val rc = node.beginRecording()
+            rc.scale(scale, scale, rect.centerX(), host.punchY)
+            draw(rc, 1f)
+            node.endRecording()
+            node.setRenderEffect(RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.DECAL))
+            node.setAlpha(a.coerceIn(0f, 1f))
+            canvas.drawRenderNode(node)
+        } else {
+            canvas.save()
+            canvas.scale(scale, scale, rect.centerX(), host.punchY)
+            draw(canvas, a)
+            canvas.restore()
+        }
     }
 
     private val glassShader = GlassShader()
@@ -624,37 +892,89 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     }
 
     private fun glyphFor(e: IslandEvent) = e.glyph ?: when (e.kind) {
-        IslandEvent.Kind.CALL -> Glyphs.PHONE
-        IslandEvent.Kind.TIMER -> Glyphs.TIMER
-        IslandEvent.Kind.NAVIGATION -> Glyphs.NAV
-        IslandEvent.Kind.CHARGING -> Glyphs.BOLT
-        IslandEvent.Kind.NOTIFICATION -> Glyphs.BELL
-        IslandEvent.Kind.PROGRESS -> Glyphs.DOWNLOAD
-        IslandEvent.Kind.SYSTEM -> Glyphs.BELL
+        IslandEvent.Kind.CALL -> Symbols.CALL
+        IslandEvent.Kind.TIMER -> Symbols.TIMER
+        IslandEvent.Kind.NAVIGATION -> Symbols.NAVIGATION
+        IslandEvent.Kind.CHARGING -> Symbols.BOLT
+        IslandEvent.Kind.NOTIFICATION -> Symbols.NOTIFICATIONS
+        IslandEvent.Kind.PROGRESS -> Symbols.DOWNLOAD
+        IslandEvent.Kind.SYSTEM -> Symbols.NOTIFICATIONS
     }
 
+    private fun lerpColor(a: Int, b: Int, t: Float): Int {
+        val k = t.coerceIn(0f, 1f)
+        fun ch(sh: Int) = (((a shr sh) and 0xFF) + (((b shr sh) and 0xFF) - ((a shr sh) and 0xFF)) * k).toInt().coerceIn(0, 255)
+        return (ch(24) shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+
+    private fun isLight(c: Int) = (0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)) > 170f
+
+    /**
+     * The event's icon, One UI 9 quick-settings style: a filled colour chip with the glyph cut in
+     * dark or light (whichever reads), a grey chip when something turned off. It pops in on a
+     * spring and the colour runs from the old state to the new one, so a toggle visibly switches
+     * instead of just appearing. App icons get the rounded-square app shape.
+     */
+    /** Icon pop for what is being drawn: the spring, or 1 for outgoing content. */
+    private var popNow = -1f
+    private val popValue get() = if (popNow >= 0f) popNow else pop.value
+
     private fun drawEventIcon(canvas: Canvas, e: IslandEvent, cx: Float, cy: Float, r: Float, a: Float) {
+        val p = popValue
+        val s = (0.55f + 0.45f * p).coerceAtLeast(0f)
         val icon = e.icon
         if (icon != null && e.kind == IslandEvent.Kind.NOTIFICATION) {
-            circleBitmap(canvas, icon, cx, cy, r, a)
+            val rr = r * s
+            tmp.set(cx - rr, cy - rr, cx + rr, cy + rr)
+            roundBitmap(canvas, icon, RectF(tmp), rr * 0.46f, a)
             return
         }
-        paint.color = alphaOf(e.tint, a * 0.22f)
-        canvas.drawCircle(cx, cy, r, paint)
-        paint.color = alphaOf(e.tint, a)
-        Glyphs.draw(canvas, glyphFor(e), cx, cy, r * 1.15f, paint)
-        if (e.off) {
-            // "Turned off": a slash across the icon, with a dark gap so it reads.
-            val k = r * 0.62f
+        val grey = 0x2EFFFFFF
+        val chip = if (e.off) lerpColor(e.tint, grey, p) else lerpColor(grey, e.tint, p)
+        paint.color = alphaOf(chip, a)
+        canvas.drawCircle(cx, cy, r * s, paint)
+        val glyphColor = if (!e.off && isLight(e.tint)) lerpColor(0xCCFFFFFF.toInt(), 0xE6000000.toInt(), p)
+        else if (e.off) 0xCCFFFFFF.toInt() else Color.WHITE
+        paint.color = alphaOf(glyphColor, a)
+        // The glyph lands a beat after the chip, with its own small overshoot.
+        val g = (0.4f + 0.6f * p * p).coerceAtLeast(0f)
+        val glyph = glyphFor(e)
+        Glyphs.draw(canvas, glyph, cx, cy, r * 1.2f * g, paint)
+        if (e.off && !glyph.startsWith("S:")) {
+            // Old-style glyph without an "off" variant: a slash, drawn in as it switches off.
+            val k = r * 0.62f * p
             slash.strokeWidth = 4.2f * dp
-            slash.color = alphaOf(Color.BLACK, a)
+            slash.color = alphaOf(chip, a)
             canvas.drawLine(cx - k, cy - k, cx + k, cy + k, slash)
             slash.strokeWidth = 1.8f * dp
-            slash.color = alphaOf(e.tint, a)
+            slash.color = alphaOf(glyphColor, a)
             canvas.drawLine(cx - k, cy - k, cx + k, cy + k, slash)
         }
     }
     private val slash = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+
+    /** A toggle's glance: chip and name left of the camera, the new state right of it. */
+    private fun drawGlance(canvas: Canvas, e: IslandEvent, a: Float) {
+        val cy = rect.centerY()
+        val ir = (rect.height() - 12f * dp) / 2f
+        val ix = rect.left + 6f * dp + ir
+        drawEventIcon(canvas, e, ix, cy, ir, a)
+        val leftRoom = host.punchX - pr - 10f * dp - (ix + ir + 8f * dp)
+        small.color = alphaOf(Color.WHITE, a)
+        val name = ellipsize(e.title.toString(), small, leftRoom)
+        val baseline = cy - (small.ascent() + small.descent()) / 2f
+        canvas.drawText(name, ix + ir + 8f * dp, baseline, small)
+        val state = trailing(e) ?: if (e.off) "Off" else "On"
+        val rightRoom = rect.right - 14f * dp - (host.punchX + pr + 10f * dp)
+        small.color = alphaOf(if (e.off) 0x99FFFFFF.toInt() else e.tint, a)
+        val st = ellipsize(state, small, rightRoom)
+        // The state slides in from the camera side as the icon pops.
+        val slide = (1f - popValue).coerceAtLeast(0f) * 10f * dp
+        canvas.drawText(st, rect.right - 14f * dp - small.measureText(st) - slide, baseline, small)
+        if (e.progress >= 0f && e.kind == IslandEvent.Kind.SYSTEM && trailing(e) == null) {
+            ring(canvas, rect.right - 14f * dp - ir, cy, ir * 0.7f, e.progress, e.tint, a)
+        }
+    }
 
     private fun trailing(e: IslandEvent): String? = LiveEvents.clock(e) ?: e.shortText?.toString()
 

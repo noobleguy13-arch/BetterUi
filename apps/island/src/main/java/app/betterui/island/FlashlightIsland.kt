@@ -127,12 +127,16 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
 
     private val closeIfOff = Runnable {
         if (torchOn) return@Runnable
+        val wasOn = isOn
         if (isOn) {
             isOn = false
             onTorchChanged?.invoke(false)
         }
-        val v = view ?: return@Runnable
-        if (!v.dragging) v.close()
+        val v = view
+        if (v != null && !v.dragging) v.close()
+        // Turning it off gets its own pop-up too (tester, 2026-12-06: "no pop up at all when we
+        // close the flashlight"). If the card was up it folds into the camera first.
+        if (wasOn) handler.postDelayed({ if (!torchOn) service.onTorchOff() }, if (v != null) 420L else 0L)
     }
 
     fun start() {

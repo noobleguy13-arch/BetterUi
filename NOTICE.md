@@ -17,3 +17,9 @@ licensed under the Apache License 2.0. See `third_party/glasslayer/LICENSE-Andro
 The island's see-through glass (`apps/island/.../CaptureGlass.kt`, `RefractShader`) adapts
 GlassLayer's refraction pass (dispersion, saturation, edge band). GlassLayer captures the screen
 with root; BetterUi uses Android's MediaProjection with the user's consent instead.
+
+## Material Symbols
+The island's system-event icons (`apps/island/.../Symbols.kt`) are path data from Google's
+Material Symbols (Rounded, filled), https://github.com/google/material-design-icons, licensed
+under the Apache License 2.0 (the same licence `third_party/glasslayer/LICENSE-AndroidLiquidGlass-Apache-2.0.txt`
+reproduces). The older outlines in `Glyphs.kt` come from the same project.

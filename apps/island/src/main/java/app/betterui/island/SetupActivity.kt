@@ -761,7 +761,7 @@ class SetupActivity : Activity() {
             action(it, "Long press", Prefs.ACTION_LONG_PRESS)
             action(it, "Swipe down", Prefs.ACTION_SWIPE_DOWN)
         }
-        tip(list, "These work on the camera punch when the island isn't showing anything. While music or an event is in the island, taps control that instead.")
+        tip(list, "These work on the camera punch when the island isn't showing anything. While music or an event is in the island, taps control that instead. Any pop-up: pull it down to open it, flick it up or tap outside it to put it away.")
         return scroll(list)
     }
 
