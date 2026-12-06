@@ -52,6 +52,9 @@ android {
 
     lint {
         abortOnError = false
+        // Findings also go to the build log, so they can be read straight from CI.
+        textReport = true
+        textOutput = file("stdout")
     }
 }
 

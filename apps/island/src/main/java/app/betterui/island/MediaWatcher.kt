@@ -214,6 +214,6 @@ class MediaWatcher(context: Context, private val onChange: () -> Unit) {
         if (isPlaying) t.pause() else t.play()
     }
 
-    fun next() = controller?.transportControls?.skipToNext()
-    fun previous() = controller?.transportControls?.skipToPrevious()
+    fun next() { controller?.transportControls?.skipToNext() }
+    fun previous() { controller?.transportControls?.skipToPrevious() }
 }

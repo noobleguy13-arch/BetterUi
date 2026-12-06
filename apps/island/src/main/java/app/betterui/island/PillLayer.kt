@@ -947,9 +947,9 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             mutedAt = 0L
             host.kick()
         }
-        targets += RectF(x(1) - t, cy - t, x(1) + t, cy + t) to { media.previous(); Unit }
+        targets += RectF(x(1) - t, cy - t, x(1) + t, cy + t) to { media.previous() }
         targets += RectF(x(2) - t, cy - t, x(2) + t, cy + t) to { media.playPause() }
-        targets += RectF(x(3) - t, cy - t, x(3) + t, cy + t) to { media.next(); Unit }
+        targets += RectF(x(3) - t, cy - t, x(3) + t, cy + t) to { media.next() }
         if (liked != null) targets += RectF(x(4) - t, cy - t, x(4) + t, cy + t) to {
             media.toggleLike()
             host.kick()
