@@ -6,7 +6,6 @@ package app.betterui.island
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
@@ -218,9 +217,6 @@ class SetupActivity : Activity() {
             nav(it, "Camera punch", "Three cameras, calibrate, or make it bigger", Icons.PUNCHES) { open(::punchPage) }
         }
         card(list) {
-            nav(it, "Quick panel and notifications", panelSummary(), Icons.TUNE) { open(::panelPage) }
-        }
-        card(list) {
             nav(it, "Super wallpaper", if (SuperWallpaperService.videoFile(this).exists()) "Your video, lock to home" else "A live wallpaper from your own video", Icons.IMAGE) { open(::superPage) }
             nav(it, "Fullscreen AOD (beta)", if (prefs.getBoolean(Prefs.AOD_ENABLED, false)) "On" else "A picture of yours on Always On Display", Glyphs.MOON) { open(::aodPage) }
         }
@@ -262,9 +258,8 @@ class SetupActivity : Activity() {
             })
             step(c, 1, "Dynamic punch", "Your camera hole comes alive: music grows extra punches and a spinning record.")
             step(c, 2, "Live events", "Calls, timers, charging, the torch and screen recording show up around the camera.")
-            step(c, 3, "Quick panel and notifications", "Two glass panels you pull down from the top of the screen.")
-            step(c, 4, "Super wallpaper and Fullscreen AOD", "Your own live wallpaper, and your picture on Always On Display.")
-            step(c, 5, "No root", "Everything works with normal Android permissions. Open source and never sold.")
+            step(c, 3, "Super wallpaper and Fullscreen AOD", "Your own live wallpaper, and your picture on Always On Display.")
+            step(c, 4, "No root", "Everything works with normal Android permissions. Open source and never sold.")
         }
         expander(list, "How to give permissions", "Three switches, about a minute") { c ->
             step(c, 1, "Allow restricted settings", "Apps from outside the Play Store must do this first: App info, the ⋮ menu at the top right, Allow restricted settings.")
@@ -275,14 +270,12 @@ class SetupActivity : Activity() {
             welcomeButton(c, "Open notification access") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             step(c, 3, "Accessibility", "Installed apps, BetterUI Core, turn it on. This lets it draw over the status bar; it doesn't read your screen.")
             welcomeButton(c, "Open Accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-            step(c, 4, "Optional", "Modify system settings (brightness, rotation) and Do not disturb access, from the Permissions page later.")
         }
         expander(list, "How to use", "Taps and swipes on the island") { c ->
             step(c, 1, "Tap the camera", "With music playing, a record drops out. Tap it to play or pause, tap the camera again to put it back.")
             step(c, 2, "Swipe across the island", "Right for the next song, left for the previous one.")
-            step(c, 3, "Pull down", "Right of the camera for the quick panel, left of it for notifications. Swipe up twice to close.")
-            step(c, 4, "Torch and recording", "When something runs, the right punch shows it. Tap it to open it again.")
-            step(c, 5, "Make it yours", "Look, Motion, Live events and Quick actions are on the main page. The big switch at the top turns everything off and back on.")
+            step(c, 3, "Torch and recording", "When something runs, the right punch shows it. Tap it to open it again.")
+            step(c, 4, "Make it yours", "Look, Motion, Live events and Quick actions are on the main page. The big switch at the top turns everything off and back on.")
         }
         expander(list, "Make it yours", "Style, colour and liquid glass for this app") { c ->
             appLookRows(c)
@@ -428,7 +421,7 @@ class SetupActivity : Activity() {
                 slider(it, "Refraction", Prefs.APP_REFRACT, 60, 0, 100, "%", "Flat", "Deep")
                 slider(it, "Frost", Prefs.APP_FROST, 40, 0, 100, "%", "Clear", "Frosted")
             }
-            tip(list, "The app's glass bends the app's own background, so it never needs screen capture. Screen capture is only for the island and panels, which sit over other apps.")
+            tip(list, "The app's glass bends the app's own background, so it never needs screen capture. Screen capture is only for the island, which sits over other apps.")
         }
         caption(list, "App icon")
         card(list) {
@@ -688,7 +681,7 @@ class SetupActivity : Activity() {
                     listOf("60" to "60 fps (saves battery)", "90" to "90 fps", "120" to "120 fps (needs the screen at 120 Hz)"),
                 )
                 captureButton(it)
-                nav(it, "Glass style", "Same glass as the quick panel: blur, refraction, reflection, rim and shadow") { open(::panelPage) }
+                nav(it, "Glass style", "Blur, refraction, reflection, rim and shadow") { open(::glassStylePage) }
             }
         }
         if (prefs.getBoolean(Prefs.ISLAND_GLASS, true)) glassPreviewCard(list, GlassPreview.Shape.OPEN)
@@ -828,68 +821,11 @@ class SetupActivity : Activity() {
         return scroll(list)
     }
 
-    private fun panelPage(): View {
+    /** GlassLayer's glass style knobs, shared by the open island, the pill and the flashlight card. */
+    private fun glassStylePage(): View {
         val list = pageList()
-        titleBar(list, "Quick panel")
-        // (also holds the notification shade's switch)
-        card(list) {
-            switch(it, "Quick panel", "Swipe down from the top right", Prefs.PANEL_ENABLED, true)
-            slider(it, "Pull-down area", Prefs.PANEL_TRIGGER_WIDTH, 40, 20, 60, "% of the top edge")
-        }
-        caption(list, "Animation")
-        card(list) {
-            choice(
-                it, "Style", Prefs.PANEL_ANIM, Prefs.ANIM_COLOROS,
-                listOf(
-                    Prefs.ANIM_COLOROS to "ColorOS (rows drop in)",
-                    Prefs.ANIM_ONEUI to "One UI (fades in together)",
-                    Prefs.ANIM_POUR to "Pour (liquid from the corner)",
-                ),
-            )
-            slider(it, "Speed", Prefs.PANEL_SPEED, 50, 0, 100, "", "Slow", "Fast")
-            slider(it, "Bounciness", Prefs.PANEL_BOUNCE, 50, 0, 100, "", "Calm", "Jelly")
-        }
-        caption(list, "Background")
-        card(list) {
-            choice(
-                it, "Behind the quick panel and notifications", Prefs.PANEL_BACKDROP, Prefs.BACKDROP_GLASS,
-                listOf(
-                    Prefs.BACKDROP_GLASS to "Liquid glass (see-through, uses screen capture)",
-                    Prefs.BACKDROP_BLUR to "Blur (Android's window blur)",
-                    Prefs.BACKDROP_SOLID to "Solid colour (easiest to read)",
-                ),
-            )
-            val mode = prefs.getString(Prefs.PANEL_BACKDROP, Prefs.BACKDROP_GLASS)
-            if (mode == Prefs.BACKDROP_SOLID || mode == Prefs.BACKDROP_GLASS) {
-                colors(it, Prefs.PANEL_SOLID_COLOR, 0xFF0E0E10.toInt(), intArrayOf(0xFF0E0E10.toInt(), 0xFF000000.toInt(), 0xFF1C1C1E.toInt(), 0xFF0B1A33.toInt(), 0xFF1E1426.toInt(), 0xFF10221A.toInt()))
-            }
-            if (mode == Prefs.BACKDROP_GLASS) {
-                if (CaptureHub.running) {
-                    button(it, "Stop liquid glass") {
-                        CaptureService.stop(this)
-                        it.postDelayed({ show(stack[stack.size - 1], 0) }, 300)
-                    }
-                } else {
-                    button(it, "Start liquid glass") {
-                        if (Build.VERSION.SDK_INT >= 33 &&
-                            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                        ) {
-                            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 3)
-                        }
-                        startActivity(Intent(this, CaptureConsentActivity::class.java))
-                    }
-                }
-            }
-        }
-        tip(
-            list,
-            "Liquid glass: when the panel opens, it takes one picture of the screen behind it and shows it frosted, " +
-                "darkened and bent through the glass edges. It needs Android's screen capture: Android asks each time " +
-                "it starts and shows its recording icon. Nothing is saved or sent. Until it's started (or after Android " +
-                "stops it, e.g. when the phone locks), the panel uses the solid colour above.",
-        )
-        caption(list, "Glass style")
-        glassPreviewCard(list, GlassPreview.Shape.PANEL)
+        titleBar(list, "Glass style")
+        glassPreviewCard(list, GlassPreview.Shape.OPEN)
         card(list) {
             // Same knobs as GlassLayer's "Glass style" page, 0 to 200% (100% = its default look).
             slider(it, "Blur", Prefs.GLASS_BLUR, 100, 0, 200, "%")
@@ -897,21 +833,6 @@ class SetupActivity : Activity() {
             slider(it, "Reflection", Prefs.GLASS_REFLECT, 100, 0, 200, "%")
             slider(it, "Rim", Prefs.GLASS_RIM, 100, 0, 200, "%")
             slider(it, "Shadow", Prefs.GLASS_SHADOW, 100, 0, 200, "%")
-        }
-        caption(list, "Blur and dim")
-        card(list) {
-            slider(it, "Background blur", Prefs.PANEL_BLUR, 50, 0, 100, "%")
-            slider(it, "Background dim", Prefs.PANEL_DIM, 40, 0, 100, "%")
-            slider(it, "Glass darkness", Prefs.PANEL_GLASS, 15, 0, 100, "%")
-            slider(it, "Refraction", Prefs.PANEL_REFRACTION, 50, 0, 100, "%")
-        }
-        caption(list, "Notification shade")
-        card(list) {
-            switch(it, "Notification shade", "Swipe down from the top left, left of the camera. Same animation and background as the panel.", Prefs.SHADE_ENABLED, true)
-        }
-        card(list) {
-            button(it, "Try the quick panel") { IslandAccessibilityService.instance?.showPanel() ?: needAccessibility() }
-            button(it, "Try the notification shade") { IslandAccessibilityService.instance?.showShade() ?: needAccessibility() }
         }
         return scroll(list)
     }
@@ -931,24 +852,6 @@ class SetupActivity : Activity() {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
         }
-        caption(list, "Optional")
-        card(list) {
-            nav(it, "Modify system settings", allowed(Settings.System.canWrite(this)) + " · brightness and auto-rotate in the panel") {
-                startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
-            }
-            nav(it, "Do not disturb access", allowed(getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted) + " · the Do not disturb tile") {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
-            }
-            if (Build.VERSION.SDK_INT >= 31) {
-                nav(it, "Nearby devices", allowed(SystemCompat.canConnectBluetooth(this)) + " · lets the Bluetooth tile turn Bluetooth on") {
-                    if (SystemCompat.canConnectBluetooth(this)) {
-                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-                    } else {
-                        requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 4)
-                    }
-                }
-            }
-        }
         return scroll(list)
     }
 
@@ -959,8 +862,6 @@ class SetupActivity : Activity() {
     private fun permissions() = listOf(
         "listener" to isListenerEnabled(),
         "accessibility" to isAccessibilityEnabled(),
-        "write" to Settings.System.canWrite(this),
-        "dnd" to getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted,
     )
 
     private fun statusLine(): String = when {
@@ -976,20 +877,6 @@ class SetupActivity : Activity() {
             Prefs.EV_TIMERS to "Timers", Prefs.EV_NAVIGATION to "Navigation", Prefs.EV_CHARGING to "Charging",
         ).filter { prefs.getBoolean(it.first, true) }.map { it.second }
         return if (names.isEmpty()) "Off" else names.joinToString(", ")
-    }
-
-    private fun panelSummary(): String {
-        if (!prefs.getBoolean(Prefs.PANEL_ENABLED, true)) return "Off"
-        return when (prefs.getString(Prefs.PANEL_ANIM, Prefs.ANIM_COLOROS)) {
-            Prefs.ANIM_ONEUI -> "One UI animation"
-            Prefs.ANIM_POUR -> "Pour animation"
-            else -> "ColorOS animation"
-        }
-    }
-
-    private fun needAccessibility() {
-        android.widget.Toast.makeText(this, "Turn on BetterUI Core in Accessibility first", android.widget.Toast.LENGTH_SHORT).show()
-        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
 
     private fun isListenerEnabled(): Boolean {
@@ -1275,7 +1162,7 @@ class SetupActivity : Activity() {
         card.addView(row)
     }
 
-    /** Starts or stops the screen capture that liquid glass (island and panel) sees through. */
+    /** Starts or stops the screen capture that liquid glass (island, pill and flashlight card) sees through. */
     private fun captureButton(card: LinearLayout) {
         if (CaptureHub.running) {
             button(card, "Stop liquid glass") {

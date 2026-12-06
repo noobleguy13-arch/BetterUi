@@ -23,15 +23,13 @@ import android.view.GestureDetector
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import kotlin.math.abs
 
 /**
- * Hosts the island and the control panel as accessibility overlays. Rootless: an enabled
+ * Hosts the island as accessibility overlays. Rootless: an enabled
  * accessibility service may draw TYPE_ACCESSIBILITY_OVERLAY windows above the status bar.
  *
  * The island uses two windows: a large one that only draws (never takes touches) and a small,
@@ -47,10 +45,6 @@ class IslandAccessibilityService : AccessibilityService() {
     private lateinit var media: MediaWatcher
     private var island: IslandView? = null
     private var touchView: View? = null
-    private var triggerView: View? = null
-    private var panel: ControlPanel? = null
-    private var shade: ControlPanel? = null
-    private var shadeTrigger: View? = null
     private val touchRect = Rect()
 
     private var live: LiveEvents? = null
@@ -63,10 +57,7 @@ class IslandAccessibilityService : AccessibilityService() {
      */
     private val screenReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            // Never leave a panel open behind the lock screen.
             if (i.action == Intent.ACTION_SCREEN_OFF) {
-                panel?.hideNow()
-                shade?.hideNow()
                 aodOverlay?.arm()
                 return
             }
@@ -94,7 +85,6 @@ class IslandAccessibilityService : AccessibilityService() {
         }
         updateGeometry()
         updateIsland()
-        updateTrigger()
         updateTouchWindow()
     }
     private val punchRect = Rect()
@@ -114,7 +104,6 @@ class IslandAccessibilityService : AccessibilityService() {
         live?.refresh()
         updateGeometry()
         updateIsland()
-        updateTrigger()
         updateTouchWindow()
     }
 
@@ -128,13 +117,7 @@ class IslandAccessibilityService : AccessibilityService() {
         instance = this
         wm = getSystemService(WindowManager::class.java)
         prefs = Prefs.get(this)
-        media = MediaWatcher(this) {
-            updateIsland()
-            panel?.onMediaChanged()
-            shade?.onMediaChanged()
-        }
-        panel = ControlPanel(this, media)
-        shade = ControlPanel(this, media, ControlPanel.Kind.NOTIFICATIONS)
+        media = MediaWatcher(this) { updateIsland() }
         addIslandWindows()
         island?.applyConfig(prefs)
         island?.pill?.onContentChanged = { updateIsland() }
@@ -151,7 +134,6 @@ class IslandAccessibilityService : AccessibilityService() {
             island?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }.also { it.start() }
         updateGeometry()
-        updateTrigger()
         if (!media.start()) Hub.onListenerConnected(listenerConnected)
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         updateIsland()
@@ -278,34 +260,18 @@ class IslandAccessibilityService : AccessibilityService() {
         Hub.removeRemoved(recRemoved)
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         if (::media.isInitialized) media.stop()
-        panel?.hideNow()
-        shade?.hideNow()
-        listOfNotNull(island, touchView, triggerView, shadeTrigger).forEach { runCatching { wm.removeView(it) } }
+        listOfNotNull(island, touchView).forEach { runCatching { wm.removeView(it) } }
         island = null
         touchView = null
-        triggerView = null
-        shadeTrigger = null
-        panel = null
-        shade = null
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Going Home or switching apps (window change from another package) closes the panels.
-        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            event.packageName != null && event.packageName != packageName &&
-            event.packageName != "com.android.systemui"
-        ) {
-            if (panel?.isShowing == true) panel?.hide()
-            if (shade?.isShowing == true) shade?.hide()
-        }
-    }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         updateGeometry()
         updateIsland()
-        updateTrigger()
     }
 
     // ---- windows -----------------------------------------------------------------------------
@@ -371,10 +337,6 @@ class IslandAccessibilityService : AccessibilityService() {
             }
             override fun onLongPress(e: MotionEvent) = onIslandLongPress(e.rawX, e.rawY)
         })
-        // A pull down on the island drags a panel down with the finger, at any speed: right of
-        // the camera the control panel, left of it the shade, on the camera the swipe action
-        // when that is the panel or the shade. A quick flick still runs any other swipe action.
-        val pull = Pull(touch, flickOpens = false) { pullTargetAt(it) }
         touch.setOnTouchListener { _, e ->
             if (scrubTouch(e)) return@setOnTouchListener true
             // With the record out, a touch anywhere else on the screen puts it away (the touch
@@ -383,15 +345,7 @@ class IslandAccessibilityService : AccessibilityService() {
                 island?.takeIf { it.isDiscOpen }?.close()
                 true
             } else {
-                val wasPulling = pull.pulling
-                pull.onTouch(e, start = !(island?.isDiscOpen ?: false))
-                if (pull.pulling && !wasPulling) {
-                    // Hand the gesture over: the detector must not also tap or fling.
-                    val cancel = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
-                    detector.onTouchEvent(cancel)
-                    cancel.recycle()
-                }
-                if (pull.pulling || wasPulling) true else detector.onTouchEvent(e)
+                detector.onTouchEvent(e)
             }
         }
         wm.addView(touch, overlayParams(1, 1, false).apply {
@@ -482,159 +436,6 @@ class IslandAccessibilityService : AccessibilityService() {
         runCatching { wm.updateViewLayout(view, lp) }
     }
 
-    /**
-     * Swipe down from the right part of the status bar opens the quick panel; from the left part
-     * (up to the camera) opens the notification shade. Each strip is its own small window.
-     */
-    private fun updateTrigger() {
-        val portrait = isPortrait()
-        val metrics = wm.currentWindowMetrics
-        val statusBar = metrics.windowInsets.getInsets(WindowInsets.Type.statusBars()).top
-            .coerceAtLeast((24 * dp).toInt())
-        val screenW = metrics.bounds.width()
-        // Both strips keep clear of the island (the camera plus its side punches), so taps there
-        // always reach the island.
-        val isl = island
-        val islandHalf = if (isl != null) (isl.visualR * 4f + 18 * dp) else 60 * dp
-        val center = isl?.punchX ?: (screenW / 2f)
-        val rightW = minOf(
-            (screenW * prefs.getInt(Prefs.PANEL_TRIGGER_WIDTH, 40) / 100f).toInt(),
-            (screenW - center - islandHalf).toInt(),
-        ).coerceAtLeast(0)
-        triggerView = placeTrigger(
-            triggerView, Prefs.master(prefs) && prefs.getBoolean(Prefs.PANEL_ENABLED, true) && portrait,
-            rightW, statusBar, Gravity.END, panel,
-        )
-        // The left strip stops short of the camera, so taps on the punch still reach the island.
-        val leftW = (center - islandHalf).toInt().coerceAtLeast(0)
-        shadeTrigger = placeTrigger(
-            shadeTrigger, Prefs.master(prefs) && prefs.getBoolean(Prefs.SHADE_ENABLED, true) && portrait && leftW > 0,
-            leftW, statusBar, Gravity.START, shade,
-        )
-        if (triggerAdded) {
-            triggerAdded = false
-            raiseTouchWindow()
-        }
-    }
-
-    /** Set when a strip window was newly added (it then sits above the touch window). */
-    private var triggerAdded = false
-
-    /** Keeps the island's touch window above the status bar strips. */
-    private fun raiseTouchWindow() {
-        val t = touchView ?: return
-        val lp = t.layoutParams as? WindowManager.LayoutParams ?: return
-        runCatching {
-            wm.removeViewImmediate(t)
-            wm.addView(t, lp)
-        }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun placeTrigger(existing: View?, enabled: Boolean, width: Int, height: Int, side: Int, target: ControlPanel?): View? {
-        if (!enabled) {
-            existing?.let { runCatching { wm.removeView(it) } }
-            return null
-        }
-        val lp = overlayParams(width, height, true).apply { gravity = Gravity.TOP or side }
-        if (existing != null) {
-            runCatching { wm.updateViewLayout(existing, lp) }
-            return existing
-        }
-        val v = View(this)
-        val pull = Pull(v) { target }
-        v.setOnTouchListener { _, e ->
-            pull.onTouch(e, start = true)
-            true
-        }
-        wm.addView(v, lp)
-        triggerAdded = true
-        return v
-    }
-
-    /** Which panel a pull on the island at screen x opens, or null for none. */
-    private fun pullTargetAt(x: Float): ControlPanel? {
-        val isl = island ?: return null
-        val onCamera = abs(x - isl.punchX) <= isl.visualR + 14 * dp
-        if (!onCamera) {
-            return if (x > isl.punchX) panel.takeIf { prefs.getBoolean(Prefs.PANEL_ENABLED, true) }
-            else shade.takeIf { prefs.getBoolean(Prefs.SHADE_ENABLED, true) }
-        }
-        return when (Actions.get(this, Prefs.ACTION_SWIPE_DOWN)) {
-            Actions.PANEL -> panel
-            Actions.NOTIFICATIONS -> shade.takeIf { prefs.getBoolean(Prefs.SHADE_ENABLED, true) }
-            else -> null
-        }
-    }
-
-    /**
-     * Drives a panel from a pull down. It starts after a short, mostly downward travel, so a
-     * slow scroll opens the panel as surely as a flick, and the panel then follows the finger.
-     */
-    private inner class Pull(
-        private val view: View,
-        /** Whether a flick too short to start the pull opens the panel (the island has its own fling). */
-        private val flickOpens: Boolean = true,
-        private val targetAt: (Float) -> ControlPanel?,
-    ) {
-        private var downX = 0f
-        private var downY = 0f
-        private var target: ControlPanel? = null
-        private var tracker: VelocityTracker? = null
-        var pulling = false
-            private set
-        private var armed = false
-
-        fun onTouch(e: MotionEvent, start: Boolean) {
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX
-                    downY = e.rawY
-                    pulling = false
-                    armed = start
-                    target = null
-                    tracker?.recycle()
-                    tracker = VelocityTracker.obtain().also { it.addMovement(e) }
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    tracker?.addMovement(e)
-                    val dy = e.rawY - downY
-                    val dx = e.rawX - downX
-                    if (armed && !pulling && dy > 6 * dp && dy > abs(dx) * 0.8f) {
-                        armed = false
-                        val t = targetAt(downX) ?: return
-                        target = t
-                        pulling = true
-                        view.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
-                        // Only one of the two at a time.
-                        (if (t === panel) shade else panel)?.hideNow()
-                        // It springs open on the pull ("follow the finger" was removed: it misbehaved).
-                        t.show()
-                    }
-                    if (pulling) target?.dragTo(dy)
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    tracker?.addMovement(e)
-                    tracker?.computeCurrentVelocity(1000)
-                    val vy = tracker?.yVelocity ?: 0f
-                    if (pulling) {
-                        target?.endDrag(vy, e.actionMasked == MotionEvent.ACTION_CANCEL)
-                    } else if (flickOpens && armed && e.actionMasked == MotionEvent.ACTION_UP && vy > 300 * dp && e.rawY - downY > 2 * dp) {
-                        // A flick too short to have started the pull still opens it.
-                        targetAt(downX)?.let { t ->
-                            (if (t === panel) shade else panel)?.hideNow()
-                            t.show()
-                        }
-                    }
-                    pulling = false
-                    armed = false
-                    tracker?.recycle()
-                    tracker = null
-                }
-            }
-        }
-    }
-
     // ---- island ------------------------------------------------------------------------------
 
     private fun isPortrait(): Boolean {
@@ -669,11 +470,7 @@ class IslandAccessibilityService : AccessibilityService() {
         val recent = SystemClock.uptimeMillis() - media.lastPlayingAt < LINGER_MS
         val master = Prefs.master(prefs)
         view.visibility = if (master) View.VISIBLE else View.GONE
-        if (!master) {
-            panel?.hideNow()
-            shade?.hideNow()
-            if (CaptureHub.running) CaptureService.stop(this)
-        }
+        if (!master && CaptureHub.running) CaptureService.stop(this)
         val enabled = master && prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait()
         val show = enabled && prefs.getBoolean(Prefs.EV_MUSIC, true) && hasMusic && (media.isPlaying || recent)
         // Something running besides music: it takes the right punch.
@@ -722,17 +519,6 @@ class IslandAccessibilityService : AccessibilityService() {
     private fun hitPunch(x: Float, y: Float): Boolean {
         val v = island ?: return false
         return kotlin.math.hypot(x - v.punchX, y - v.punchY) < v.visualR + 22 * dp
-    }
-
-    /** For the quick actions. */
-    fun showPanel() {
-        shade?.hideNow()
-        panel?.show()
-    }
-
-    fun showShade() {
-        panel?.hideNow()
-        shade?.show()
     }
 
     private fun autoCloseMs() = prefs.getInt(Prefs.AUTO_CLOSE, 12) * 1000L

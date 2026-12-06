@@ -9,14 +9,13 @@ import android.service.notification.StatusBarNotification
 
 /**
  * Being an enabled notification listener is what lets this app read media sessions (music only)
- * without root. It also feeds the control panel's notification list.
+ * without root. It also feeds the island's live events and recording detection.
  */
 class MediaListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         instance = this
         Hub.notifyListenerConnected()
-        Hub.notifyNotificationsChanged()
     }
 
     override fun onListenerDisconnected() {
@@ -25,12 +24,10 @@ class MediaListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn?.let { Hub.notifyPosted(it) }
-        Hub.notifyNotificationsChanged()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         sbn?.let { Hub.notifyRemoved(it) }
-        Hub.notifyNotificationsChanged()
     }
 
     companion object {
@@ -51,14 +48,9 @@ class MediaListenerService : NotificationListenerService() {
 /** In-process events between the two services (they share the app process). Main thread. */
 object Hub {
     private val listenerConnected = mutableListOf<() -> Unit>()
-    private val notificationsChanged = mutableListOf<() -> Unit>()
 
     fun onListenerConnected(cb: () -> Unit) { listenerConnected += cb }
-    fun onNotificationsChanged(cb: () -> Unit) { notificationsChanged += cb }
-    fun remove(cb: () -> Unit) {
-        listenerConnected.remove(cb)
-        notificationsChanged.remove(cb)
-    }
+    fun remove(cb: () -> Unit) { listenerConnected.remove(cb) }
 
     private val posted = mutableListOf<(StatusBarNotification) -> Unit>()
     private val removed = mutableListOf<(StatusBarNotification) -> Unit>()
@@ -70,5 +62,4 @@ object Hub {
     fun notifyRemoved(sbn: StatusBarNotification) = removed.toList().forEach { it(sbn) }
 
     fun notifyListenerConnected() = listenerConnected.toList().forEach { it() }
-    fun notifyNotificationsChanged() = notificationsChanged.toList().forEach { it() }
 }

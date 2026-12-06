@@ -33,7 +33,7 @@ object Actions {
         SCREENSHOT -> "Take screenshot"
         LOCK -> "Lock screen"
         NOTIFICATIONS -> "Open notifications"
-        PANEL -> "Open quick panel"
+        PANEL -> "Open quick settings"
         PLAY_PAUSE -> "Play/pause music"
         ASSISTANT -> "Digital assistant"
         APP -> "Open an app"
@@ -77,12 +77,9 @@ object Actions {
             }
             SCREENSHOT -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
             LOCK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
-            NOTIFICATIONS -> if (Prefs.get(service).getBoolean(Prefs.SHADE_ENABLED, true)) {
-                service.showShade()
-            } else {
-                service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
-            }
-            PANEL -> service.showPanel()
+            // The system's own shade and quick settings (BetterUi's own panels were removed).
+            NOTIFICATIONS -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
+            PANEL -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
             PLAY_PAUSE -> media?.playPause()
             ASSISTANT -> start(service, Intent(Intent.ACTION_VOICE_COMMAND))
             APP -> {

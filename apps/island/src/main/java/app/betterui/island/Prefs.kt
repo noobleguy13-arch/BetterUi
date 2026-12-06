@@ -135,37 +135,12 @@ object Prefs {
     const val GLASS_ALWAYS = "always"
     const val EV_DURATION = "ev_duration"
 
-    // Quick panel.
-    const val PANEL_ENABLED = "panel_enabled"
-    const val PANEL_TRIGGER_WIDTH = "panel_trigger_width"
-    const val PANEL_ANIM = "panel_anim"
-    const val ANIM_COLOROS = "coloros"
-    const val ANIM_ONEUI = "oneui"
-    const val ANIM_POUR = "pour"
-    const val PANEL_SPEED = "panel_speed"
-    const val PANEL_BOUNCE = "panel_bounce"
-    const val PANEL_FOLLOW = "panel_follow"
-    const val PANEL_BLUR = "panel_blur"
-    const val PANEL_DIM = "panel_dim"
-    const val PANEL_GLASS = "panel_glass"
-    const val PANEL_REFRACTION = "panel_refraction"
-    const val WIDE_TILE_PREFIX = "wide_"
-    /** [BACKDROP_BLUR] (frosted, see-through) or [BACKDROP_SOLID] (a plain colour, easiest to read). */
-    const val PANEL_BACKDROP = "panel_backdrop"
-    const val BACKDROP_BLUR = "blur"
-    const val BACKDROP_SOLID = "solid"
-    /** See-through liquid glass: the screen behind, frosted and bent by the cards (screen capture). */
-    const val BACKDROP_GLASS = "glass"
     // GlassLayer's glass style, each 0..200% (100 = GlassLayer's default).
     const val GLASS_BLUR = "glass_style_blur"
     const val GLASS_REFRACT = "glass_style_refraction"
     const val GLASS_REFLECT = "glass_style_reflection"
     const val GLASS_RIM = "glass_style_rim"
     const val GLASS_SHADOW = "glass_style_shadow"
-    const val PANEL_SOLID_COLOR = "panel_solid_color"
-
-    // Notification shade.
-    const val SHADE_ENABLED = "shade_enabled"
 
     /**
      * Master switch: off turns every BetterUI Core feature off at once; on brings back each one

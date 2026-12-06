@@ -2,10 +2,10 @@
  * Copyright 2026, BetterUi contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * See-through liquid glass for the control panel. The refraction (inward lens bend with
- * chromatic dispersion and saturation) is GlassLayer's (LiquidGlassShader.kt by DrDisagree /
- * Mahmud0808, GPL-3.0). GlassLayer refracts a live root screen capture; BetterUi takes one frame
- * of Android's own screen capture just before the panel opens, so the panel never sees itself.
+ * See-through liquid glass body shared by the island, the pill and the flashlight card. The
+ * refraction (inward lens bend with chromatic dispersion and saturation) is GlassLayer's
+ * (LiquidGlassShader.kt by DrDisagree / Mahmud0808, GPL-3.0). GlassLayer refracts a live root
+ * screen capture; BetterUi refracts frames of Android's own screen capture, taken with consent.
  */
 package app.betterui.island
 
@@ -19,76 +19,13 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import android.view.View
-import java.lang.ref.WeakReference
 
 object PanelGlass {
-    /** The screen as it was just before the panel opened (capture scale), or null. */
-    var snapshot: Bitmap? = null
-        private set
-    /** [snapshot], shrunk so linear sampling reads as a smooth, heavy frost (the glass body). */
-    private var soft: Bitmap? = null
-    private var waiting: (() -> Unit)? = null
-    private val views = ArrayList<WeakReference<View>>()
-
-    /**
-     * Grabs one frame of the running screen capture, then calls [onReady] on the main thread.
-     * Does nothing (snapshot stays null) when see-through glass isn't running.
-     */
-    fun capture(onReady: () -> Unit) {
-        clear()
-        if (!CaptureHub.running) return
-        // The newest frame is the screen as it is now (Android sends none while it's still), and
-        // the panel isn't drawn yet: use it at once instead of waiting for the screen to change.
-        CaptureHub.frame?.let { f ->
-            snapshot = runCatching { f.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
-            soft = snapshot?.let { soften(it) }
-            if (snapshot != null) {
-                onReady()
-                return
-            }
-        }
-        val listener = object : () -> Unit {
-            override fun invoke() {
-                CaptureHub.removeListener(this)
-                CaptureHub.want(PanelGlass, false)
-                if (waiting !== onReady) return
-                waiting = null
-                snapshot = CaptureHub.frame?.let { runCatching { it.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() }
-                soft = snapshot?.let { soften(it) }
-                if (snapshot != null) onReady()
-            }
-        }
-        waiting = onReady
-        CaptureHub.addListener(listener)
-        CaptureHub.want(PanelGlass, true)
-    }
-
-    fun clear() {
-        waiting = null
-        snapshot = null
-        soft = null
-        views.clear()
-    }
-
-    /** Cards register here so they can be redrawn as the panel moves or scrolls. */
-    fun track(v: View) {
-        if (views.none { it.get() === v }) views += WeakReference(v)
-    }
-
-    fun invalidateAll() {
-        views.removeAll { it.get() == null }
-        views.forEach { it.get()?.invalidate() }
-    }
-
     private var shader: RuntimeShader? = null
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val matrix = Matrix()
     private val loc = IntArray(2)
 
-    /**
-     * Draws the glass body of a card: the screen behind it, frosted and bent at the edges.
-     * Returns false (draws nothing) when there's no snapshot or AGSL isn't available.
-     */
     /**
      * Shrinks a capture frame 4x in two bilinear halvings. Sampled back up with linear filtering
      * it is a smooth blur, so the frosted taps below read as one soft body instead of ghosts.
@@ -98,7 +35,12 @@ object PanelGlass {
         Bitmap.createScaledBitmap(half, (b.width / 4).coerceAtLeast(1), (b.height / 4).coerceAtLeast(1), true)
     }.getOrNull()
 
-    fun drawBody(canvas: Canvas, host: View, rect: RectF, radius: Float, refraction: Float, dimAlpha: Float, from: Bitmap? = soft, frost: Float = PanelStyle.blur): Boolean {
+    /**
+     * Draws the glass body of a surface: the screen behind it ([from], a softened capture
+     * frame), frosted and bent at the edges. Returns false (draws nothing) when there's no
+     * frame or AGSL isn't available.
+     */
+    fun drawBody(canvas: Canvas, host: View, rect: RectF, radius: Float, refraction: Float, dimAlpha: Float, from: Bitmap?, frost: Float = PanelStyle.blur): Boolean {
         val snap = from ?: return false
         if (Build.VERSION.SDK_INT < 33 || !canvas.isHardwareAccelerated) return false
         val s = shader ?: try {
@@ -106,7 +48,6 @@ object PanelGlass {
         } catch (e: RuntimeException) {
             return false
         }
-        if (from === soft) track(host)
         host.getLocationOnScreen(loc)
         val image = BitmapShader(snap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         image.filterMode = BitmapShader.FILTER_MODE_LINEAR

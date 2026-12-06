@@ -3,16 +3,9 @@
 
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Brightness and auto-rotate tiles (the user grants "Modify system settings"). -->
-    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
-    <!-- Do not disturb tile (the user grants DND access). -->
-    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
-    <!-- Bluetooth tile: the system's "Turn on Bluetooth?" prompt (the user grants Nearby devices). -->
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <!-- Volume slider and the mute action in the pill (normal permission, granted at install). -->
+    <!-- The mute action in the pill (normal permission, granted at install). -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Optional see-through glass: Android's own screen capture, with the user's consent. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -160,7 +153,7 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
-        <!-- Reads the media sessions (music only) and the notifications for the panel. -->
+        <!-- Reads the media sessions (music only) and the notifications for live events. -->
         <service
             android:name=".MediaListenerService"
             android:exported="true"
@@ -171,7 +164,7 @@
             </intent-filter>
         </service>
 
-        <!-- Draws the island next to the camera cutout and hosts the control panel. -->
+        <!-- Draws the island next to the camera cutout. -->
         <service
             android:name=".IslandAccessibilityService"
             android:exported="true"
