@@ -4,6 +4,8 @@
  */
 package app.betterui.island
 
+import android.annotation.SuppressLint
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
@@ -166,6 +168,9 @@ class SetupActivity : Activity() {
         }
     }
 
+    // Android 13+ back gestures go through backCallback above; this override serves Android 11-12
+    // and the in-app back arrow, so lint's GestureBackNavigation warning is handled.
+    @SuppressLint("GestureBackNavigation")
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (stack.size > 1) {
