@@ -332,6 +332,11 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         }
 
         override fun onDetachedFromWindow() {
+            // Stability (2026-12-06): with the torch on, doFrame re-posts itself forever. When
+            // the card was removed from outside (the service reconnecting, stop()) the loop kept
+            // running on a detached view at the display's refresh rate until the process died.
+            Choreographer.getInstance().removeFrameCallback(this)
+            last = 0L
             waiting?.let {
                 CaptureHub.removeListener(it)
                 CaptureHub.want(snapOwner, false)
@@ -371,6 +376,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         }
 
         override fun doFrame(frameTimeNanos: Long) {
+            if (!isAttachedToWindow) return
             val now = SystemClock.uptimeMillis()
             val dt = if (last == 0L) 0.016f else ((now - last) / 1000f).coerceAtMost(0.05f)
             last = now

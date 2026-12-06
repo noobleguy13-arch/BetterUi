@@ -31,16 +31,54 @@ class MediaWatcher(context: Context, private val onChange: () -> Unit) {
     var controller: MediaController? = null
         private set
 
+    // Perf (2026-12-06 quality pass): MediaController.getMetadata() and getPlaybackState() are
+    // Binder calls into the player's process, and the metadata parcel carries the album art
+    // bitmap. The island read them several times per frame (art, isPlaying, progress, accent),
+    // i.e. hundreds of IPC round trips and bitmap copies a second at 120 Hz while music played,
+    // each returning a new Bitmap that the GPU then had to upload again. Now they are read once
+    // when the session reports a change and served from these fields.
+    private var metadata: MediaMetadata? = null
+    private var state: PlaybackState? = null
+    private var cachedArt: Bitmap? = null
+    private var ratingType = Rating.RATING_NONE
+
     private val callback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
+            this@MediaWatcher.state = state
             if (state?.state == PlaybackState.STATE_PLAYING) lastPlayingAt = SystemClock.uptimeMillis()
             onChange()
         }
         override fun onMetadataChanged(metadata: MediaMetadata?) {
             localLike = false
+            setMetadata(metadata)
             onChange()
         }
         override fun onSessionDestroyed() = refresh(null)
+    }
+
+    private fun setMetadata(m: MediaMetadata?) {
+        metadata = m
+        cachedArt = m?.let { readArt(it) }
+    }
+
+    /**
+     * The cover, once per song, scaled down to what the island can show (the record is the
+     * largest use, ~120 dp across). Players hand over covers up to 1000+ px square; uploading
+     * those to the GPU is wasted memory and time.
+     */
+    private fun readArt(m: MediaMetadata): Bitmap? {
+        val b = runCatching {
+            m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: m.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                ?: m.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        }.getOrNull() ?: return null
+        val max = (140 * app.resources.displayMetrics.density).toInt().coerceAtLeast(64)
+        val big = maxOf(b.width, b.height)
+        if (big <= max || b.width <= 0 || b.height <= 0) return b
+        val k = max.toFloat() / big
+        return runCatching {
+            Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true)
+        }.getOrDefault(b)
     }
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { refresh(it) }
@@ -62,10 +100,13 @@ class MediaWatcher(context: Context, private val onChange: () -> Unit) {
     }
 
     fun stop() {
-        if (started) manager.removeOnActiveSessionsChangedListener(sessionsListener)
+        if (started) runCatching { manager.removeOnActiveSessionsChangedListener(sessionsListener) }
         started = false
-        controller?.unregisterCallback(callback)
+        controller?.let { c -> runCatching { c.unregisterCallback(callback) } }
         controller = null
+        metadata = null
+        state = null
+        cachedArt = null
     }
 
     private fun refresh(sessions: List<MediaController>?) {
@@ -77,37 +118,39 @@ class MediaWatcher(context: Context, private val onChange: () -> Unit) {
         val pick = list.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: list.firstOrNull()
         if (pick?.sessionToken != controller?.sessionToken) {
-            controller?.unregisterCallback(callback)
+            controller?.let { c -> runCatching { c.unregisterCallback(callback) } }
             controller = pick
-            pick?.registerCallback(callback, handler)
+            pick?.let { c -> runCatching { c.registerCallback(callback, handler) } }
+            localLike = false
         }
+        // One read per session change; the callback keeps them fresh from here.
+        state = pick?.playbackState
+        ratingType = pick?.let { runCatching { it.ratingType }.getOrNull() } ?: Rating.RATING_NONE
+        setMetadata(pick?.metadata)
         if (isPlaying) lastPlayingAt = SystemClock.uptimeMillis()
         onChange()
     }
 
     val isPlaying: Boolean
-        get() = controller?.playbackState?.state == PlaybackState.STATE_PLAYING
+        get() = controller != null && state?.state == PlaybackState.STATE_PLAYING
 
+    /** The cover (cached and scaled once per song; the same object every frame). */
     val art: Bitmap?
-        get() {
-            val m = controller?.metadata ?: return null
-            return m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                ?: m.getBitmap(MediaMetadata.METADATA_KEY_ART)
-                ?: m.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        }
+        get() = if (controller != null) cachedArt else null
 
     val title: String?
-        get() = controller?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        get() = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
 
     val artist: String?
-        get() = controller?.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+        get() = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
 
     /** Song length in ms, or 0 when unknown. */
-    fun duration(): Long = controller?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+    fun duration(): Long = if (controller != null) metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L else 0L
 
     /** Where the song is now, in ms (moving while it plays), or -1 when unknown. */
     fun position(): Long {
-        val state = controller?.playbackState ?: return -1L
+        if (controller == null) return -1L
+        val state = state ?: return -1L
         var pos = state.position
         if (pos < 0L) return -1L
         if (state.state == PlaybackState.STATE_PLAYING) {
@@ -127,9 +170,9 @@ class MediaWatcher(context: Context, private val onChange: () -> Unit) {
      * way to like from outside (no heart rating and no like/favourite custom action).
      */
     fun liked(): Boolean? {
-        val c = controller ?: return null
-        if (c.ratingType == Rating.RATING_HEART) {
-            val r = c.metadata?.getRating(MediaMetadata.METADATA_KEY_USER_RATING)
+        if (controller == null) return null
+        if (ratingType == Rating.RATING_HEART) {
+            val r = metadata?.getRating(MediaMetadata.METADATA_KEY_USER_RATING)
             return r?.isRated == true && r.hasHeart()
         }
         return likeAction()?.let { localLike }
@@ -137,14 +180,14 @@ class MediaWatcher(context: Context, private val onChange: () -> Unit) {
 
     private var localLike = false
 
-    private fun likeAction() = controller?.playbackState?.customActions?.firstOrNull { a ->
+    private fun likeAction() = state?.customActions?.firstOrNull { a ->
         val n = (a.action + " " + a.name).lowercase()
         listOf("like", "favorite", "favourite", "heart", "thumbs_up", "thumb_up").any { it in n } && "dislike" !in n && "unlike" !in n
     }
 
     fun toggleLike() {
         val c = controller ?: return
-        if (c.ratingType == Rating.RATING_HEART) {
+        if (ratingType == Rating.RATING_HEART) {
             c.transportControls.setRating(Rating.newHeartRating(liked() != true))
             return
         }
@@ -155,9 +198,9 @@ class MediaWatcher(context: Context, private val onChange: () -> Unit) {
 
     /** 0..1 through the song, or -1 when unknown. */
     fun progress(): Float {
-        val c = controller ?: return -1f
-        val duration = c.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-        val state = c.playbackState ?: return -1f
+        if (controller == null) return -1f
+        val duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+        val state = state ?: return -1f
         if (duration <= 0L) return -1f
         var pos = state.position
         if (state.state == PlaybackState.STATE_PLAYING) {

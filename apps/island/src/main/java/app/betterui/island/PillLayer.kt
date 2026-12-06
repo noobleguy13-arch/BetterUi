@@ -223,9 +223,24 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         }
     }
 
+    /**
+     * Same thing on show: music and music, or the same notification/event key. Apps re-post
+     * ongoing notifications constantly (a download's percent, a navigation turn, a call's
+     * timer), and every re-post is a new IslandEvent; treating each as new content restarted the
+     * blur cross-fade and icon pop several times a second, so progress pills and navigation
+     * flickered. Now an update swaps the data in place.
+     */
+    private fun sameContent(a: Content?, b: Content?): Boolean = when {
+        a == null || b == null -> a == b
+        a is Content.Music || b is Content.Music -> a == b
+        else -> (a as Content.Event).e.key == (b as Content.Event).e.key && a.e.kind == b.e.kind
+    }
+
     fun retarget() {
         val c = current()
-        if (c != shown) {
+        if (c != shown && sameContent(c, shown)) {
+            shown = c
+        } else if (c != shown) {
             val was = shown
             // The old content blurs out while the new one blurs in, instead of a hard cut.
             if (was != null && fade.value > 0.05f) {
@@ -275,10 +290,19 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         // window still covers the open size, and leaving it there blocked taps under it.
         if (wasMoving && !moving) host.onTargetsChanged?.invoke()
         wasMoving = moving
-        val c = shown
-        // Clocks, meters and progress keep ticking.
-        return moving || dragging || (c != null && (c is Content.Music || (c as? Content.Event)?.e?.chronoBase != 0L))
+        return moving || dragging
     }
+
+    /**
+     * Content that keeps changing without any spring moving: the music meter and a call or timer
+     * clock. The frame loop redraws for it at a reduced rate (see IslandView.onFrame).
+     */
+    val ticking: Boolean
+        get() {
+            val c = shown ?: return false
+            // The meter, and the expanded player's scrubber and times, only move while it plays.
+            return (c is Content.Music && media.isPlaying) || ((c as? Content.Event)?.e?.chronoBase ?: 0L) != 0L
+        }
 
     private var wasMoving = false
 
@@ -525,11 +549,13 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
                 // Black over the camera: a hard core that fades out into the glass sideways.
                 val core = pr + 9f * dp
                 val reach = core + (if (PanelStyle.islandGlassCompact) 46f else 30f) * dp * (1f - 0.3f * open)
-                camPaint.shader = android.graphics.RadialGradient(
-                    host.punchX, host.punchY, reach,
-                    intArrayOf(Color.BLACK, Color.BLACK, Color.TRANSPARENT),
-                    floatArrayOf(0f, core / reach, 1f), android.graphics.Shader.TileMode.CLAMP,
-                )
+                camPaint.shader = coreGradient.get(host.punchX, host.punchY, reach, core) {
+                    android.graphics.RadialGradient(
+                        host.punchX, host.punchY, reach,
+                        intArrayOf(Color.BLACK, Color.BLACK, Color.TRANSPARENT),
+                        floatArrayOf(0f, core / reach, 1f), android.graphics.Shader.TileMode.CLAMP,
+                    )
+                }
                 canvas.drawRoundRect(rect, radius, radius, camPaint)
             }
             canvas.restore()
@@ -560,12 +586,14 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             // the camera's dark housing rather than a cut-out disc.
             val solid = pr + 3f * dp
             val reach = pr + 30f * dp
-            camPaint.shader = android.graphics.RadialGradient(
-                host.punchX, host.punchY, reach,
-                intArrayOf(Color.BLACK, Color.BLACK, Color.argb(150, 0, 0, 0), Color.argb(40, 0, 0, 0), Color.TRANSPARENT),
-                floatArrayOf(0f, solid / reach, (solid / reach + 1f) / 2f - 0.1f, 0.8f, 1f),
-                android.graphics.Shader.TileMode.CLAMP,
-            )
+            camPaint.shader = housingGradient.get(host.punchX, host.punchY, reach, solid) {
+                android.graphics.RadialGradient(
+                    host.punchX, host.punchY, reach,
+                    intArrayOf(Color.BLACK, Color.BLACK, Color.argb(150, 0, 0, 0), Color.argb(40, 0, 0, 0), Color.TRANSPARENT),
+                    floatArrayOf(0f, solid / reach, (solid / reach + 1f) / 2f - 0.1f, 0.8f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
+            }
             canvas.drawCircle(host.punchX, host.punchY, reach, camPaint)
             camPaint.shader = null
             canvas.restore()
@@ -647,6 +675,23 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
 
     private val glassShader = GlassShader()
     private val camPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val coreGradient = GradientCache()
+    private val housingGradient = GradientCache()
+
+    /** One gradient per centre and size; they were built anew twice a frame while glass showed. */
+    private class GradientCache {
+        private var x = Float.NaN
+        private var y = Float.NaN
+        private var r = Float.NaN
+        private var inner = Float.NaN
+        private var g: Shader? = null
+        fun get(cx: Float, cy: Float, reach: Float, innerR: Float, make: () -> Shader): Shader {
+            val cur = g
+            if (cur != null && cx == x && cy == y && abs(reach - r) < 0.5f && innerR == inner) return cur
+            x = cx; y = cy; r = reach; inner = innerR
+            return make().also { g = it }
+        }
+    }
 
     // ---- live glass ---------------------------------------------------------------------------
     private val liveGlassShader = LiveGlass()
@@ -806,9 +851,29 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         textSize = 15f * host.resources.displayMetrics.scaledDensity
     }
 
+    private val audio by lazy { host.context.getSystemService(android.media.AudioManager::class.java) }
+    private var muted = false
+    private var mutedAt = 0L
+
+    /** isStreamMute is a Binder call: asked at most twice a second, not every frame. */
+    private fun musicMuted(): Boolean {
+        val now = SystemClock.uptimeMillis()
+        if (now - mutedAt > 500L) {
+            mutedAt = now
+            muted = runCatching { audio.isStreamMute(android.media.AudioManager.STREAM_MUSIC) }.getOrDefault(false)
+        }
+        return muted
+    }
+
+    // String.format every frame (twice, at up to 120 Hz) for text that changes once a second.
+    private val clockCache = HashMap<Long, String>()
     private fun clockText(ms: Long): String {
         val s = (ms / 1000L).coerceAtLeast(0L)
-        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+        clockCache[s]?.let { return it }
+        if (clockCache.size > 8) clockCache.clear()
+        val t = if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+        clockCache[s] = t
+        return t
     }
 
     /**
@@ -867,8 +932,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         val slot = (rect.width() - 2 * pad) / 5f
         fun x(i: Int) = rect.left + pad + slot * (i + 0.5f)
         val t = minOf(slot / 2f, 28f * dp)
-        val audio = host.context.getSystemService(android.media.AudioManager::class.java)
-        val muted = runCatching { audio.isStreamMute(android.media.AudioManager.STREAM_MUSIC) }.getOrDefault(false)
+        val muted = musicMuted()
         paint.color = alphaOf(0xB3FFFFFF.toInt(), a)
         Glyphs.draw(canvas, if (muted) Glyphs.VOLUME_OFF else Glyphs.VOLUME_UP, x(0), cy, 22f * dp, paint)
         paint.color = alphaOf(Color.WHITE, a)
@@ -880,6 +944,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         Glyphs.draw(canvas, if (liked == true) Glyphs.HEART else Glyphs.HEART_OUTLINE, x(4), cy, 22f * dp, paint)
         targets += RectF(x(0) - t, cy - t, x(0) + t, cy + t) to {
             runCatching { audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_TOGGLE_MUTE, 0) }
+            mutedAt = 0L
             host.kick()
         }
         targets += RectF(x(1) - t, cy - t, x(1) + t, cy + t) to { media.previous(); Unit }
@@ -1062,8 +1127,15 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         }
     }
 
-    private fun ellipsize(text: String, p: Paint, avail: Float): String =
-        if (avail <= 0f) "" else TextUtils.ellipsize(text, android.text.TextPaint(p), avail, TextUtils.TruncateAt.END).toString()
+    private val measure = android.text.TextPaint()
+
+    private fun ellipsize(text: String, p: Paint, avail: Float): String {
+        if (avail <= 0f) return ""
+        // Fits as it is: no copy, no ellipsizing (the common case, every frame).
+        if (p.measureText(text) <= avail) return text
+        measure.set(p)
+        return TextUtils.ellipsize(text, measure, avail, TextUtils.TruncateAt.END).toString()
+    }
 }
 
 /** A vivid colour picked from album art, cached per bitmap. */

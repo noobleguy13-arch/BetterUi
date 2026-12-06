@@ -50,6 +50,23 @@ jobs:
           --no-parallel --max-workers=2
           -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
           -Pkotlin.compiler.execution.strategy=in-process
+      # Android Lint on BetterUI Core (report only: lint { abortOnError = false }). The report
+      # is uploaded so reviewers can read it without a local Android SDK.
+      - name: Lint BetterUI Core
+        continue-on-error: true
+        run: >
+          ./gradlew :island:lintRelease
+          --no-parallel --max-workers=2
+          -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          -Pkotlin.compiler.execution.strategy=in-process
+      - name: Upload lint report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: betterui-core-lint
+          path: apps/island/build/reports/lint-results-release.*
+          if-no-files-found: ignore
       # The download is the BetterUI Core app on its own: one .apk, nothing to unzip.
       - name: Collect APKs
         run: |

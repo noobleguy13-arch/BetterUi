@@ -52,6 +52,8 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     private val prefs = Prefs.get(service)
     private val handler = Handler(Looper.getMainLooper())
     private var root: FrameLayout? = null
+    /** Pictures fading out after hide(fade = true), until they are removed. */
+    private val fading = mutableSetOf<android.view.View>()
     private var image: AodImageView? = null
     private var loadedVersion = -1L
     private var shownAt = 0L
@@ -233,13 +235,25 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         cancelTimeout()
         hide()
         handler.removeCallbacksAndMessages(null)
+        // A picture still fading out lost its safety removal with the line above: take it down
+        // now, so no full-screen window outlives the service.
+        fading.toList().forEach { f ->
+            f.animate().cancel()
+            runCatching { if (f.isAttachedToWindow) wm.removeViewImmediate(f) }
+        }
+        fading.clear()
         notify(false)
+        decoder.shutdown()
     }
 
     /** Settings changed: re-evaluate (and reload the picture if it changed). */
     fun refresh() {
         autoLink()
-        if (kind == Prefs.AOD_KIND_SUPER && pm.isInteractive) handler.post { superStill() }
+        // Pull the still frame out of the video ahead of time, off the main thread: decoding a
+        // video frame takes long enough to stutter the settings screen (and used to run on it).
+        if (kind == Prefs.AOD_KIND_SUPER && pm.isInteractive) {
+            runCatching { decoder.execute { runCatching { superStill() } } }
+        }
         loadedVersion = -1L
         ensureImage()
         root?.let { it.animate().cancel(); it.alpha = Prefs.aodAlpha(prefs) }
@@ -310,13 +324,16 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         if (fade && r.isAttachedToWindow) {
             r.animate().cancel()
             val out = fadeMs()
+            fading.add(r)
             r.animate().alpha(0f).setDuration(out).withEndAction {
                 v?.release()
+                fading.remove(r)
                 runCatching { wm.removeViewImmediate(r) }
             }.start()
             // Safety: gone even if the animation never runs.
             handler.postDelayed({
                 v?.release()
+                fading.remove(r)
                 runCatching { if (r.isAttachedToWindow) wm.removeViewImmediate(r) }
             }, out + 300L)
             return
@@ -395,10 +412,18 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         handler.postDelayed(check, 1000L)
     }
 
-    private var stillKey = ""
-    private var still: Bitmap? = null
+    @Volatile private var stillKey = ""
+    @Volatile private var still: Bitmap? = null
+    private val decoder = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "BetterUiAodStill").apply { isDaemon = true }
+    }
 
-    /** The super wallpaper's frame at the AOD point, which is where the lock screen carries on. */
+    /**
+     * The super wallpaper's frame at the AOD point, which is where the lock screen carries on.
+     * Runs on the decoder thread ahead of time; show() only finds it ready (or, the first time
+     * after a change, waits for it).
+     */
+    @Synchronized
     private fun superStill(): Bitmap? {
         val key = "" + prefs.getLong(Prefs.SUPER_VERSION, 0L) + "/" + prefs.getInt(Prefs.SUPER_AOD, 15)
         if (key == stillKey && still != null) return still

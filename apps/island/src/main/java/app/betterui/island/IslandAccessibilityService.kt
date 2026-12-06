@@ -57,13 +57,14 @@ class IslandAccessibilityService : AccessibilityService() {
      */
     private val screenReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
+            val svc = this@IslandAccessibilityService
             if (i.action == Intent.ACTION_SCREEN_OFF) {
-                aodOverlay?.arm()
+                CoreLog.guard(svc, "aod arm") { aodOverlay?.arm() }
                 return
             }
             // The phone is in use: the AOD picture must be gone, whatever the display reports.
-            aodOverlay?.hide(fade = true)
-            if (i.action == Intent.ACTION_USER_PRESENT) UnlockEffect.play(this@IslandAccessibilityService)
+            CoreLog.guard(svc, "aod hide") { aodOverlay?.hide(fade = true) }
+            if (i.action == Intent.ACTION_USER_PRESENT) CoreLog.guard(svc, "unlock effect") { UnlockEffect.play(svc) }
             heal()
         }
     }
@@ -74,7 +75,9 @@ class IslandAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun heal() {
+    private fun heal() = CoreLog.guard(this, "heal") { healNow() }
+
+    private fun healNow() {
         val v = island
         if (v != null && !v.isAttachedToWindow) {
             runCatching { wm.addView(v, overlayParams(WindowManager.LayoutParams.MATCH_PARENT, (230 * dp).toInt(), false)) }
@@ -98,13 +101,36 @@ class IslandAccessibilityService : AccessibilityService() {
         if (media.start()) updateIsland()
         live?.refresh()
     }
-    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        aodOverlay?.refresh()
-        island?.applyConfig(prefs)
-        live?.refresh()
-        updateGeometry()
-        updateIsland()
-        updateTouchWindow()
+    /**
+     * Settings changes, coalesced. A slider in the settings writes a value on every step of the
+     * drag, and each write used to run the whole chain below at once: re-read every island
+     * setting, re-scan all notifications, re-post the AOD notification, change the service info
+     * over Binder and check files on disk, dozens of times a second, in the same process as the
+     * settings screen (the jank testers felt while dragging). Now one pass runs per burst, and the
+     * AOD part only when an AOD setting changed.
+     */
+    private val changedKeys = HashSet<String>()
+    private val applyPrefs = Runnable {
+        val keys = HashSet(changedKeys)
+        changedKeys.clear()
+        if (!connected) return@Runnable
+        if ("" in keys) keys.clear()
+        val aod = keys.isEmpty() || keys.any { it.startsWith("aod_") || it.startsWith("super_") || it == Prefs.MASTER }
+        if (aod) CoreLog.guard(this, "aod refresh") { aodOverlay?.refresh() }
+        CoreLog.guard(this, "settings") {
+            island?.applyConfig(prefs)
+            if (keys.isEmpty() || keys.any { it.startsWith("ev_") || it == Prefs.MASTER }) live?.refresh()
+            updateGeometry()
+            updateIsland()
+            updateTouchWindow()
+        }
+    }
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        // A null key means the file was cleared: treat it as "everything changed".
+        if (key != null) changedKeys.add(key) else changedKeys.clear()
+        if (key == null) changedKeys.add("")
+        handler.removeCallbacks(applyPrefs)
+        handler.postDelayed(applyPrefs, PREFS_DEBOUNCE_MS)
     }
 
     override fun onServiceConnected() {
@@ -118,36 +144,50 @@ class IslandAccessibilityService : AccessibilityService() {
         wm = getSystemService(WindowManager::class.java)
         prefs = Prefs.get(this)
         media = MediaWatcher(this) { updateIsland() }
-        addIslandWindows()
+        // Stability (2026-12-06): each part starts on its own. Before, one exception anywhere in
+        // here (a window the system refused, a camera service that isn't there, an OEM receiver
+        // quirk) crashed the whole service, and after repeated crashes Android/One UI can turn
+        // the accessibility service off, so the island "just disappears". Now that part is
+        // skipped, logged to the on-phone log, and the rest keeps working.
+        CoreLog.guard(this, "island windows") { addIslandWindows() }
         island?.applyConfig(prefs)
         island?.pill?.onContentChanged = { updateIsland() }
-        live = LiveEvents(
-            this,
-            onLive = { island?.pill?.setLive(it) },
-            onFlash = { e ->
+        CoreLog.guard(this, "live events") {
+            live = LiveEvents(
+                this,
+                onLive = { island?.pill?.setLive(it) },
+                onFlash = { e ->
+                    island?.pill?.flash(e)
+                    island?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                },
+            ).also { it.start() }
+        }
+        CoreLog.guard(this, "system events") {
+            system = SystemEvents(this) { e ->
                 island?.pill?.flash(e)
-                island?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-            },
-        ).also { it.start() }
-        system = SystemEvents(this) { e ->
-            island?.pill?.flash(e)
-            island?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        }.also { it.start() }
+                island?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }.also { it.start() }
+        }
         updateGeometry()
-        if (!media.start()) Hub.onListenerConnected(listenerConnected)
+        val mediaOn = runCatching { media.start() }.getOrDefault(false)
+        if (!mediaOn) Hub.onListenerConnected(listenerConnected)
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         updateIsland()
-        val screen = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_USER_PRESENT)
-            addAction(Intent.ACTION_SCREEN_OFF)
+        CoreLog.guard(this, "screen receiver") {
+            val screen = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            }
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, screen, Context.RECEIVER_EXPORTED) else registerReceiver(screenReceiver, screen)
         }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenReceiver, screen, Context.RECEIVER_EXPORTED) else registerReceiver(screenReceiver, screen)
         handler.postDelayed(watchdog, WATCHDOG_MS)
-        aodOverlay = AodOverlay(this).also { it.start() }
-        flashlight = FlashlightIsland(this).also {
-            it.onTorchChanged = { updateIsland() }
-            it.start()
+        CoreLog.guard(this, "aod") { aodOverlay = AodOverlay(this).also { it.start() } }
+        CoreLog.guard(this, "flashlight") {
+            flashlight = FlashlightIsland(this).also {
+                it.onTorchChanged = { updateIsland() }
+                it.start()
+            }
         }
         Hub.onPosted(recPosted)
         Hub.onRemoved(recRemoved)
@@ -224,7 +264,8 @@ class IslandAccessibilityService : AccessibilityService() {
         }
     }
 
-    override fun onKeyEvent(event: android.view.KeyEvent): Boolean = aodOverlay?.onKey(event) ?: false
+    override fun onKeyEvent(event: android.view.KeyEvent): Boolean =
+        runCatching { aodOverlay?.onKey(event) ?: false }.getOrDefault(false)
 
     /** True between onServiceConnected and teardown. */
     private var connected = false
@@ -245,21 +286,23 @@ class IslandAccessibilityService : AccessibilityService() {
     private fun teardown() {
         if (!connected) return
         connected = false
-        aodOverlay?.stop()
+        changedKeys.clear()
+        // Each step on its own: one failing must not leave the rest (windows, receivers) behind.
+        runCatching { aodOverlay?.stop() }
         aodOverlay = null
-        flashlight?.stop()
+        runCatching { flashlight?.stop() }
         flashlight = null
         runCatching { unregisterReceiver(screenReceiver) }
         handler.removeCallbacksAndMessages(null)
-        live?.stop()
+        runCatching { live?.stop() }
         live = null
-        system?.stop()
+        runCatching { system?.stop() }
         system = null
         Hub.remove(listenerConnected)
         Hub.removePosted(recPosted)
         Hub.removeRemoved(recRemoved)
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
-        if (::media.isInitialized) media.stop()
+        if (::media.isInitialized) runCatching { media.stop() }
         listOfNotNull(island, touchView).forEach { runCatching { wm.removeView(it) } }
         island = null
         touchView = null
@@ -270,8 +313,14 @@ class IslandAccessibilityService : AccessibilityService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        updateGeometry()
-        updateIsland()
+        if (!connected) return
+        CoreLog.guard(this, "rotation") {
+            updateGeometry()
+            updateIsland()
+            // The touch window has to follow too: after a rotation it could stay where the
+            // island was and swallow taps meant for the app (landscape games, video players).
+            updateTouchWindow()
+        }
     }
 
     // ---- windows -----------------------------------------------------------------------------
@@ -617,6 +666,8 @@ class IslandAccessibilityService : AccessibilityService() {
 
         private const val LINGER_MS = 8_000L
         private const val WATCHDOG_MS = 30_000L
+        /** Settings writes closer together than this are applied as one. */
+        private const val PREFS_DEBOUNCE_MS = 48L
 
         /** Sends another app's PendingIntent, letting it start its activity from here. */
         fun sendAllowingStart(context: Context, pi: PendingIntent) {
