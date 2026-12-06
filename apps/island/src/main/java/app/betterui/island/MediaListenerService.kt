@@ -58,8 +58,22 @@ object Hub {
     fun onRemoved(cb: (StatusBarNotification) -> Unit) { removed += cb }
     fun removePosted(cb: (StatusBarNotification) -> Unit) { posted.remove(cb) }
     fun removeRemoved(cb: (StatusBarNotification) -> Unit) { removed.remove(cb) }
-    fun notifyPosted(sbn: StatusBarNotification) = posted.toList().forEach { it(sbn) }
-    fun notifyRemoved(sbn: StatusBarNotification) = removed.toList().forEach { it(sbn) }
+    fun notifyPosted(sbn: StatusBarNotification) = posted.toList().forEach { safely("notification posted") { it(sbn) } }
+    fun notifyRemoved(sbn: StatusBarNotification) = removed.toList().forEach { safely("notification removed") { it(sbn) } }
 
-    fun notifyListenerConnected() = listenerConnected.toList().forEach { it() }
+    fun notifyListenerConnected() = listenerConnected.toList().forEach { safely("listener connected") { it() } }
+
+    /**
+     * Notifications come from every app on the phone, and some are malformed (missing extras,
+     * odd types in a Bundle, a PendingIntent that's gone). One subscriber throwing used to crash
+     * the process, taking the island and the AOD picture with it. Each subscriber is isolated now.
+     */
+    private inline fun safely(where: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (t: RuntimeException) {
+            val ctx = MediaListenerService.instance ?: IslandAccessibilityService.instance
+            if (ctx != null) CoreLog.error(ctx, where, t) else android.util.Log.e("BetterUi", where, t)
+        }
+    }
 }

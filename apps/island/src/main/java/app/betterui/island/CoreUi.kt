@@ -88,24 +88,24 @@ class GlassBackdrop(context: Context) : View(context) {
         invalidate()
     }
 
-    // Each frame, glass cards that moved re-sample what is behind them (see AppGlass.track).
-    private val tracker = object : android.view.Choreographer.FrameCallback {
-        override fun doFrame(frameTimeNanos: Long) {
-            if (!isAttachedToWindow) return
-            if (AppTheme.glass) AppGlass.track()
-            android.view.Choreographer.getInstance().postFrameCallback(this)
-        }
+    // Glass cards that moved re-sample what is behind them (see AppGlass.track). Perf
+    // (2026-12-06): this used to be a frame callback that re-posted itself forever, so the
+    // settings app woke the main thread on every vsync (120 a second) even when nothing on screen
+    // moved. A card can only move when the window draws, so it now runs just before each draw.
+    private val tracker = android.view.ViewTreeObserver.OnPreDrawListener {
+        if (AppTheme.glass) AppGlass.track()
+        true
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         reload()
-        android.view.Choreographer.getInstance().postFrameCallback(tracker)
+        viewTreeObserver.addOnPreDrawListener(tracker)
     }
 
     override fun onDetachedFromWindow() {
         anim.cancel()
-        android.view.Choreographer.getInstance().removeFrameCallback(tracker)
+        viewTreeObserver.removeOnPreDrawListener(tracker)
         super.onDetachedFromWindow()
     }
 

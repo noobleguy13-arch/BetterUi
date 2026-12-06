@@ -295,6 +295,8 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     fun hitRight(x: Float, y: Float) =
         active && hypot(x - (punchX + sideDistance), y - punchY) < sideRadius * 1.9f
 
+    private val touchTmp = Rect()
+
     /** The area the touch window should cover, empty when nothing can be tapped. */
     fun touchRect(out: Rect) {
         if (!active || phase == Phase.HIDDEN) {
@@ -312,7 +314,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             bottom = separatedY + discRadius + pad
         }
         out.set(left.toInt(), (punchY - punchR - pad).toInt().coerceAtLeast(0), right.toInt(), bottom.toInt())
-        val p = Rect()
+        val p = touchTmp
         pill.touchRect(p)
         if (!p.isEmpty) out.union(p)
     }
@@ -323,14 +325,47 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     private var lastFrameNanos = 0L
     private val frameCallback = Choreographer.FrameCallback { onFrame(it) }
 
+    /** True while the next frame is a delayed "ambient" one (see [onFrame]). */
+    private var throttled = false
+
     fun kick() {
-        if (running) return
+        if (running) {
+            // Something real started moving while the loop idles at the ambient rate: go back to
+            // every frame now, not after the delay.
+            if (throttled) {
+                throttled = false
+                Choreographer.getInstance().removeFrameCallback(frameCallback)
+                Choreographer.getInstance().postFrameCallback(frameCallback)
+            }
+            return
+        }
         running = true
         lastFrameNanos = 0L
         Choreographer.getInstance().postFrameCallback(frameCallback)
     }
 
     private fun onFrame(now: Long) {
+        throttled = false
+        // A crash here takes the whole accessibility service down (and Samsung may then switch
+        // it off). One bad frame is logged and skipped instead.
+        val next = try {
+            frame(now)
+        } catch (t: RuntimeException) {
+            CoreLog.error(context, "island frame", t)
+            0
+        }
+        when (next) {
+            FRAME_NEXT -> Choreographer.getInstance().postFrameCallback(frameCallback)
+            FRAME_AMBIENT -> {
+                throttled = true
+                Choreographer.getInstance().postFrameCallbackDelayed(frameCallback, AMBIENT_FRAME_MS)
+            }
+            else -> running = false
+        }
+    }
+
+    /** Steps one frame; returns [FRAME_NEXT], [FRAME_AMBIENT] or 0 (stop). */
+    private fun frame(now: Long): Int {
         val dt = if (lastFrameNanos == 0L) 1f / 60f else ((now - lastFrameNanos) / 1e9f).coerceIn(0f, 1f / 20f)
         lastFrameNanos = now
         clock += dt
@@ -360,20 +395,27 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             Phase.HIDDEN -> Unit
         }
 
+        // Perf (2026-12-06): these used to keep the loop at full display rate (120 Hz on the
+        // S23+) for as long as music played, redrawing a full-width overlay for three bars.
+        // Springs and the spinning record still get every frame; the meter, the recording dot
+        // and the pill's clock/meter tick at ~40 fps, which reads the same and costs a third.
         val playing = media.isPlaying
         if (playing && discR.value > 1f) {
             rotation = (rotation + dt * 90f) % 360f
             moving = true
         }
-        if (playing && sideR.value > 1f) moving = true // level meter
-        if (sides == Sides.ACTION && action == ACTION_RECORD && sideR.value > 1f) moving = true // pulsing dot
-        if (phase == Phase.OPEN) moving = true // progress ring
+        // The progress ring only moves while the song plays (it used to spin the loop when paused).
+        if (phase == Phase.OPEN && (playing || scrub >= 0f)) moving = true
+        var ambient = false
+        if (playing && sideR.value > 1f) ambient = true // level meter
+        if (sides == Sides.ACTION && action == ACTION_RECORD && sideR.value > 1f) ambient = true // pulsing dot
+        if (pill.ticking) ambient = true
 
         invalidate()
-        if (moving) {
-            Choreographer.getInstance().postFrameCallback(frameCallback)
-        } else {
-            running = false
+        return when {
+            moving -> FRAME_NEXT
+            ambient -> FRAME_AMBIENT
+            else -> 0
         }
     }
 
@@ -391,6 +433,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         pill.releaseCapture()
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         running = false
+        throttled = false
     }
 
     // ---- drawing -----------------------------------------------------------------------------
@@ -398,8 +441,19 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     override fun onDraw(canvas: Canvas) {
         if (!portrait) return
         if (phase == Phase.HIDDEN && sideR.value <= 0f && discR.value <= 0f && bigPunchPx <= 0f && !bigMain && !pill.isVisible && !calibrating) return
+        val saved = canvas.save()
+        try {
+            drawIsland(canvas)
+        } catch (t: RuntimeException) {
+            // Same as the frame loop: a bad frame must not kill the service.
+            CoreLog.error(context, "island draw", t)
+        } finally {
+            canvas.restoreToCount(saved)
+        }
+    }
+
+    private fun drawIsland(canvas: Canvas) {
         getLocationOnScreen(loc)
-        canvas.save()
         canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
 
         val px = punchX
@@ -453,8 +507,6 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         pill.draw(canvas)
 
         if (calibrating) drawCalibrationGuide(canvas, px, py)
-
-        canvas.restore()
     }
 
     /**
@@ -652,5 +704,10 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         const val ACTION_NONE = 0
         const val ACTION_TORCH = 1
         const val ACTION_RECORD = 2
+
+        private const val FRAME_NEXT = 1
+        private const val FRAME_AMBIENT = 2
+        /** Delay before an ambient-only frame: about 40 fps on a 120 Hz panel, 30 fps on 60 Hz. */
+        private const val AMBIENT_FRAME_MS = 16L
     }
 }

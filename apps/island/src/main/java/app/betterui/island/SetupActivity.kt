@@ -4,6 +4,8 @@
  */
 package app.betterui.island
 
+import android.annotation.SuppressLint
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
@@ -94,6 +96,9 @@ class SetupActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33 && backRegistered) {
+            runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backCallback as android.window.OnBackInvokedCallback) }
+        }
         prefs.unregisterOnSharedPreferenceChangeListener(themeListener)
         super.onDestroy()
     }
@@ -125,6 +130,47 @@ class SetupActivity : Activity() {
         if (stack.isNotEmpty()) show(stack[stack.size - 1], 0)
     }
 
+    /**
+     * Back between pages. The app targets SDK 37, so on Android 16 (One UI 8) predictive back is
+     * on and onBackPressed is no longer called for the back gesture: the gesture closed the whole
+     * app from any sub-page. The platform back callback (Android 13+) handles the gesture now;
+     * onBackPressed stays for older versions and the in-app back arrow.
+     */
+    private val backCallback: Any? by lazy {
+        if (Build.VERSION.SDK_INT >= 33) android.window.OnBackInvokedCallback { goBack() } else null
+    }
+
+    private var backRegistered = false
+
+    private fun goBack() {
+        if (stack.size > 1) {
+            stack.removeAt(stack.size - 1)
+            show(stack[stack.size - 1], -1)
+        }
+    }
+
+    /**
+     * The callback is only registered while a sub-page is open, so back on the main page keeps
+     * the system's own behaviour (and its predictive "back to home" preview).
+     */
+    private fun syncBack() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val want = stack.size > 1
+        if (want == backRegistered) return
+        val cb = backCallback as android.window.OnBackInvokedCallback
+        runCatching {
+            if (want) {
+                onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb)
+            } else {
+                onBackInvokedDispatcher.unregisterOnBackInvokedCallback(cb)
+            }
+            backRegistered = want
+        }
+    }
+
+    // Android 13+ back gestures go through backCallback above; this override serves Android 11-12
+    // and the in-app back arrow, so lint's GestureBackNavigation warning is handled.
+    @SuppressLint("GestureBackNavigation")
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (stack.size > 1) {
@@ -146,6 +192,7 @@ class SetupActivity : Activity() {
     private var buildingPunchPage = false
 
     private fun show(page: () -> View, dir: Int) {
+        syncBack()
         val old = if (pages.childCount > 0) pages.getChildAt(0) else null
         buildingPunchPage = false
         val v = page()
