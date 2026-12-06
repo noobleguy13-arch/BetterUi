@@ -215,6 +215,11 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
     private val rampTick = object : Runnable {
         override fun run() {
             val id = torchId ?: return
+            // Strength levels exist from Android 13; ramps only start there (see ramp callers).
+            if (Build.VERSION.SDK_INT < 33) {
+                ramping = false
+                return
+            }
             if (rampStep == rampTo) {
                 ramping = false
                 rampDone?.invoke()
