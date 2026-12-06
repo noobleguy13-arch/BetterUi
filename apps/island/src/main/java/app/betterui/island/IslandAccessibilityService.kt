@@ -343,8 +343,25 @@ class IslandAccessibilityService : AccessibilityService() {
             // still reaches whatever is under it).
             if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) {
                 island?.takeIf { it.isDiscOpen }?.close()
+                // An open pop-up folds back too (tester: "every time any pop up opens, I can't
+                // close it"). The touch still reaches the app underneath.
+                island?.pill?.collapse()
+                true
+            } else if (island?.pill?.drag(e, touchSlop) == true) {
+                // The finger is pulling the pill: it follows, so no tap or long press.
+                if (!dragCancelled) {
+                    dragCancelled = true
+                    val cancel = MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }
+                    detector.onTouchEvent(cancel)
+                    cancel.recycle()
+                }
+                if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+                    dragCancelled = false
+                    handler.removeCallbacks(autoClose)
+                }
                 true
             } else {
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) dragCancelled = false
                 detector.onTouchEvent(e)
             }
         }
@@ -355,6 +372,8 @@ class IslandAccessibilityService : AccessibilityService() {
     }
 
     private var scrubbing = false
+    private var dragCancelled = false
+    private val touchSlop by lazy { android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat() }
     private var scrubLast = 0f
     private val clearScrub = Runnable { island?.scrub = -1f }
 
@@ -558,6 +577,12 @@ class IslandAccessibilityService : AccessibilityService() {
         }
         handler.removeCallbacks(autoClose)
         if (view.isDiscOpen) handler.postDelayed(autoClose, autoCloseMs())
+    }
+
+    /** The torch turned off: the island says so, like it does for the other toggles. */
+    fun onTorchOff() {
+        if (!Prefs.master(prefs)) return
+        system?.torchOff()
     }
 
     /** Opens what the right punch shows: the flashlight card, or the screen recorder. */

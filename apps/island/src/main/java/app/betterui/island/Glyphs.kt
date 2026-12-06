@@ -72,10 +72,13 @@ object Glyphs {
 
     /** Draws [data] centred at ([cx], [cy]) with the given [size] in pixels. */
     fun draw(canvas: Canvas, data: String, cx: Float, cy: Float, size: Float, paint: Paint) {
-        val path = cache.getOrPut(data) { PathParser.createPathFromPathData(data) }
-        val s = size / 24f
+        // "S:" marks a Material Symbols path (960 grid, y from -960 to 0), see [Symbols].
+        val sym = data.startsWith("S:")
+        val path = cache.getOrPut(data) { PathParser.createPathFromPathData(if (sym) data.substring(2) else data) }
+        val s = size / (if (sym) 960f else 24f)
         matrix.reset()
-        matrix.setScale(s, s)
+        if (sym) matrix.setTranslate(0f, 960f)
+        matrix.postScale(s, s)
         matrix.postTranslate(cx - size / 2f, cy - size / 2f)
         tmp.reset()
         path.transform(matrix, tmp)

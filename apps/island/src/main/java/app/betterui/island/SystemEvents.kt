@@ -47,34 +47,35 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
         private const val GREY = 0xFFD6D6D6.toInt()
 
         val ALL = listOf(
-            Def("unlock", "Device", "Device unlock", "After you unlock your device", Glyphs.UNLOCK, TEAL),
-            Def("charge_off", "Battery", "Charging stopped", "When you disconnect the charger", Glyphs.BOLT, GREEN, off = true),
-            Def("low_battery", "Battery", "Low battery warning", "When the battery drops to 5 percent", Glyphs.BATTERY_ALERT, 0xFFFF6B5E.toInt()),
-            Def("saver_on", "Battery Saver", "Battery Saver enabled", "When Battery Saver turns on", Glyphs.BATTERY_SAVER, GREEN),
-            Def("saver_off", "Battery Saver", "Battery Saver disabled", "When Battery Saver turns off", Glyphs.BATTERY_SAVER, GREEN, off = true),
-            Def("wifi_on", "Wi-Fi", "Wi-Fi connected", "When a Wi-Fi network connects", Glyphs.WIFI, PINK),
-            Def("wifi_off", "Wi-Fi", "Wi-Fi disconnected", "When the Wi-Fi network disconnects", Glyphs.WIFI, PINK, off = true),
-            Def("hotspot_on", "Hotspot", "Hotspot enabled", "When mobile hotspot turns on", Glyphs.HOTSPOT, PINK),
-            Def("hotspot_off", "Hotspot", "Hotspot disabled", "When mobile hotspot turns off", Glyphs.HOTSPOT, PINK, off = true),
-            Def("vpn_on", "VPN", "VPN enabled", "When a VPN connects", Glyphs.VPN, PINK),
-            Def("vpn_off", "VPN", "VPN disabled", "When the VPN disconnects", Glyphs.VPN, PINK, off = true),
-            Def("headphones_on", "Bluetooth", "Headphones connected", "Bluetooth, USB or wired; no extra permission", Glyphs.HEADPHONES, CYAN),
-            Def("headphones_off", "Bluetooth", "Headphones disconnected", "When they disconnect", Glyphs.HEADPHONES, CYAN, off = true),
-            Def("bt_on", "Bluetooth", "Bluetooth enabled", "When Bluetooth turns on", Glyphs.BLUETOOTH, CYAN),
-            Def("bt_off", "Bluetooth", "Bluetooth disabled", "When Bluetooth turns off", Glyphs.BLUETOOTH, CYAN, off = true),
-            Def("airplane_on", "Airplane mode", "Airplane mode turned on", "When Airplane mode turns on", Glyphs.AIRPLANE, CYAN),
-            Def("airplane_off", "Airplane mode", "Airplane mode turned off", "When Airplane mode turns off", Glyphs.AIRPLANE, CYAN, off = true),
-            Def("location_on", "Location", "Location enabled", "When device location turns on", Glyphs.LOCATION, CYAN),
-            Def("location_off", "Location", "Location disabled", "When device location turns off", Glyphs.LOCATION, CYAN, off = true),
-            Def("sound_mode", "Sound", "Sound mode", "When you switch between sound, vibrate and mute", Glyphs.VIBRATE, ORANGE),
-            Def("dnd_on", "Sound", "Do not disturb enabled", "When Do not disturb turns on", Glyphs.DND, ORANGE),
-            Def("dnd_off", "Sound", "Do not disturb disabled", "When Do not disturb turns off", Glyphs.DND, ORANGE, off = true),
-            Def("auto_brightness", "Display", "Adaptive brightness", "When you turn adaptive brightness on or off", Glyphs.AUTO_BRIGHTNESS, ORANGE),
-            Def("dark_theme", "Display", "Dark mode", "When you switch between light and dark mode", Glyphs.CONTRAST, ORANGE),
-            Def("rotate_on", "Display rotation", "Auto rotate enabled", "When auto rotate turns on", Glyphs.ROTATE, GREY),
-            Def("rotate_off", "Display rotation", "Auto rotate disabled", "When auto rotate turns off", Glyphs.ROTATE, GREY, off = true),
-            Def("usb_on", "USB device", "USB device connected", "When you connect a USB device or drive", Glyphs.USB, GREY),
-            Def("usb_off", "USB device", "USB device disconnected", "When you disconnect it", Glyphs.USB, GREY, off = true),
+            Def("unlock", "Device", "Device unlock", "After you unlock your device", Symbols.LOCK_OPEN, TEAL),
+            Def("charge_off", "Battery", "Charging stopped", "When you disconnect the charger", Symbols.BOLT, GREEN, off = true),
+            Def("low_battery", "Battery", "Low battery warning", "When the battery drops to 5 percent", Symbols.BATTERY_ALERT, 0xFFFF6B5E.toInt()),
+            Def("saver_on", "Battery Saver", "Battery Saver enabled", "When Battery Saver turns on", Symbols.ENERGY_SAVINGS_LEAF, GREEN),
+            Def("saver_off", "Battery Saver", "Battery Saver disabled", "When Battery Saver turns off", Symbols.ENERGY_SAVINGS_LEAF, GREEN, off = true),
+            Def("wifi_on", "Wi-Fi", "Wi-Fi connected", "When a Wi-Fi network connects", Symbols.WIFI, PINK),
+            Def("wifi_off", "Wi-Fi", "Wi-Fi disconnected", "When the Wi-Fi network disconnects", Symbols.WIFI_OFF, PINK, off = true),
+            Def("hotspot_on", "Hotspot", "Hotspot enabled", "When mobile hotspot turns on", Symbols.WIFI_TETHERING, PINK),
+            Def("hotspot_off", "Hotspot", "Hotspot disabled", "When mobile hotspot turns off", Symbols.WIFI_TETHERING_OFF, PINK, off = true),
+            Def("vpn_on", "VPN", "VPN enabled", "When a VPN connects", Symbols.VPN_KEY, PINK),
+            Def("vpn_off", "VPN", "VPN disabled", "When the VPN disconnects", Symbols.VPN_KEY_OFF, PINK, off = true),
+            Def("headphones_on", "Bluetooth", "Headphones connected", "Bluetooth, USB or wired; no extra permission", Symbols.HEADPHONES, CYAN),
+            Def("headphones_off", "Bluetooth", "Headphones disconnected", "When they disconnect", Symbols.HEADSET_OFF, CYAN, off = true),
+            Def("bt_on", "Bluetooth", "Bluetooth enabled", "When Bluetooth turns on", Symbols.BLUETOOTH, CYAN),
+            Def("bt_off", "Bluetooth", "Bluetooth disabled", "When Bluetooth turns off", Symbols.BLUETOOTH_DISABLED, CYAN, off = true),
+            Def("airplane_on", "Airplane mode", "Airplane mode turned on", "When Airplane mode turns on", Symbols.AIRPLANEMODE_ACTIVE, CYAN),
+            Def("airplane_off", "Airplane mode", "Airplane mode turned off", "When Airplane mode turns off", Symbols.AIRPLANEMODE_INACTIVE, CYAN, off = true),
+            Def("location_on", "Location", "Location enabled", "When device location turns on", Symbols.LOCATION_ON, CYAN),
+            Def("location_off", "Location", "Location disabled", "When device location turns off", Symbols.LOCATION_OFF, CYAN, off = true),
+            Def("sound_mode", "Sound", "Sound mode", "When you switch between sound, vibrate and mute", Symbols.VIBRATION, ORANGE),
+            Def("dnd_on", "Sound", "Do not disturb enabled", "When Do not disturb turns on", Symbols.DO_NOT_DISTURB_ON, ORANGE),
+            Def("dnd_off", "Sound", "Do not disturb disabled", "When Do not disturb turns off", Symbols.DO_NOT_DISTURB_OFF, ORANGE, off = true),
+            Def("auto_brightness", "Display", "Adaptive brightness", "When you turn adaptive brightness on or off", Symbols.BRIGHTNESS_AUTO, ORANGE),
+            Def("dark_theme", "Display", "Dark mode", "When you switch between light and dark mode", Symbols.DARK_MODE, ORANGE),
+            Def("rotate_on", "Display rotation", "Auto rotate enabled", "When auto rotate turns on", Symbols.SCREEN_ROTATION, GREY),
+            Def("rotate_off", "Display rotation", "Auto rotate disabled", "When auto rotate turns off", Symbols.SCREEN_LOCK_ROTATION, GREY, off = true),
+            Def("usb_on", "USB device", "USB device connected", "When you connect a USB device or drive", Symbols.USB, GREY),
+            Def("usb_off", "USB device", "USB device disconnected", "When you disconnect it", Symbols.USB_OFF, GREY, off = true),
+            Def("torch_off", "Flashlight", "Flashlight off", "When the torch turns off (turning on opens the flashlight card)", Symbols.FLASHLIGHT_OFF, 0xFFFFD54F.toInt(), off = true),
         )
         private val byId = ALL.associateBy { it.id }
     }
@@ -105,6 +106,12 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
                 off = d.off,
             ),
         )
+    }
+
+    /** The torch went off (from anywhere): a short "Flashlight off" pop-up, like the other toggles. */
+    fun torchOff() {
+        if (!prefs.getBoolean(Prefs.EV_FLASHLIGHT, true)) return
+        fire("torch_off", "Off")
     }
 
     // ---- broadcasts ---------------------------------------------------------------------------
@@ -141,9 +148,9 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
                     val mode = i.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1)
                     if (!sticky && lastRinger != -1 && mode != lastRinger) {
                         when (mode) {
-                            AudioManager.RINGER_MODE_NORMAL -> fire("sound_mode", "Sound", glyph = Glyphs.RING)
-                            AudioManager.RINGER_MODE_VIBRATE -> fire("sound_mode", "Vibrate", glyph = Glyphs.VIBRATE)
-                            AudioManager.RINGER_MODE_SILENT -> fire("sound_mode", "Mute", glyph = Glyphs.VOLUME)
+                            AudioManager.RINGER_MODE_NORMAL -> fire("sound_mode", "Sound", glyph = Symbols.NOTIFICATIONS_ACTIVE)
+                            AudioManager.RINGER_MODE_VIBRATE -> fire("sound_mode", "Vibrate", glyph = Symbols.VIBRATION)
+                            AudioManager.RINGER_MODE_SILENT -> fire("sound_mode", "Mute", glyph = Symbols.NOTIFICATIONS_OFF)
                         }
                     }
                     lastRinger = mode
@@ -202,7 +209,7 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
             IslandEvent(
                 key = "sys_volume", kind = IslandEvent.Kind.SYSTEM, icon = null, tint = 0xFFC9A7FF.toInt(),
                 title = "Volume", text = "$pct%", progress = v / max.toFloat(), shortText = "$pct%",
-                glyph = Glyphs.VOLUME, off = v == 0,
+                glyph = if (v == 0) Symbols.NO_SOUND else Symbols.VOLUME_UP, off = v == 0,
             ),
         )
     }
@@ -244,7 +251,7 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
     private val config = object : ComponentCallbacks {
         override fun onConfigurationChanged(c: Configuration) {
             val n = c.uiMode and Configuration.UI_MODE_NIGHT_MASK
-            if (night != -1 && n != night) fire("dark_theme", if (n == Configuration.UI_MODE_NIGHT_YES) "Dark" else "Light", glyph = if (n == Configuration.UI_MODE_NIGHT_YES) Glyphs.MOON else Glyphs.SUN)
+            if (night != -1 && n != night) fire("dark_theme", if (n == Configuration.UI_MODE_NIGHT_YES) "Dark" else "Light", glyph = if (n == Configuration.UI_MODE_NIGHT_YES) Symbols.DARK_MODE else Symbols.LIGHT_MODE)
             night = n
         }
 
