@@ -52,9 +52,9 @@ android {
 
     lint {
         abortOnError = false
-        // Findings also go to the build log, so they can be read straight from CI.
+        // A plain-text report as well; CI prints it into the build log.
         textReport = true
-        textOutput = file("stdout")
+        textOutput = file("build/reports/lint-results-release.txt")
     }
 }
 

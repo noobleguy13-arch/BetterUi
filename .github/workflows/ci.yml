@@ -59,6 +59,7 @@ jobs:
           --no-parallel --max-workers=2
           -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
           -Pkotlin.compiler.execution.strategy=in-process
+          && cat apps/island/build/reports/lint-results-release.txt
       - name: Upload lint report
         if: always()
         continue-on-error: true
