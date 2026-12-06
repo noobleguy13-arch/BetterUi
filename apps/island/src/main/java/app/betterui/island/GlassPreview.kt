@@ -20,12 +20,12 @@ import android.view.animation.PathInterpolator
 
 /**
  * A live sample of the liquid glass settings: a colourful made-up screen with one glass surface
- * on it (the small pill, the open island, a quick panel, the flashlight card). It uses the same
+ * on it (the small pill, the open island, the flashlight card). It uses the same
  * glass shader and rim as the real overlays, refracting this drawn screen instead of a capture, so
  * it works without screen capture and follows every slider as it moves.
  */
 class GlassPreview(context: Context) : View(context) {
-    enum class Shape(val label: String) { PILL("Pill"), OPEN("Expanded"), PANEL("Quick panel"), CARD("Flashlight") }
+    enum class Shape(val label: String) { PILL("Pill"), OPEN("Expanded"), CARD("Flashlight") }
 
     private val dp = resources.displayMetrics.density
     private val prefs = Prefs.get(context)
@@ -165,17 +165,6 @@ class GlassPreview(context: Context) : View(context) {
                 canvas.drawRoundRect(RectF(tmp.left + 18f * dp, tmp.bottom - 34f * dp, tmp.right - 18f * dp, tmp.bottom - 30f * dp), 2f * dp, 2f * dp, paint)
                 paint.color = Color.WHITE
                 canvas.drawRoundRect(RectF(tmp.left + 18f * dp, tmp.bottom - 34f * dp, tmp.left + (tmp.width() - 36f * dp) * 0.4f + 18f * dp, tmp.bottom - 30f * dp), 2f * dp, 2f * dp, paint)
-            }
-            Shape.PANEL -> {
-                val size = 62f * dp
-                val gap = 14f * dp
-                val left = cx - size * 2 - gap * 1.5f
-                for (i in 0 until 4) {
-                    tmp.set(left + i * (size + gap), 18f * dp, left + i * (size + gap) + size, 18f * dp + size)
-                    glass(canvas, tmp, size / 2f)
-                }
-                tmp.set(cx - size * 2 - gap * 1.5f, 100f * dp, cx + size * 2 + gap * 1.5f, 100f * dp + 56f * dp)
-                glass(canvas, tmp, 28f * dp)
             }
             Shape.CARD -> {
                 tmp.set(cx - 82f * dp, 10f * dp, cx + 82f * dp, 10f * dp + 200f * dp)
