@@ -155,19 +155,20 @@ class IslandAccessibilityService : AccessibilityService() {
         CoreLog.guard(this, "island windows") { addIslandWindows() }
         island?.applyConfig(prefs)
         island?.pill?.onContentChanged = { updateIsland() }
+        island?.onGlanceEnd = { updateIsland() }
         CoreLog.guard(this, "live events") {
             live = LiveEvents(
                 this,
                 onLive = { island?.pill?.setLive(it) },
                 onFlash = { e ->
-                    island?.pill?.flash(e)
+                    flashEvent(e)
                     island?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                 },
             ).also { it.start() }
         }
         CoreLog.guard(this, "system events") {
             system = SystemEvents(this) { e ->
-                island?.pill?.flash(e)
+                flashEvent(e)
                 island?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             }.also { it.start() }
         }
@@ -565,17 +566,35 @@ class IslandAccessibilityService : AccessibilityService() {
             view.setActive(false)
             view.pill.restPill = enabled && prefs.getBoolean(Prefs.PILL_ALWAYS, true)
             view.pill.setMusicLive(show)
+            view.clearGlance()
         } else {
             // Camera punch style: the punches carry music; an event in the pill takes over for a moment.
             view.pill.setMusicLive(false)
             view.pill.restPill = false
-            view.setActive((show || actionShow || always) && !view.pill.hasEvent)
+            view.setActive((show || actionShow || always || view.glance != null) && !view.pill.hasEvent)
         }
         if (!enabled) view.pill.setLive(null)
         if (show && !media.isPlaying) {
             handler.postDelayed(recheck, LINGER_MS - (SystemClock.uptimeMillis() - media.lastPlayingAt) + 100)
         }
         view.kick()
+    }
+
+    /**
+     * Camera punch style: a system event or the charger shows in the punches (icon left, state
+     * right), never as a pill wrapped around them. Notifications still open as a card, since
+     * they carry text and buttons the punches can't hold. Pill style: everything in the pill.
+     */
+    private fun flashEvent(e: IslandEvent) {
+        val view = island ?: return
+        val punch = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) != Prefs.STYLE_PILL
+        if (punch && (e.kind == IslandEvent.Kind.SYSTEM || e.kind == IslandEvent.Kind.CHARGING)) {
+            view.showGlance(e, prefs.getInt(Prefs.EV_DURATION, 4).coerceAtLeast(1) * 1000L)
+            updateIsland()
+        } else {
+            view.clearGlance()
+            view.pill.flash(e)
+        }
     }
 
     private fun quickActionsOn() = listOf(Prefs.ACTION_TAP, Prefs.ACTION_DOUBLE_TAP, Prefs.ACTION_LONG_PRESS, Prefs.ACTION_SWIPE_DOWN)

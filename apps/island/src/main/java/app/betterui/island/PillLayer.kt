@@ -983,7 +983,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         }
     }
 
-    private fun glyphFor(e: IslandEvent) = e.glyph ?: when (e.kind) {
+    fun glyphFor(e: IslandEvent) = e.glyph ?: when (e.kind) {
         IslandEvent.Kind.CALL -> Symbols.CALL
         IslandEvent.Kind.TIMER -> Symbols.TIMER
         IslandEvent.Kind.NAVIGATION -> Symbols.NAVIGATION

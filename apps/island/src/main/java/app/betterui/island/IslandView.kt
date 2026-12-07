@@ -90,6 +90,84 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         kick()
     }
 
+    /**
+     * Camera punch style: a system event (torch, charger, unlock, a toggle) shows in the punches
+     * for a moment, the icon in the left one and the new state in the right one, instead of
+     * growing a pill around them. [onGlanceEnd] asks the service to put the punches back.
+     */
+    var glance: IslandEvent? = null
+        private set
+    private var glanceAt = 0L
+    var onGlanceEnd: (() -> Unit)? = null
+    private val endGlance = Runnable {
+        glance = null
+        onGlanceEnd?.invoke()
+        invalidate()
+        kick()
+    }
+
+    fun showGlance(e: IslandEvent, ms: Long) {
+        glance = e
+        glanceAt = android.os.SystemClock.uptimeMillis()
+        removeCallbacks(endGlance)
+        postDelayed(endGlance, ms)
+        if (sideR.value > 1f) sideR.velocity += visualR * 5f
+        invalidate()
+        kick()
+    }
+
+    fun clearGlance() {
+        if (glance == null) return
+        removeCallbacks(endGlance)
+        glance = null
+        invalidate()
+    }
+
+    /** Icon chip in the left punch, the state in the right one: a progress ring, or an on/off dot. */
+    private fun drawGlance(canvas: Canvas, e: IslandEvent, lx: Float, rx: Float, y: Float, r: Float, fade: Float) {
+        val t = ((android.os.SystemClock.uptimeMillis() - glanceAt) / 260f).coerceIn(0f, 1f)
+        val p = 1f - (1f - t) * (1f - t)
+        val grey = 0x2EFFFFFF
+        val chip = if (e.off) grey else e.tint
+        white.color = chip
+        white.alpha = (Color.alpha(chip) * fade).toInt()
+        canvas.drawCircle(lx, y, r * 0.78f * (0.6f + 0.4f * p), white)
+        val light = !e.off && (Color.red(e.tint) * 299 + Color.green(e.tint) * 587 + Color.blue(e.tint) * 114) / 1000 > 170
+        white.color = if (light) 0xE6000000.toInt() else if (e.off) 0xCCFFFFFF.toInt() else Color.WHITE
+        white.alpha = (Color.alpha(white.color) * fade * p).toInt()
+        val glyph = pill.glyphFor(e)
+        Glyphs.draw(canvas, glyph, lx, y, r * 0.95f, white)
+        if (e.off && !glyph.startsWith("S:")) {
+            stroke.strokeWidth = r * 0.12f
+            stroke.strokeCap = Paint.Cap.ROUND
+            stroke.color = Color.argb((204 * fade * p).toInt(), 255, 255, 255)
+            val k = r * 0.42f
+            canvas.drawLine(lx - k, y - k, lx + k, y + k, stroke)
+            stroke.strokeCap = Paint.Cap.BUTT
+        }
+        if (e.progress >= 0f) {
+            val rr = r * 0.55f
+            stroke.strokeWidth = r * 0.16f
+            stroke.strokeCap = Paint.Cap.ROUND
+            stroke.color = (e.tint and 0x00FFFFFF) or ((64 * fade).toInt() shl 24)
+            canvas.drawCircle(rx, y, rr, stroke)
+            stroke.color = (e.tint and 0x00FFFFFF) or ((255 * fade).toInt() shl 24)
+            oval.set(rx - rr, y - rr, rx + rr, y + rr)
+            canvas.drawArc(oval, -90f, 360f * e.progress * p, false, stroke)
+            stroke.strokeCap = Paint.Cap.BUTT
+        } else if (e.off) {
+            stroke.strokeWidth = r * 0.12f
+            stroke.color = Color.argb((150 * fade).toInt(), 255, 255, 255)
+            canvas.drawCircle(rx, y, r * 0.32f, stroke)
+        } else {
+            white.color = e.tint
+            white.alpha = (255 * fade).toInt()
+            canvas.drawCircle(rx, y, r * 0.32f * (0.5f + 0.5f * p), white)
+        }
+        white.color = Color.WHITE
+        if (t < 1f) postInvalidateOnAnimation()
+    }
+
     /** A quick squeeze of the side punch in the swipe direction, for next/previous swipes. */
     fun nudge(forward: Boolean) {
         if (sideR.value > 1f) sideR.velocity -= visualR * 7f
@@ -540,6 +618,10 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     private fun drawSideContent(canvas: Canvas, lx: Float, rx: Float, y: Float, r: Float) {
         val fade = ((r / sideRadius - 0.4f) / 0.6f).coerceIn(0f, 1f)
+        glance?.let {
+            drawGlance(canvas, it, lx, rx, y, r, fade)
+            return
+        }
         // Left: album art inside the "lens".
         val art = media.art.takeIf { showArt }
         if (art != null) {
