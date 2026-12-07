@@ -31,9 +31,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
-import kotlin.math.PI
 import kotlin.math.hypot
-import kotlin.math.sin
 
 /**
  * The unlock effect, drawn over the stock unlock animation.
@@ -46,11 +44,10 @@ import kotlin.math.sin
  *  2. While armed it checks every frame whether the keyguard is still locked. That flips the moment
  *     the keyguard starts going away, before the stock animation's first frame and well before
  *     USER_PRESENT. The effect starts on that same frame. USER_PRESENT stays as a backup.
- *  3. The fingerprint effect keeps a fresh picture of the lock screen (the accessibility service's
- *     own screenshot, kept in memory only, dropped when the screen goes off). Its first frame
- *     covers the screen with that picture, so the lock screen seems to stay put while a glass
- *     vortex opens from the fingerprint sensor onto the home screen. Unlocking straight from AOD,
- *     there is no fresh picture: it opens from black instead, which is what AOD looks like.
+ *  3. The fingerprint vortex keeps a fresh picture of the lock screen (the accessibility service's
+ *     own screenshot, kept in memory only, dropped when the screen goes off) and refracts it inside
+ *     its glass ball. As in the reference video, the stock unlock animation plays underneath the
+ *     vortex. Unlocking straight from AOD there is no fresh picture, so only the light is drawn.
  *
  * The window never takes touches and always removes itself, even if no frame ever arrives.
  */
@@ -66,9 +63,6 @@ object UnlockEffect {
     private var touchView: View? = null
     private var bubbling = false
     private var bubbleAnim: ValueAnimator? = null
-    private var collapseAnim: ValueAnimator? = null
-    /** No unlock this long after the finger landed: the touch failed, the bubble collapses. */
-    private const val BUBBLE_FAIL_MS = 900L
     private const val TOUCH_SIZE_DP = 84
 
     /** Last picture of the lock screen, and when it was taken. */
@@ -201,51 +195,29 @@ object UnlockEffect {
         runCatching { if (v.isAttachedToWindow) wm.removeViewImmediate(v) }
     }
 
-    /** The finger landed on the sensor: bloom the bubble, and wait for the unlock (or not). */
+    /**
+     * The finger landed on the sensor: the touch bubble starts (the video's sequence for a touch).
+     * If the phone unlocks while it runs, the unlock vortex carries on from it; if not (the
+     * fingerprint didn't match), the bubble plays out on its own and fades.
+     */
     private fun touchDown(svc: AccessibilityService) {
         // Not from inside the touch dispatch of the window being removed.
         handler.post { removeTouch() }
         val v = view ?: return
         if (armedAt == 0L || playing || bubbling) return
         bubbling = true
-        val snapNow = freshSnap()
-        v.snapshot = snapNow
-        v.lensOnly = true
-        v.master = 1f
+        v.snapshot = freshSnap()
+        v.touch = true
+        v.spinOffset = 0f
         v.sensorY = sensorY(svc)
         v.ms = 0f
         v.active = true
         v.invalidate()
         bubbleAnim?.cancel()
-        bubbleAnim = ValueAnimator.ofFloat(0f, BUBBLE_FAIL_MS.toFloat()).apply {
-            duration = BUBBLE_FAIL_MS
+        bubbleAnim = ValueAnimator.ofFloat(0f, FingerprintVortex.TOUCH_MS.toFloat()).apply {
+            duration = FingerprintVortex.TOUCH_MS
             interpolator = LinearInterpolator()
-            // The bubble holds at its bloomed size; only its spin keeps going.
-            addUpdateListener {
-                val t = it.animatedValue as Float
-                v.ms = minOf(t, FingerprintVortex.BUBBLE_HOLD_MS)
-                v.spinMs = t
-                v.spinOffset = t - v.ms
-                v.invalidate()
-            }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                private var cancelled = false
-                override fun onAnimationCancel(a: android.animation.Animator) { cancelled = true }
-                override fun onAnimationEnd(a: android.animation.Animator) { if (!cancelled) collapse() }
-            })
-            start()
-        }
-    }
-
-    /** No unlock came: the touch failed. The bubble shrinks away and the sensor window comes back. */
-    private fun collapse() {
-        val v = view
-        if (!bubbling || v == null) return
-        collapseAnim?.cancel()
-        collapseAnim = ValueAnimator.ofFloat(1f, 0f).apply {
-            duration = 220L
-            interpolator = PathInterpolator(0.3f, 0f, 0.8f, 0.15f)
-            addUpdateListener { v.master = it.animatedValue as Float; v.invalidate() }
+            addUpdateListener { v.ms = it.animatedValue as Float; v.invalidate() }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 private var cancelled = false
                 override fun onAnimationCancel(a: android.animation.Animator) { cancelled = true }
@@ -253,7 +225,7 @@ object UnlockEffect {
                     if (cancelled || playing) return
                     endBubble()
                     handler.removeCallbacks(readdTouch)
-                    handler.postDelayed(readdTouch, 400L)
+                    handler.postDelayed(readdTouch, 300L)
                 }
             })
             start()
@@ -261,16 +233,13 @@ object UnlockEffect {
     }
 
     private fun endBubble() {
-        collapseAnim?.cancel()
-        collapseAnim = null
         bubbleAnim?.cancel()
         bubbleAnim = null
         if (!bubbling) return
         bubbling = false
         view?.let {
             it.active = false
-            it.master = 1f
-            it.lensOnly = false
+            it.touch = false
             it.invalidate()
         }
     }
@@ -409,24 +378,25 @@ object UnlockEffect {
         handler.removeCallbacks(refresh)
         handler.removeCallbacks(readdTouch)
         removeTouch()
-        // Coming from the bubble: carry on from it, without blooming again.
-        val fromBubble = bubbling
-        val spinFrom = v.spinMs
+        // Coming from the touch bubble: the unlock vortex picks up at the bubble's current size
+        // and spin, so it grows on from it instead of starting over.
+        val fromBubble = bubbling && v.touch
+        val bubbleMs = v.ms
         bubbleAnim?.cancel()
         bubbleAnim = null
-        collapseAnim?.cancel()
-        collapseAnim = null
         bubbling = false
-        v.master = 1f
         if (!fromBubble) v.snapshot = if (v.kind == Prefs.UNLOCK_FINGERPRINT) freshSnap() else null
-        // Without a lock screen picture the vortex can't hold the lock screen in place: it stays a
-        // ring of light over the stock animation instead of a black flash.
-        v.lensOnly = fromBubble && v.snapshot == null
         v.sensorY = sensorY(context)
         v.active = true
         val total = durationOf(v.kind)
-        val from = if (fromBubble) FingerprintVortex.OPEN_START_MS else 0f
-        v.spinOffset = if (fromBubble) spinFrom - from else 0f
+        var from = 0f
+        if (fromBubble) {
+            from = FingerprintVortex.unlockTimeFor(bubbleMs)
+            v.spinOffset = FingerprintVortex.spinAt(true, bubbleMs) - FingerprintVortex.spinAt(false, from)
+        } else {
+            v.spinOffset = 0f
+        }
+        v.touch = false
         // The first frame goes out with the window already in place: draw it now, not after a tick.
         v.ms = from
         v.invalidate()
@@ -435,7 +405,7 @@ object UnlockEffect {
             playing = false
             v.active = false
             v.snapshot = null
-            v.lensOnly = false
+            v.touch = false
             v.spinOffset = 0f
             detach()
             dropSnap()
@@ -464,12 +434,9 @@ object UnlockEffect {
         var active = false
         var snapshot: Bitmap? = null
         var sensorY = 0.83f
-        /** Bubble only: draw the lens around the sensor, leave the rest of the screen alone. */
-        var lensOnly = false
-        /** Overall strength (the bubble collapsing). */
-        var master = 1f
-        /** The bubble's own clock, and how far its spin got, so the vortex carries on smoothly. */
-        var spinMs = 0f
+        /** Playing the touch bubble (no unlock yet) rather than the unlock vortex. */
+        var touch = false
+        /** Spin carried over from the touch bubble, so the unlock vortex keeps turning smoothly. */
         var spinOffset = 0f
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val path = Path()
@@ -486,8 +453,8 @@ object UnlockEffect {
                 Prefs.UNLOCK_FINGERPRINT -> {
                     getLocationOnScreen(loc)
                     vortex.draw(
-                        canvas, w, h, loc[0].toFloat(), loc[1].toFloat(), w / 2f, h * sensorY, ms, snapshot,
-                        resources.displayMetrics.density, lensOnly, master, ms + spinOffset,
+                        canvas, w, h, loc[0].toFloat(), loc[1].toFloat(), w / 2f, h * sensorY,
+                        touch, ms, spinOffset, snapshot, resources.displayMetrics.density,
                     )
                 }
                 // Out of the dark: the home screen brightens in.
@@ -539,95 +506,183 @@ object UnlockEffect {
 }
 
 /**
- * The fingerprint unlock: a glass vortex blooms at the sensor, twists the lock screen around it,
- * then opens from the sensor outwards onto the home screen, and a soft swirl of light lingers over
- * the sensor for a moment after. Drawn with AGSL on Android 13+; older versions get a plain
- * opening circle with a lit rim.
+ * The fingerprint vortex, matched frame by frame (30 fps) to the reference video. Two sequences:
  *
- * Timeline (ms): 0-70 the bubble blooms; 60-600 the opening grows past the screen corners;
- * 300-900 the lingering swirl on the home screen.
+ * Touch (the finger lands, no unlock yet; in the video, a fingerprint that didn't match):
+ *  - 0-100 ms: a small white whirl blooms over the sensor (about 0.04 → 0.10 of the screen width).
+ *  - 100-370 ms: it becomes a thick, bright glass ring (white outside, icy blue inside) around a
+ *    whirlpool that sucks the lock screen inwards; it grows to about 0.17 of the width.
+ *  - 370-1150 ms: it swells into a large glass ball (about 0.28 of the width) that magnifies and
+ *    radially smears what is under it, with a soft pink-white halo, and fades out.
+ *
+ * Unlock (the keyguard starts going away; the stock unlock animation plays underneath, as in the
+ * video, where the clock fades and the home screen icons come in under the swirl):
+ *  - 0-110 ms: a big white swirl with two comet-like arms bursts out (0.14 → 0.30 of the width).
+ *  - 110-400 ms: it keeps spinning and grows to about 0.36 of the width.
+ *  - 400-1300 ms: the arms settle into a glassy pink nebula ball over the sensor that slowly
+ *    shrinks a little and fades.
+ *
+ * The inside of the ball refracts the lock screen picture (twist, lens, radial smear, colour
+ * fringes). Without a fresh picture the inside stays see-through and only the light is drawn.
+ * AGSL on Android 13+; older versions draw the rim and halo with gradients.
  */
 class FingerprintVortex {
+    /** One key of a timeline: at [t] ms the value is [v]; values ease between keys. */
+    private class K(val t: Float, val v: Float)
+
     companion object {
-        const val TOTAL_MS = 900L
-        private const val BLOOM_MS = 60f
-        const val OPEN_START_MS = 60f
-        /** The bubble stops growing here while it waits for the unlock. */
-        const val BUBBLE_HOLD_MS = 60f
-        private const val OPEN_MS = 540f
-        private const val AFTER_START_MS = 280f
+        const val TOUCH_MS = 1250L
+        const val UNLOCK_MS = 1500L
+        /** Kept for the other unlock effects' callers. */
+        const val TOTAL_MS = UNLOCK_MS
+
+        // Radius, as a fraction of the screen width.
+        private val TOUCH_RAD = arrayOf(K(0f, 0.04f), K(100f, 0.10f), K(370f, 0.17f), K(1000f, 0.28f), K(1250f, 0.29f))
+        private val UNLOCK_RAD = arrayOf(K(0f, 0.14f), K(110f, 0.30f), K(400f, 0.36f), K(1000f, 0.33f), K(1500f, 0.31f))
+        // Whirlpool twist at the centre, in radians.
+        private val TOUCH_TWIST = arrayOf(K(0f, 3.5f), K(370f, 2f), K(1150f, 0.6f))
+        private val UNLOCK_TWIST = arrayOf(K(0f, 6f), K(400f, 3f), K(1300f, 1.6f))
+        // The bright swirl arms.
+        private val TOUCH_ARMS = arrayOf(K(0f, 0.9f), K(130f, 0.6f), K(370f, 0.12f), K(600f, 0f))
+        private val UNLOCK_ARMS = arrayOf(K(0f, 1.2f), K(380f, 1.2f), K(800f, 0.4f), K(1500f, 0.2f))
+        // The glass ring at the edge of the ball.
+        private val TOUCH_RIM = arrayOf(K(0f, 0.5f), K(130f, 0.9f), K(400f, 0.9f), K(800f, 0.55f), K(1150f, 0.35f))
+        private val UNLOCK_RIM = arrayOf(K(0f, 0.15f), K(1300f, 0.08f))
+        // Soft glow just outside the ball.
+        private val TOUCH_HALO = arrayOf(K(0f, 0.35f), K(400f, 0.3f), K(1150f, 0.25f))
+        private val UNLOCK_HALO = arrayOf(K(0f, 0.4f), K(400f, 0.35f), K(1300f, 0.25f))
+        // Radial smear inside the ball.
+        private val TOUCH_ZOOM = arrayOf(K(0f, 0.04f), K(400f, 0.12f), K(1150f, 0.18f))
+        private val UNLOCK_ZOOM = arrayOf(K(0f, 0.12f), K(1300f, 0.12f))
+        // Touch only: width of the glass ring (fraction of the radius) and the dark whirlpool eye.
+        private val TOUCH_RIMW = arrayOf(K(0f, 0.14f), K(370f, 0.12f), K(700f, 0.07f))
+        private val TOUCH_HOLE = arrayOf(K(0f, 0f), K(100f, 0.5f), K(370f, 0.5f), K(600f, 0.1f), K(1250f, 0f))
+        // Unlock only: how solid the inside of the swirl is (the home screen shows through later).
+        private val UNLOCK_BODY = arrayOf(K(0f, 0.85f), K(400f, 0.6f), K(1000f, 0.35f), K(1500f, 0.3f))
+        // Overall strength: in within 40 ms, out at the end.
+        private val TOUCH_ALPHA = arrayOf(K(0f, 0f), K(40f, 1f), K(800f, 1f), K(1250f, 0f))
+        private val UNLOCK_ALPHA = arrayOf(K(0f, 0f), K(40f, 1f), K(800f, 1f), K(1500f, 0f))
+
+        private fun at(keys: Array<K>, t: Float): Float {
+            if (t <= keys[0].t) return keys[0].v
+            for (i in 1 until keys.size) {
+                val b = keys[i]
+                if (t <= b.t) {
+                    val a = keys[i - 1]
+                    val x = ((t - a.t) / (b.t - a.t)).coerceIn(0f, 1f)
+                    val e = x * x * (3f - 2f * x)
+                    return a.v + (b.v - a.v) * e
+                }
+            }
+            return keys.last().v
+        }
+
+        /** Spin angle in radians: fast at first, slowing down (the video's whirl). */
+        fun spinAt(touch: Boolean, ms: Float): Float {
+            val s = ms / 1000f
+            return if (touch) 11f * s - 3.5f * s * s else 12f * s - 3.8f * s * s
+        }
+
+        /** Where the unlock timeline has the same size as the touch bubble at [touchMs]. */
+        fun unlockTimeFor(touchMs: Float): Float {
+            val r = at(TOUCH_RAD, touchMs)
+            var t = 0f
+            while (t < 400f && at(UNLOCK_RAD, t) < r) t += 5f
+            return t
+        }
 
         private const val SOURCE = """
             uniform shader img;
-            uniform float2 imgScale;
             uniform float2 offset;
             uniform float2 size;
             uniform float2 c;
-            uniform float R;
-            uniform float band;
+            uniform float rad;
             uniform float twist;
             uniform float spin;
-            uniform float glow;
-            uniform float cover;
-            uniform float after;
+            uniform float arms;
+            uniform float rim;
+            uniform float halo;
+            uniform float zoom;
+            uniform float alpha;
             uniform float hasImg;
             uniform float dp;
-            uniform float lensOnly;
-            uniform float master;
+            // 0: the touch bubble's hard glass ball; 1: the unlock's soft, wispy nebula.
+            uniform float soft;
+            uniform float body;
+            uniform float rimW;
+            uniform float hole;
 
             float3 lockAt(float2 p) {
-                if (hasImg < 0.5) return float3(0.0);
                 float2 q = clamp(p, float2(0.0), size - float2(1.0));
-                return float3(img.eval((q + offset) * imgScale).rgb);
+                return float3(img.eval(q + offset).rgb);
             }
 
             half4 main(float2 p) {
                 float2 d = p - c;
                 float r = max(length(d), 0.001);
-                float2 dir = d / r;
+                float u = r / rad;
                 float ang = atan(d.y, d.x);
-                float x = (r - R) / band;
-                // Three spiral arms, wound tighter towards the centre.
-                float arms = 0.5 + 0.5 * sin(3.0 * ang + 5.0 * log(r / (24.0 * dp)) - spin);
                 float3 col = float3(0.0);
                 float a = 0.0;
-                if (x >= 0.0) {
-                    float k = exp(-x * 2.0);
-                    float tw = twist * k;
-                    float s = sin(tw);
-                    float co = cos(tw);
-                    float2 rd = float2(d.x * co - d.y * s, d.x * s + d.y * co);
-                    // A lens: pull samples in towards the centre, so the band magnifies.
-                    float2 base = c + rd * (1.0 - 0.32 * k);
-                    float ca = 5.0 * dp * k;
-                    float3 lockCol = float3(lockAt(base + dir * ca).r, lockAt(base).g, lockAt(base - dir * ca).b);
-                    lockCol = mix(lockCol, float3(1.0), 0.10 * k * glow);
-                    // Bubble only: the lens ends just past its rim, the rest of the screen stays live.
-                    float lens = mix(1.0, 1.0 - smoothstep(0.9, 1.6, x), lensOnly);
-                    float imgA = (hasImg > 0.5) ? 1.0 : (1.0 - lensOnly);
-                    float body = cover * smoothstep(0.0, 0.05, x) * lens * imgA;
-                    float rim = exp(-x * x * 40.0);
-                    float sx = (x - 1.0) * 5.0;
-                    float shell = lensOnly * exp(-sx * sx);
-                    float streak = k * arms * arms;
-                    float f = (x - 0.08) * 9.0;
-                    float gw = glow * cover * lens * (0.85 * rim + 0.35 * streak + 0.9 * shell);
-                    float gb = glow * cover * lens * 0.35 * (exp(-f * f) + shell);
-                    col = min(lockCol, float3(1.0)) * body + float3(1.0, 0.95, 1.0) * gw + float3(0.35, 0.55, 1.0) * gb;
-                    a = body + clamp(gw + 0.6 * gb, 0.0, 1.0) * (1.0 - body);
+                if (u < 1.0) {
+                    // A glass ball: the centre is magnified, the edge squeezed.
+                    float lensU = u * (0.4 + 0.9 * u * u);
+                    float w = 1.0 - u;
+                    // The whirlpool: strongest at the centre, turning with the spin.
+                    float tw = twist * w * w + spin * 0.35 * w * soft;
+                    float sa = sin(tw);
+                    float ca = cos(tw);
+                    float2 dir = d / r;
+                    float2 rd = float2(dir.x * ca - dir.y * sa, dir.x * sa + dir.y * ca);
+                    float ch = 4.0 * dp * u;
+                    float3 acc = float3(0.0);
+                    // Radial smear: a few samples along the radius, plus colour fringes.
+                    for (int i = 0; i < 6; i++) {
+                        float rr = rad * lensU * (1.0 - zoom * float(i) / 6.0);
+                        acc.r += lockAt(c + rd * (rr + ch)).r;
+                        acc.g += lockAt(c + rd * rr).g;
+                        acc.b += lockAt(c + rd * max(rr - ch, 0.0)).b;
+                    }
+                    float3 inside = acc / 6.0;
+                    inside = mix(inside, float3(1.0), 0.03 + 0.06 * u * u);
+                    // The dark eye of the whirlpool.
+                    float hu = u / 0.35;
+                    inside *= 1.0 - hole * exp(-hu * hu);
+                    // Icy blue just inside the rim.
+                    float ibx = (1.0 - u) * 12.0;
+                    inside = mix(inside, float3(0.78, 0.88, 1.0), 0.45 * rim * exp(-ibx * ibx));
+                    if (hasImg > 0.5) {
+                        col = inside;
+                        a = mix(1.0, body, soft);
+                    } else {
+                        col = float3(1.0);
+                        a = 0.10 * smoothstep(0.2, 1.0, u);
+                    }
+                    // The glass ball has a crisp edge; the unlock nebula fades out softly.
+                    a *= 1.0 - smoothstep(mix(0.96, 0.55, soft), 1.0, u);
                 }
-                // Light over the home screen: a halo just inside the opening, then the lingering swirl.
-                float halo = 0.0;
-                if (x < 0.0) {
-                    float hx = x * 6.0;
-                    halo = glow * cover * 0.55 * exp(-hx * hx);
-                }
-                float aft = after * exp(-r / (70.0 * dp)) * (0.35 + 0.65 * arms);
-                float add = clamp(halo + aft, 0.0, 1.0);
-                col += float3(add) * (1.0 - a);
-                a += add * (1.0 - a);
-                a = clamp(a, 0.0, 1.0) * master;
-                col = min(col * master, float3(a));
+                // Two comet-like arms, spiralling into the centre.
+                float lu = log(max(u, 0.02));
+                // Touch: two crisp arms. Unlock: three wider arms made of fine wisps.
+                float n = mix(2.0, 3.0, soft);
+                float arm = 0.5 + 0.5 * sin(n * ang - 7.0 * lu - spin * 2.0);
+                arm = mix(pow(arm, 16.0), pow(arm, 5.0) * (0.55 + 0.45 * sin(17.0 * ang - 26.0 * lu - spin * 2.6)), soft);
+                float armMask = (1.0 - smoothstep(0.15, mix(1.25, 1.1, soft), u)) * smoothstep(0.0, 0.12, u);
+                float A = arms * arm * armMask;
+                // The glass ring.
+                // The glass ring: thin, and lit from the top left like a real ball (a weaker
+                // reflection on the far side).
+                float x = (u - 1.0) / rimW;
+                float lit = dot(d / r, float2(-0.6, -0.8));
+                float R = rim * exp(-x * x) * (0.35 + 0.65 * max(lit, 0.0) + 0.3 * max(-lit, 0.0));
+                // The halo, just outside.
+                float H = halo * exp(-max(u - 1.0, 0.0) * 6.0) * smoothstep(0.85, 1.0, u);
+                float3 glow = float3(1.0, 0.96, 1.0) * (A + R) + float3(1.0, 0.86, 0.95) * H;
+                float g = clamp(A + R + 0.7 * H, 0.0, 1.0);
+                col = col * a + glow;
+                a = a + g * (1.0 - a);
+                a = clamp(a, 0.0, 1.0) * alpha;
+                col = min(col * alpha, float3(a));
                 return half4(half3(col), half(a));
             }
         """
@@ -636,28 +691,24 @@ class FingerprintVortex {
     private var shader: Any? = null
     private var shaderFailed = false
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val path = Path()
     private val matrix = Matrix()
-    private val open = PathInterpolator(0.42f, 0f, 0.15f, 1f)
     private var black: Bitmap? = null
     private var boundSnap: Bitmap? = null
 
     fun draw(
-        canvas: Canvas, w: Float, h: Float, ox: Float, oy: Float, cx: Float, cy: Float, ms: Float, snap: Bitmap?, dp: Float,
-        lensOnly: Boolean = false, master: Float = 1f, spinMs: Float = ms,
+        canvas: Canvas, w: Float, h: Float, ox: Float, oy: Float, cx: Float, cy: Float,
+        touch: Boolean, ms: Float, spinOffset: Float, snap: Bitmap?, dp: Float,
     ) {
-        val far = hypot(maxOf(cx, w - cx), maxOf(cy, h - cy))
-        val bloom = (ms / BLOOM_MS).coerceIn(0f, 1f)
-        val o = open.getInterpolation(((ms - OPEN_START_MS) / OPEN_MS).coerceIn(0f, 1f))
-        val radius = o * far * 1.05f
-        // The bubble swells from 30 to 54 dp, then the band widens with the opening.
-        val band = dp * (30f + 24f * bloom) + 0.22f * radius
-        val glow = smooth(bloom)
-        val cover = 1f - smooth(((ms - (OPEN_START_MS + OPEN_MS - 40f)) / 80f).coerceIn(0f, 1f))
-        val ap = ((ms - AFTER_START_MS) / (TOTAL_MS - AFTER_START_MS)).coerceIn(0f, 1f)
-        val after = 0.6f * sin(PI.toFloat() * ap) * (1f - ap * 0.3f)
-        val spin = spinMs / 1000f * 10f
-        val twist = 2.8f * (1f - 0.5f * o)
+        val rad = (if (touch) at(TOUCH_RAD, ms) else at(UNLOCK_RAD, ms)) * w
+        val twist = if (touch) at(TOUCH_TWIST, ms) else at(UNLOCK_TWIST, ms)
+        val arms = if (touch) at(TOUCH_ARMS, ms) else at(UNLOCK_ARMS, ms)
+        val rim = if (touch) at(TOUCH_RIM, ms) else at(UNLOCK_RIM, ms)
+        val halo = if (touch) at(TOUCH_HALO, ms) else at(UNLOCK_HALO, ms)
+        val zoom = if (touch) at(TOUCH_ZOOM, ms) else at(UNLOCK_ZOOM, ms)
+        // Carried over from the touch bubble: start at full strength, no second fade-in.
+        val alpha = if (!touch && spinOffset != 0f && ms < 40f) 1f else if (touch) at(TOUCH_ALPHA, ms) else at(UNLOCK_ALPHA, ms)
+        val spin = spinAt(touch, ms) + spinOffset
+        if (rad < 1f || alpha <= 0.002f) return
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canvas.isHardwareAccelerated && !shaderFailed) {
             val s = (shader as? RuntimeShader) ?: try {
@@ -666,75 +717,72 @@ class FingerprintVortex {
                 shaderFailed = true
                 null
             }
-            if (s != null) {
-                val src = snap ?: blackPixel()
-                if (boundSnap !== src) {
-                    s.setInputShader("img", BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-                    boundSnap = src
-                }
-                // The picture is the whole display at its own resolution: screen pixels map 1:1.
-                s.setFloatUniform("imgScale", 1f, 1f)
-                s.setFloatUniform("offset", ox, oy)
-                s.setFloatUniform("size", w, h)
-                s.setFloatUniform("c", cx, cy)
-                s.setFloatUniform("R", radius)
-                s.setFloatUniform("band", band.coerceAtLeast(1f))
-                s.setFloatUniform("twist", twist)
-                s.setFloatUniform("spin", spin)
-                s.setFloatUniform("glow", glow)
-                s.setFloatUniform("cover", cover)
-                s.setFloatUniform("after", after)
-                s.setFloatUniform("hasImg", if (snap != null) 1f else 0f)
-                s.setFloatUniform("dp", dp)
-                s.setFloatUniform("lensOnly", if (lensOnly) 1f else 0f)
-                s.setFloatUniform("master", master.coerceIn(0f, 1f))
-                paint.shader = s
-                paint.alpha = 255
-                canvas.drawRect(0f, 0f, w, h, paint)
+            if (s != null && runCatching { bind(s, w, h, ox, oy, cx, cy, rad, twist, spin, arms, rim, halo, zoom, alpha, snap, dp, touch, ms) }.isSuccess) {
+                // Only the ball and its halo: the rest of the screen is left alone.
+                val reach = rad * 1.8f
+                canvas.drawRect(cx - reach, cy - reach, cx + reach, cy + reach, paint)
                 return
             }
+            if (s != null) shaderFailed = true
         }
-        // Older Android: the lock screen (or black) with an opening circle and a lit rim.
-        path.reset()
-        path.fillType = Path.FillType.EVEN_ODD
-        path.addRect(0f, 0f, w, h, Path.Direction.CW)
-        path.addCircle(cx, cy, radius, Path.Direction.CW)
-        val coverA = (cover * master * 255).toInt()
-        if (lensOnly) {
-            // Bubble only, older Android: no cover, just the lit ring below.
-        } else if (snap != null) {
+        // Older Android: the lock screen picture in the ball, a lit ring and a halo.
+        val a = (alpha * 255).toInt()
+        if (snap != null) {
             val bs = BitmapShader(snap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
             matrix.setTranslate(-ox, -oy)
             bs.setLocalMatrix(matrix)
             paint.shader = bs
-            paint.alpha = coverA
-        } else {
-            paint.shader = null
-            paint.color = Color.argb(coverA, 0, 0, 0)
+            paint.alpha = a
+            canvas.drawCircle(cx, cy, rad, paint)
         }
-        if (!lensOnly) canvas.drawPath(path, paint)
-        val rimR = (radius + band * 0.5f).coerceAtLeast(1f)
-        val ga = (glow * cover * master * 200).toInt()
+        val outer = rad * 1.4f
         paint.alpha = 255
         paint.shader = RadialGradient(
-            cx, cy, rimR,
-            intArrayOf(Color.TRANSPARENT, Color.argb(ga, 255, 245, 255), Color.TRANSPARENT),
-            floatArrayOf(((radius - band * 0.3f) / rimR).coerceIn(0f, 0.98f), (radius / rimR).coerceIn(0.01f, 0.99f), 1f),
+            cx, cy, outer,
+            intArrayOf(
+                Color.TRANSPARENT,
+                Color.argb((a * 0.35f * arms).toInt(), 255, 255, 255),
+                Color.argb((a * rim).toInt(), 255, 245, 255),
+                Color.argb((a * halo * 0.5f).toInt(), 255, 220, 240),
+                Color.TRANSPARENT,
+            ),
+            floatArrayOf(0f, 0.35f, 1f / 1.4f, 0.8f, 1f),
             Shader.TileMode.CLAMP,
         )
-        canvas.drawCircle(cx, cy, rimR, paint)
-        if (after > 0.01f) {
-            val ar = 90f * dp
-            paint.shader = RadialGradient(cx, cy, ar, Color.argb((after * 200).toInt(), 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-            canvas.drawCircle(cx, cy, ar, paint)
+        canvas.drawCircle(cx, cy, outer, paint)
+    }
+
+    @android.annotation.TargetApi(Build.VERSION_CODES.TIRAMISU)
+    private fun bind(
+        s: RuntimeShader, w: Float, h: Float, ox: Float, oy: Float, cx: Float, cy: Float, rad: Float, twist: Float, spin: Float,
+        arms: Float, rim: Float, halo: Float, zoom: Float, alpha: Float, snap: Bitmap?, dp: Float, touch: Boolean, ms: Float,
+    ) {
+        val src = snap ?: blackPixel()
+        if (boundSnap !== src) {
+            s.setInputShader("img", BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+            boundSnap = src
         }
+        s.setFloatUniform("offset", ox, oy)
+        s.setFloatUniform("size", w, h)
+        s.setFloatUniform("c", cx, cy)
+        s.setFloatUniform("rad", rad)
+        s.setFloatUniform("twist", twist)
+        s.setFloatUniform("spin", spin)
+        s.setFloatUniform("arms", arms)
+        s.setFloatUniform("rim", rim)
+        s.setFloatUniform("halo", halo)
+        s.setFloatUniform("zoom", zoom)
+        s.setFloatUniform("alpha", alpha)
+        s.setFloatUniform("hasImg", if (snap != null) 1f else 0f)
+        s.setFloatUniform("dp", dp)
+        s.setFloatUniform("soft", if (touch) 0f else 1f)
+        s.setFloatUniform("body", if (touch) 1f else at(UNLOCK_BODY, ms))
+        s.setFloatUniform("rimW", if (touch) at(TOUCH_RIMW, ms) else 0.07f)
+        s.setFloatUniform("hole", if (touch) at(TOUCH_HOLE, ms) else 0f)
+        paint.shader = s
+        paint.alpha = 255
     }
 
     private fun blackPixel(): Bitmap =
         black ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.BLACK); black = it }
-
-    private fun smooth(x: Float): Float {
-        val t = x.coerceIn(0f, 1f)
-        return t * t * (3f - 2f * t)
-    }
 }
