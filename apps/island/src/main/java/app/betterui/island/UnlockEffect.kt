@@ -73,6 +73,20 @@ object UnlockEffect {
     private var snapStale = true
     private var snapPending = false
 
+    /**
+     * Last picture of the home screen, so the unlock vortex can warp the home screen too. Taken a
+     * moment after the home screen comes up and every few seconds while it stays up, kept in
+     * memory only. Used only if the phone was locked on the home screen (that's where it unlocks to).
+     */
+    private var homeSnap: Bitmap? = null
+    private var homeBuffer: HardwareBuffer? = null
+    private var homePending = false
+    private var foreground: String? = null
+    private var homeAtSleep = false
+    private var launcherPkg: String? = null
+    private var launcherReadAt = 0L
+    private const val HOME_REFRESH_MS = 4_000L
+
     /** Every frame for this long after the screen turns on, then every [SLOW_POLL_MS]. */
     private const val FAST_POLL_MS = 30_000L
     private const val SLOW_POLL_MS = 100L
@@ -113,6 +127,8 @@ object UnlockEffect {
 
     /** The screen went off: drop the window and the lock screen picture. */
     fun disarm() {
+        handler.removeCallbacks(homeRefresh)
+        homeAtSleep = foreground != null && foreground == launcher()
         Choreographer.getInstance().removeFrameCallback(poll)
         handler.removeCallbacks(refresh)
         handler.removeCallbacks(readdTouch)
@@ -242,6 +258,88 @@ object UnlockEffect {
             it.touch = false
             it.invalidate()
         }
+    }
+
+    /** A window of [pkg] came to the front (accessibility window event). */
+    fun onForeground(svc: AccessibilityService, pkg: String?) {
+        svcRef = svc
+        if (pkg == null || pkg == "com.android.systemui" || pkg == svc.packageName) return
+        foreground = pkg
+        handler.removeCallbacks(homeRefresh)
+        if (kind(svc) != Prefs.UNLOCK_FINGERPRINT) {
+            dropHome()
+            return
+        }
+        if (pkg == launcher()) handler.postDelayed(homeRefresh, 700L)
+    }
+
+    private val homeRefresh = object : Runnable {
+        override fun run() {
+            val svc = svcRef ?: return
+            if (armedAt != 0L || playing || foreground != launcher()) return
+            val km = svc.getSystemService(KeyguardManager::class.java)
+            val pm = svc.getSystemService(android.os.PowerManager::class.java)
+            if (km?.isKeyguardLocked == true || pm?.isInteractive == false) return
+            takeHome(svc)
+            handler.postDelayed(this, HOME_REFRESH_MS)
+        }
+    }
+
+    private fun launcher(): String? {
+        val svc = svcRef ?: return null
+        val now = SystemClock.uptimeMillis()
+        if (launcherPkg == null || now - launcherReadAt > 60_000L) {
+            launcherReadAt = now
+            launcherPkg = runCatching {
+                svc.packageManager.resolveActivity(
+                    android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME),
+                    android.content.pm.PackageManager.MATCH_DEFAULT_ONLY,
+                )?.activityInfo?.packageName
+            }.getOrNull()
+        }
+        return launcherPkg
+    }
+
+    private fun takeHome(svc: AccessibilityService) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || homePending || snapPending) return
+        homePending = true
+        val ok = runCatching {
+            svc.takeScreenshot(
+                Display.DEFAULT_DISPLAY,
+                { r -> handler.post(r) },
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
+                        homePending = false
+                        val buf = result.hardwareBuffer
+                        if (playing || armedAt != 0L || foreground != launcher()) {
+                            buf.close()
+                            return
+                        }
+                        val bmp = Bitmap.wrapHardwareBuffer(buf, result.colorSpace)
+                        if (bmp == null) {
+                            buf.close()
+                            return
+                        }
+                        dropHome()
+                        homeSnap = bmp
+                        homeBuffer = buf
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        homePending = false
+                    }
+                },
+            )
+        }
+        if (ok.isFailure) homePending = false
+    }
+
+    private fun dropHome() {
+        if (playing) return
+        homeSnap?.recycle()
+        homeBuffer?.close()
+        homeSnap = null
+        homeBuffer = null
     }
 
     /** Backup trigger: ACTION_USER_PRESENT. Does nothing if the effect already ran for this unlock. */
@@ -391,11 +489,12 @@ object UnlockEffect {
         val total = durationOf(v.kind)
         var from = 0f
         if (fromBubble) {
-            from = FingerprintVortex.unlockTimeFor(bubbleMs)
-            v.spinOffset = FingerprintVortex.spinAt(true, bubbleMs) - FingerprintVortex.spinAt(false, from)
+            from = UnlockVortex.FROM_BUBBLE_MS
+            v.spinOffset = FingerprintVortex.spinAt(true, bubbleMs) - UnlockVortex.spinAt(from)
         } else {
             v.spinOffset = 0f
         }
+        v.home = if (v.kind == Prefs.UNLOCK_FINGERPRINT && homeAtSleep) homeSnap else null
         v.touch = false
         // The first frame goes out with the window already in place: draw it now, not after a tick.
         v.ms = from
@@ -407,6 +506,7 @@ object UnlockEffect {
             v.snapshot = null
             v.touch = false
             v.spinOffset = 0f
+            v.home = null
             detach()
             dropSnap()
         }
@@ -424,7 +524,7 @@ object UnlockEffect {
     }
 
     private fun durationOf(kind: String) = when (kind) {
-        Prefs.UNLOCK_FINGERPRINT -> FingerprintVortex.TOTAL_MS
+        Prefs.UNLOCK_FINGERPRINT -> UnlockVortex.TOTAL_MS
         else -> 560L
     }
 
@@ -438,6 +538,9 @@ object UnlockEffect {
         var touch = false
         /** Spin carried over from the touch bubble, so the unlock vortex keeps turning smoothly. */
         var spinOffset = 0f
+        /** Picture of the home screen the unlock opens onto, if the phone was locked there. */
+        var home: Bitmap? = null
+        private val unlockVortex = UnlockVortex()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val path = Path()
         private val ease = PathInterpolator(0.22f, 0.25f, 0f, 1f)
@@ -452,10 +555,17 @@ object UnlockEffect {
             when (kind) {
                 Prefs.UNLOCK_FINGERPRINT -> {
                     getLocationOnScreen(loc)
-                    vortex.draw(
-                        canvas, w, h, loc[0].toFloat(), loc[1].toFloat(), w / 2f, h * sensorY,
-                        touch, ms, spinOffset, snapshot, resources.displayMetrics.density,
-                    )
+                    if (touch) {
+                        vortex.draw(
+                            canvas, w, h, loc[0].toFloat(), loc[1].toFloat(), w / 2f, h * sensorY,
+                            true, ms, spinOffset, snapshot, resources.displayMetrics.density,
+                        )
+                    } else {
+                        unlockVortex.draw(
+                            canvas, w, h, loc[0].toFloat(), loc[1].toFloat(), w / 2f, h * sensorY,
+                            ms, spinOffset, snapshot, home, resources.displayMetrics.density,
+                        )
+                    }
                 }
                 // Out of the dark: the home screen brightens in.
                 Prefs.UNLOCK_FADE -> {
@@ -779,6 +889,248 @@ class FingerprintVortex {
         s.setFloatUniform("body", if (touch) 1f else at(UNLOCK_BODY, ms))
         s.setFloatUniform("rimW", if (touch) at(TOUCH_RIMW, ms) else 0.07f)
         s.setFloatUniform("hole", if (touch) at(TOUCH_HOLE, ms) else 0f)
+        paint.shader = s
+        paint.alpha = 255
+    }
+
+    private fun blackPixel(): Bitmap =
+        black ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.BLACK); black = it }
+}
+
+/**
+ * The unlock vortex, full screen. The lock screen (a picture taken a moment before) is sucked into
+ * a whirlpool around the fingerprint sensor: it twists and squeezes towards an opening that grows
+ * from the sensor past the screen corners. Through the opening comes the home screen (a picture
+ * of it from the last time it was on screen), magnified at the glass rim and twisted the other
+ * way, untwisting as it settles. A wispy white swirl spins over the sensor the whole time, as in
+ * the reference video, and the home picture finally fades into the live home screen.
+ *
+ * Without a lock screen picture (unlocking straight from AOD) the outside stays live; without a
+ * home picture (the phone was locked in an app) the opening shows the live screen. The glass rim
+ * and the swirl are always drawn.
+ */
+class UnlockVortex {
+    private class K(val t: Float, val v: Float)
+
+    companion object {
+        const val TOTAL_MS = 1200L
+        /** Where the unlock picks up when it carries on from the touch bubble. */
+        const val FROM_BUBBLE_MS = 90f
+
+        // Opening radius, as a fraction of the distance to the farthest screen corner.
+        private val R = arrayOf(K(0f, 0f), K(80f, 0.04f), K(350f, 0.5f), K(650f, 1.1f))
+        // Glass rim band, as a fraction of the screen width.
+        private val BAND = arrayOf(K(0f, 0.10f), K(650f, 0.22f))
+        // Twist of the lock screen into the whirlpool, in radians.
+        private val LOCK_TWIST = arrayOf(K(0f, 0.2f), K(300f, 1.6f), K(650f, 2.2f))
+        // Twist of the home screen coming through, untwisting to nothing.
+        private val HOME_TWIST = arrayOf(K(0f, -1.6f), K(400f, -0.9f), K(900f, 0f))
+        // The white swirl over the sensor: strength and size (fraction of the screen width).
+        private val ARMS = arrayOf(K(0f, 1.5f), K(380f, 1.5f), K(800f, 0.5f), K(1150f, 0f))
+        private val SWIRL_R = arrayOf(K(0f, 0.16f), K(110f, 0.32f), K(400f, 0.40f), K(1100f, 0.36f))
+        private val RIM = arrayOf(K(0f, 0.9f), K(650f, 0.6f))
+        private val HALO = arrayOf(K(0f, 0.5f), K(650f, 0.3f))
+        // The home picture hands over to the live home screen at the end.
+        private val HOME_A = arrayOf(K(0f, 1f), K(900f, 1f), K(1150f, 0f))
+
+        private fun at(keys: Array<K>, t: Float): Float {
+            if (t <= keys[0].t) return keys[0].v
+            for (i in 1 until keys.size) {
+                val b = keys[i]
+                if (t <= b.t) {
+                    val a = keys[i - 1]
+                    val x = ((t - a.t) / (b.t - a.t)).coerceIn(0f, 1f)
+                    return a.v + (b.v - a.v) * x * x * (3f - 2f * x)
+                }
+            }
+            return keys.last().v
+        }
+
+        fun spinAt(ms: Float): Float {
+            val s = ms / 1000f
+            return 12f * s - 3.8f * s * s
+        }
+
+        private const val SOURCE = """
+            uniform shader lockImg;
+            uniform shader homeImg;
+            uniform float2 offset;
+            uniform float2 size;
+            uniform float2 c;
+            uniform float R;
+            uniform float band;
+            uniform float lockTwist;
+            uniform float homeTwist;
+            uniform float arms;
+            uniform float swirlR;
+            uniform float rim;
+            uniform float halo;
+            uniform float homeA;
+            uniform float spin;
+            uniform float hasLock;
+            uniform float hasHome;
+            uniform float dp;
+            uniform float W;
+
+            // Mirrored at the screen edges, so the whirlpool pulls in picture, not smeared edges.
+            float2 fold(float2 p) {
+                float2 q = abs(p);
+                return size - abs(size - q);
+            }
+            half4 lockAt(float2 p) { return lockImg.eval(clamp(fold(p), float2(0.5), size - float2(0.5)) + offset); }
+            half4 homeAt(float2 p) { return homeImg.eval(clamp(fold(p), float2(0.5), size - float2(0.5)) + offset); }
+
+            float2 turn(float2 v, float t) {
+                float s = sin(t);
+                float co = cos(t);
+                return float2(v.x * co - v.y * s, v.x * s + v.y * co);
+            }
+
+            half4 main(float2 p) {
+                float2 d = p - c;
+                float r = max(length(d), 0.001);
+                float2 u = d / r;
+                float ang = atan(d.y, d.x);
+                float x = (r - R) / band;
+
+                // Lock screen, outside the opening: squeezed towards the rim and twisted into it.
+                float k = exp(-max(x, 0.0) * 1.1);
+                float rs = r + band * 0.9 * k;
+                float2 lu = turn(u, lockTwist * k + lockTwist * 0.25 * exp(-r / (0.9 * W)));
+                float ch = 5.0 * dp * k;
+                float3 lockCol = float3(
+                    lockAt(c + lu * (rs + ch)).r,
+                    lockAt(c + lu * rs).g,
+                    lockAt(c + lu * (rs - ch)).b);
+
+                // Home screen, inside: magnified at the rim like a lens, twisted the other way.
+                float kin = exp(min(x, 0.0) * 3.0);
+                float rh = r * (1.0 - 0.30 * kin);
+                float2 hu = turn(u, homeTwist * (1.4 - smoothstep(0.0, 1.0, r / max(R, 1.0))));
+                float chh = 5.0 * dp * kin;
+                float3 homeCol = float3(
+                    homeAt(c + hu * (rh + chh)).r,
+                    homeAt(c + hu * rh).g,
+                    homeAt(c + hu * max(rh - chh, 0.0)).b);
+
+                float edge = smoothstep(-0.04, 0.04, x);
+                float3 col = mix(homeCol * hasHome, lockCol * hasLock, edge);
+                float a = mix(homeA * hasHome, hasLock, edge);
+                col *= a;
+
+                // The glass rim: a thin bright line lit from the top left (a weaker reflection
+                // on the far side), icy blue just inside, a pink-white halo outside.
+                float lit = dot(u, float2(-0.6, -0.8));
+                float xr = x / 0.10;
+                float ring = rim * exp(-xr * xr) * (0.4 + 0.6 * max(lit, 0.0) + 0.35 * max(-lit, 0.0));
+                float xs = (x + 0.12) / 0.07;
+                float icy = rim * 0.6 * exp(-xs * xs);
+                float hal = halo * exp(-max(x, 0.0) * 2.5) * smoothstep(-0.05, 0.05, x);
+
+                // The white swirl over the sensor: three arms of fine wisps, and a soft core.
+                float su = r / max(swirlR, 1.0);
+                float sl = log(max(su, 0.02));
+                float a0 = 0.5 + 0.5 * sin(3.0 * ang - 7.0 * sl - spin * 2.0);
+                float wisp = a0 * a0 * (0.6 + 0.4 * sin(13.0 * ang - 20.0 * sl - spin * 2.6));
+                wisp *= (1.0 - smoothstep(0.15, 1.1, su)) * smoothstep(0.0, 0.12, su) * arms;
+                float core = arms * 0.6 * exp(-su * 1.8);
+
+                col = col * (1.0 - ring) + float3(1.0, 0.97, 1.0) * ring;
+                col += float3(0.75, 0.87, 1.0) * icy * 0.6;
+                col += float3(1.0, 0.82, 0.93) * hal * 0.35;
+                col += float3(1.0, 0.95, 1.0) * (wisp + core);
+                a = clamp(a + ring + wisp + core + 0.3 * hal + 0.4 * icy, 0.0, 1.0);
+                col = min(col, float3(a));
+                return half4(half3(col), half(a));
+            }
+        """
+    }
+
+    private var shader: Any? = null
+    private var shaderFailed = false
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    private val matrix = Matrix()
+    private var black: Bitmap? = null
+    private var boundLock: Bitmap? = null
+    private var boundHome: Bitmap? = null
+
+    fun draw(
+        canvas: Canvas, w: Float, h: Float, ox: Float, oy: Float, cx: Float, cy: Float,
+        ms: Float, spinOffset: Float, lock: Bitmap?, home: Bitmap?, dp: Float,
+    ) {
+        val far = maxOf(hypot(cx, cy), hypot(w - cx, cy), hypot(cx, h - cy), hypot(w - cx, h - cy))
+        val radius = at(R, ms) * far
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canvas.isHardwareAccelerated && !shaderFailed) {
+            val s = (shader as? RuntimeShader) ?: try {
+                RuntimeShader(SOURCE).also { shader = it }
+            } catch (e: RuntimeException) {
+                shaderFailed = true
+                null
+            }
+            if (s != null && runCatching { bind(s, w, h, ox, oy, cx, cy, radius, ms, spinOffset, lock, home, dp) }.isSuccess) {
+                canvas.drawRect(0f, 0f, w, h, paint)
+                return
+            }
+            if (s != null) shaderFailed = true
+        }
+        // Older Android: the lock screen picture with an opening and a lit rim.
+        path.reset()
+        path.fillType = Path.FillType.EVEN_ODD
+        path.addRect(0f, 0f, w, h, Path.Direction.CW)
+        path.addCircle(cx, cy, radius, Path.Direction.CW)
+        if (lock != null) {
+            val bs = BitmapShader(lock, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            matrix.setTranslate(-ox, -oy)
+            bs.setLocalMatrix(matrix)
+            paint.shader = bs
+            paint.alpha = 255
+            canvas.drawPath(path, paint)
+        }
+        val band = at(BAND, ms) * w
+        val rimR = (radius + band * 0.5f).coerceAtLeast(1f)
+        paint.shader = RadialGradient(
+            cx, cy, rimR,
+            intArrayOf(Color.TRANSPARENT, Color.argb((at(RIM, ms) * 220).toInt(), 255, 245, 255), Color.TRANSPARENT),
+            floatArrayOf(((radius - band * 0.3f) / rimR).coerceIn(0f, 0.98f), (radius / rimR).coerceIn(0.01f, 0.99f), 1f),
+            Shader.TileMode.CLAMP,
+        )
+        paint.alpha = 255
+        canvas.drawCircle(cx, cy, rimR, paint)
+    }
+
+    @android.annotation.TargetApi(Build.VERSION_CODES.TIRAMISU)
+    private fun bind(
+        s: RuntimeShader, w: Float, h: Float, ox: Float, oy: Float, cx: Float, cy: Float, radius: Float,
+        ms: Float, spinOffset: Float, lock: Bitmap?, home: Bitmap?, dp: Float,
+    ) {
+        val l = lock ?: blackPixel()
+        val hm = home ?: blackPixel()
+        if (boundLock !== l) {
+            s.setInputShader("lockImg", BitmapShader(l, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+            boundLock = l
+        }
+        if (boundHome !== hm) {
+            s.setInputShader("homeImg", BitmapShader(hm, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+            boundHome = hm
+        }
+        s.setFloatUniform("offset", ox, oy)
+        s.setFloatUniform("size", w, h)
+        s.setFloatUniform("c", cx, cy)
+        s.setFloatUniform("R", radius)
+        s.setFloatUniform("band", (at(BAND, ms) * w).coerceAtLeast(1f))
+        s.setFloatUniform("lockTwist", at(LOCK_TWIST, ms))
+        s.setFloatUniform("homeTwist", at(HOME_TWIST, ms))
+        s.setFloatUniform("arms", at(ARMS, ms))
+        s.setFloatUniform("swirlR", at(SWIRL_R, ms) * w)
+        s.setFloatUniform("rim", at(RIM, ms))
+        s.setFloatUniform("halo", at(HALO, ms))
+        s.setFloatUniform("homeA", at(HOME_A, ms))
+        s.setFloatUniform("spin", spinAt(ms) + spinOffset)
+        s.setFloatUniform("hasLock", if (lock != null) 1f else 0f)
+        s.setFloatUniform("hasHome", if (home != null) 1f else 0f)
+        s.setFloatUniform("dp", dp)
+        s.setFloatUniform("W", w)
         paint.shader = s
         paint.alpha = 255
     }

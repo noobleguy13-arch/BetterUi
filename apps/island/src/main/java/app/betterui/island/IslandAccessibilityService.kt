@@ -314,7 +314,10 @@ class IslandAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            CoreLog.guard(this, "unlock window event") { UnlockEffect.onWindowEvent() }
+            CoreLog.guard(this, "unlock window event") {
+                UnlockEffect.onForeground(this, event.packageName?.toString())
+                UnlockEffect.onWindowEvent()
+            }
         }
     }
     override fun onInterrupt() = Unit
