@@ -538,10 +538,19 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             // fresh every capture frame; only the open island's middle uses the frame taken as
             // it opened. Nothing is sampled where our own island is in the capture, so it never
             // shows a copy of itself.
+            // Live all the way through: the middle used to be one frame taken as the island
+            // opened, and that frame often already had the opening island in it, so the glass
+            // showed a picture of where it would land, through the whole expand and contract.
+            // Now the middle bends the newest capture frame too. The capture records our own
+            // window, so it steps out of everywhere the island has been in the last few frames
+            // (the capture lags a little behind); what is directly behind the island can't be
+            // seen by any rootless app, so the middle bends in what is around it.
+            val liveFrame = CaptureHub.frame
+            trackSelf(rect)
             glassDrawn = liveGlassShader.draw(
-                canvas, host, rect, radius, CaptureHub.frame, playerSnap, host.punchX, host.punchY, pr,
+                canvas, host, rect, radius, liveFrame, liveFrame ?: playerSnap, host.punchX, host.punchY, pr,
                 PanelStyle.refract * 0.5f, PanelStyle.glassDim,
-                fullRim = 1f - open, stillSelf = snapSelf, stillSelfRadius = snapSelf.height() / 2f,
+                fullRim = 1f - open, stillSelf = selfTrail, stillSelfRadius = minOf(radius, selfTrail.height() / 2f),
             )
             setLive(glassDrawn)
             if (!glassDrawn) {
@@ -728,6 +737,22 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         snapSelf.union(host.punchX - half, host.punchY - host.visualR * 1.8f, host.punchX + half, host.punchY + host.visualR * 1.8f)
     }
     private val tmpSelf = RectF()
+
+    /** Where the island was over its last few frames, so the live capture never shows it. */
+    private val selfTrail = RectF()
+    private val recentRects = Array(6) { RectF() }
+    private var recentAt = 0
+
+    private fun trackSelf(now: RectF) {
+        recentRects[recentAt % recentRects.size].set(now)
+        recentAt++
+        selfTrail.set(now)
+        val n = minOf(recentAt, recentRects.size)
+        for (i in 0 until n) selfTrail.union(recentRects[i])
+        // The side punches (art, visualizer) sit around the camera too.
+        val half = host.visualR * 4f + 18f * dp
+        selfTrail.union(host.punchX - half, host.punchY - host.visualR * 1.8f, host.punchX + half, host.punchY + host.visualR * 1.8f)
+    }
     private val snapOwner = Any()
 
     private fun grabPlayerGlass() {
