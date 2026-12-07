@@ -366,7 +366,7 @@ object UnlockEffect {
         bubbleAnim?.cancel()
         bubbleAnim = ValueAnimator.ofFloat(0f, FingerprintVortex.TOUCH_MS.toFloat()).apply {
             duration = (FingerprintVortex.TOUCH_MS / speed(svc)).toLong().coerceAtLeast(1L)
-            interpolator = LinearInterpolator()
+            interpolator = curve(svc)
             addUpdateListener { v.ms = it.animatedValue as Float; v.invalidate() }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 private var cancelled = false
@@ -728,7 +728,7 @@ object UnlockEffect {
         }
         ValueAnimator.ofFloat(from, total.toFloat()).apply {
             duration = ((total - from.toLong()) / speed(context)).toLong().coerceAtLeast(1L)
-            interpolator = LinearInterpolator()
+            interpolator = curve(context)
             addUpdateListener { v.ms = it.animatedValue as Float; v.invalidate() }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(a: android.animation.Animator) = finish.run()
@@ -747,11 +747,25 @@ object UnlockEffect {
         fingerVortex.intensity = i
         unlockVortex.twistAmount = t
         fingerVortex.twistAmount = t
+        val tune = VortexTune.read(context)
+        unlockVortex.tune = tune
+        fingerVortex.tune = tune
     }
 
-    private fun speed(context: Context) = Prefs.get(context).getInt(Prefs.UNLOCK_SPEED, 100).coerceIn(50, 200) / 100f
+    /** The user's easing for the effect's timeline (Linear plays it as designed). */
+    private fun curve(context: Context): android.animation.TimeInterpolator = UnlockCurve.of(context)
 
-    private fun durationOf(kind: String) = when (kind) {
+    /**
+     * How much faster than designed the effect plays: the effect's own duration (as designed)
+     * over the user's duration for it. The touch bubble follows the fingerprint vortex's.
+     */
+    private fun speed(context: Context): Float {
+        val kind = Prefs.get(context).getString(Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE) ?: Prefs.UNLOCK_NONE
+        val base = durationOf(kind)
+        return base.toFloat() / durationMs(context, kind, base)
+    }
+
+    fun durationOf(kind: String) = when (kind) {
         Prefs.UNLOCK_FINGERPRINT -> UnlockVortex.TOTAL_MS
         else -> 560L
     }
@@ -882,6 +896,8 @@ class FingerprintVortex {
     var intensity = 1f
     /** The user's twist amount: scales how far the swirl turns the picture (1 = normal). */
     var twistAmount = 1f
+    /** The user's fine tuning (all 1 = the look as designed). */
+    var tune = VortexTune()
 
     /** One key of a timeline: at [t] ms the value is [v]; values ease between keys. */
     private class K(val t: Float, val v: Float)
@@ -967,6 +983,7 @@ class FingerprintVortex {
             uniform float body;
             uniform float rimW;
             uniform float hole;
+            uniform float fringe;
 
             float3 lockAt(float2 p) {
                 float2 q = clamp(p, float2(0.0), size - float2(1.0));
@@ -990,7 +1007,7 @@ class FingerprintVortex {
                     float ca = cos(tw);
                     float2 dir = d / r;
                     float2 rd = float2(dir.x * ca - dir.y * sa, dir.x * sa + dir.y * ca);
-                    float ch = 4.0 * dp * u;
+                    float ch = 4.0 * dp * u * fringe;
                     float3 acc = float3(0.0);
                     // Radial smear: a few samples along the radius, plus colour fringes.
                     for (int i = 0; i < 6; i++) {
@@ -1055,11 +1072,11 @@ class FingerprintVortex {
         canvas: Canvas, w: Float, h: Float, ox: Float, oy: Float, cx: Float, cy: Float,
         touch: Boolean, ms: Float, spinOffset: Float, snap: Bitmap?, dp: Float,
     ) {
-        val rad = (if (touch) at(TOUCH_RAD, ms) else at(UNLOCK_RAD, ms)) * w
+        val rad = (if (touch) at(TOUCH_RAD, ms) else at(UNLOCK_RAD, ms)) * w * tune.size
         val twist = (if (touch) at(TOUCH_TWIST, ms) else at(UNLOCK_TWIST, ms)) * twistAmount
-        val arms = if (touch) at(TOUCH_ARMS, ms) else at(UNLOCK_ARMS, ms)
-        val rim = if (touch) at(TOUCH_RIM, ms) else at(UNLOCK_RIM, ms)
-        val halo = if (touch) at(TOUCH_HALO, ms) else at(UNLOCK_HALO, ms)
+        val arms = (if (touch) at(TOUCH_ARMS, ms) else at(UNLOCK_ARMS, ms)) * tune.swirl
+        val rim = (if (touch) at(TOUCH_RIM, ms) else at(UNLOCK_RIM, ms)) * tune.rim
+        val halo = (if (touch) at(TOUCH_HALO, ms) else at(UNLOCK_HALO, ms)) * tune.halo
         val zoom = (if (touch) at(TOUCH_ZOOM, ms) else at(UNLOCK_ZOOM, ms)) * intensity
         // Carried over from the touch bubble: start at full strength, no second fade-in.
         val alpha = if (!touch && spinOffset != 0f && ms < 40f) 1f else if (touch) at(TOUCH_ALPHA, ms) else at(UNLOCK_ALPHA, ms)
@@ -1156,6 +1173,7 @@ class FingerprintVortex {
         s.setFloatUniform("body", if (touch) 1f else at(UNLOCK_BODY, ms))
         s.setFloatUniform("rimW", if (touch) at(TOUCH_RIMW, ms) else 0.07f)
         s.setFloatUniform("hole", if (touch) at(TOUCH_HOLE, ms) else 0f)
+        s.setFloatUniform("fringe", tune.fringe)
         paint.shader = s
         paint.alpha = 255
     }
@@ -1183,6 +1201,8 @@ class UnlockVortex {
     var intensity = 1f
     /** The user's twist amount: scales how far the lock and home pictures are turned (1 = normal). */
     var twistAmount = 1f
+    /** The user's fine tuning (all 1 = the look as designed). */
+    var tune = VortexTune()
 
     companion object {
         const val TOTAL_MS = 1200L
@@ -1244,6 +1264,7 @@ class UnlockVortex {
             uniform float dp;
             uniform float W;
             uniform float amt;
+            uniform float fringe;
 
             // Mirrored at the screen edges, so the whirlpool pulls in picture, not smeared edges.
             float2 fold(float2 p) {
@@ -1270,7 +1291,7 @@ class UnlockVortex {
                 float k = exp(-max(x, 0.0) * 1.1);
                 float rs = r + band * 0.9 * k * amt;
                 float2 lu = turn(u, lockTwist * k + lockTwist * 0.25 * exp(-r / (0.9 * W)));
-                float ch = 5.0 * dp * k * amt;
+                float ch = 5.0 * dp * k * amt * fringe;
                 float3 lockCol = float3(
                     lockAt(c + lu * (rs + ch)).r,
                     lockAt(c + lu * rs).g,
@@ -1280,7 +1301,7 @@ class UnlockVortex {
                 float kin = exp(min(x, 0.0) * 3.0);
                 float rh = r * (1.0 - clamp(0.30 * kin * amt, 0.0, 0.85));
                 float2 hu = turn(u, homeTwist * (1.4 - smoothstep(0.0, 1.0, r / max(R, 1.0))));
-                float chh = 5.0 * dp * kin * amt;
+                float chh = 5.0 * dp * kin * amt * fringe;
                 float3 homeCol = float3(
                     homeAt(c + hu * (rh + chh)).r,
                     homeAt(c + hu * rh).g,
@@ -1418,14 +1439,15 @@ class UnlockVortex {
         s.setFloatUniform("size", w, h)
         s.setFloatUniform("c", cx, cy)
         s.setFloatUniform("R", radius)
-        s.setFloatUniform("band", (at(BAND, ms) * w).coerceAtLeast(1f))
+        s.setFloatUniform("band", (at(BAND, ms) * w * tune.band).coerceAtLeast(1f))
         s.setFloatUniform("lockTwist", at(LOCK_TWIST, ms) * twistAmount)
         s.setFloatUniform("homeTwist", at(HOME_TWIST, ms) * twistAmount)
         s.setFloatUniform("amt", intensity)
-        s.setFloatUniform("arms", at(ARMS, ms))
-        s.setFloatUniform("swirlR", at(SWIRL_R, ms) * w)
-        s.setFloatUniform("rim", at(RIM, ms))
-        s.setFloatUniform("halo", at(HALO, ms))
+        s.setFloatUniform("fringe", tune.fringe)
+        s.setFloatUniform("arms", at(ARMS, ms) * tune.swirl)
+        s.setFloatUniform("swirlR", at(SWIRL_R, ms) * w * tune.size)
+        s.setFloatUniform("rim", at(RIM, ms) * tune.rim)
+        s.setFloatUniform("halo", at(HALO, ms) * tune.halo)
         s.setFloatUniform("homeA", at(HOME_A, ms))
         s.setFloatUniform("spin", spinAt(ms) + spinOffset)
         s.setFloatUniform("hasLock", if (lock != null) 1f else 0f)
@@ -1438,4 +1460,80 @@ class UnlockVortex {
 
     private fun blackPixel(): Bitmap =
         black ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.BLACK); black = it }
+}
+
+/** The user's fine tuning of the vortex look, each 1 = as designed. */
+class VortexTune(
+    val rim: Float = 1f,
+    val halo: Float = 1f,
+    val swirl: Float = 1f,
+    val fringe: Float = 1f,
+    val band: Float = 1f,
+    val size: Float = 1f,
+) {
+    companion object {
+        fun read(context: Context): VortexTune {
+            val p = Prefs.get(context)
+            fun pct(key: String, min: Int, max: Int) = p.getInt(key, 100).coerceIn(min, max) / 100f
+            return VortexTune(
+                rim = pct(Prefs.UNLOCK_RIM, 0, 200),
+                halo = pct(Prefs.UNLOCK_HALO, 0, 200),
+                swirl = pct(Prefs.UNLOCK_SWIRL, 0, 300),
+                fringe = pct(Prefs.UNLOCK_FRINGE, 0, 300),
+                band = pct(Prefs.UNLOCK_BAND, 50, 200),
+                size = pct(Prefs.UNLOCK_SIZE, 50, 150),
+            )
+        }
+    }
+}
+
+/**
+ * The user's duration for an unlock effect, in ms. Older builds kept a speed in % instead; that
+ * carries over as the starting duration.
+ */
+fun durationMs(context: Context, kind: String, base: Long): Long {
+    val p = Prefs.get(context)
+    val legacy = base * 100 / p.getInt(Prefs.UNLOCK_SPEED, 100).coerceIn(50, 200)
+    return p.getInt(Prefs.UNLOCK_DURATION_PREFIX + kind, legacy.toInt()).toLong().coerceIn(base / 2, base * 2)
+}
+
+/**
+ * The easing the unlock effect's timeline plays with. The timeline already has its own shape
+ * (keyframes, eased between); this bends time on top of it. Overshoot-style curves would only
+ * hold the last frame, so the choices are curves that stay between start and end.
+ */
+object UnlockCurve {
+    const val LINEAR = "linear"
+    const val EASE_IN = "ease_in"
+    const val EASE_OUT = "ease_out"
+    const val EASE_IN_OUT = "ease_in_out"
+    const val SNAPPY = "snappy"
+    const val GENTLE = "gentle"
+    const val CUSTOM = "custom"
+
+    val choices = listOf(
+        LINEAR to "As designed (linear)",
+        EASE_OUT to "Ease out (fast start)",
+        EASE_IN to "Ease in (slow start)",
+        EASE_IN_OUT to "Ease in and out",
+        SNAPPY to "Snappy",
+        GENTLE to "Gentle",
+        CUSTOM to "Custom curve",
+    )
+
+    fun of(context: Context): android.animation.TimeInterpolator {
+        val p = Prefs.get(context)
+        return when (p.getString(Prefs.UNLOCK_CURVE, LINEAR)) {
+            EASE_IN -> PathInterpolator(0.42f, 0f, 1f, 1f)
+            EASE_OUT -> PathInterpolator(0f, 0f, 0.58f, 1f)
+            EASE_IN_OUT -> PathInterpolator(0.42f, 0f, 0.58f, 1f)
+            SNAPPY -> PathInterpolator(0.2f, 0f, 0f, 1f)
+            GENTLE -> PathInterpolator(0.4f, 0.1f, 0.3f, 1f)
+            CUSTOM -> runCatching {
+                fun v(key: String, def: Int) = p.getInt(key, def).coerceIn(0, 100) / 100f
+                PathInterpolator(v(Prefs.UNLOCK_CURVE_X1, 25), v(Prefs.UNLOCK_CURVE_Y1, 10), v(Prefs.UNLOCK_CURVE_X2, 25), v(Prefs.UNLOCK_CURVE_Y2, 100))
+            }.getOrElse { LinearInterpolator() }
+            else -> LinearInterpolator()
+        }
+    }
 }

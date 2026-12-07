@@ -82,6 +82,21 @@ object Prefs {
     const val UNLOCK_INTENSITY = "unlock_intensity"
     /** How far the vortex twists the picture, % of normal (0-300). */
     const val UNLOCK_TWIST = "unlock_twist"
+    /** Per-effect duration in ms: this prefix + the effect key. */
+    const val UNLOCK_DURATION_PREFIX = "unlock_duration_"
+    /** Easing of the unlock effect's timeline (UnlockCurve), and the custom curve's points (0-100). */
+    const val UNLOCK_CURVE = "unlock_curve"
+    const val UNLOCK_CURVE_X1 = "unlock_curve_x1"
+    const val UNLOCK_CURVE_Y1 = "unlock_curve_y1"
+    const val UNLOCK_CURVE_X2 = "unlock_curve_x2"
+    const val UNLOCK_CURVE_Y2 = "unlock_curve_y2"
+    /** Vortex fine tuning, % of normal: rim light, halo, swirl streaks, colour fringe, glass band width, bubble size. */
+    const val UNLOCK_RIM = "unlock_rim"
+    const val UNLOCK_HALO = "unlock_halo"
+    const val UNLOCK_SWIRL = "unlock_swirl"
+    const val UNLOCK_FRINGE = "unlock_fringe"
+    const val UNLOCK_BAND = "unlock_band"
+    const val UNLOCK_SIZE = "unlock_size"
     /** Changes whenever the vortex wallpaper picture is picked or removed; 0 = none. */
     const val UNLOCK_BG_VERSION = "unlock_bg_version"
     /** AOD media: a picture or a video. */

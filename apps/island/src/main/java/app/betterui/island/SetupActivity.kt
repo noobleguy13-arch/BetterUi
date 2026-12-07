@@ -312,10 +312,57 @@ class SetupActivity : Activity() {
         val k = prefs.getString(Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE) ?: Prefs.UNLOCK_NONE
         card(list) {
             choice(it, "Effect", Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE, unlockEffects)
-            if (k != Prefs.UNLOCK_NONE) slider(it, "Speed", Prefs.UNLOCK_SPEED, 100, 50, 200, "%", "Slower", "Faster")
-            if (k == Prefs.UNLOCK_FINGERPRINT) {
+        }
+        if (k != Prefs.UNLOCK_NONE) {
+            caption(list, "Timing")
+            card(list) {
+                val base = UnlockEffect.durationOf(k)
+                slider(
+                    it, "Duration", Prefs.UNLOCK_DURATION_PREFIX + k, durationMs(this, k, base).toInt(),
+                    (base / 2).toInt(), (base * 2).toInt(), " ms", "Quicker", "Longer",
+                )
+                choice(it, "Easing", Prefs.UNLOCK_CURVE, UnlockCurve.LINEAR, UnlockCurve.choices)
+                if (prefs.getString(Prefs.UNLOCK_CURVE, UnlockCurve.LINEAR) == UnlockCurve.CUSTOM) {
+                    slider(it, "Start handle, time", Prefs.UNLOCK_CURVE_X1, 25, 0, 100, "%")
+                    slider(it, "Start handle, progress", Prefs.UNLOCK_CURVE_Y1, 10, 0, 100, "%")
+                    slider(it, "End handle, time", Prefs.UNLOCK_CURVE_X2, 25, 0, 100, "%")
+                    slider(it, "End handle, progress", Prefs.UNLOCK_CURVE_Y2, 100, 0, 100, "%")
+                }
+            }
+            tip(
+                list,
+                "Easing bends the effect's own timeline: Ease out rushes the start and lingers at the end, Ease in does the opposite. " +
+                    "Custom is a cubic-bezier curve, like in CSS: two handles, each a time and a progress.",
+            )
+        }
+        if (k == Prefs.UNLOCK_FINGERPRINT) {
+            caption(list, "Look")
+            card(list) {
                 slider(it, "Intensity", Prefs.UNLOCK_INTENSITY, 100, 25, 200, "%", "Subtle", "Dramatic")
                 slider(it, "Twist amount", Prefs.UNLOCK_TWIST, 100, 0, 300, "%", "No twist", "Tight spiral")
+                slider(it, "Rim light", Prefs.UNLOCK_RIM, 100, 0, 200, "%", "None", "Bright")
+                slider(it, "Halo glow", Prefs.UNLOCK_HALO, 100, 0, 200, "%", "None", "Strong")
+                slider(it, "Swirl streaks", Prefs.UNLOCK_SWIRL, 100, 0, 300, "%", "None", "Bold")
+                slider(it, "Colour fringe", Prefs.UNLOCK_FRINGE, 100, 0, 300, "%", "Clean", "Prism")
+                slider(it, "Glass rim width", Prefs.UNLOCK_BAND, 100, 50, 200, "%", "Thin", "Wide")
+                slider(it, "Bubble size", Prefs.UNLOCK_SIZE, 100, 50, 150, "%", "Small", "Large")
+            }
+        }
+        if (k != Prefs.UNLOCK_NONE) {
+            card(list) {
+                button(it, "Reset to default") {
+                    val e = prefs.edit()
+                    listOf(
+                        Prefs.UNLOCK_SPEED, Prefs.UNLOCK_CURVE, Prefs.UNLOCK_CURVE_X1, Prefs.UNLOCK_CURVE_Y1,
+                        Prefs.UNLOCK_CURVE_X2, Prefs.UNLOCK_CURVE_Y2, Prefs.UNLOCK_INTENSITY, Prefs.UNLOCK_TWIST,
+                        Prefs.UNLOCK_RIM, Prefs.UNLOCK_HALO, Prefs.UNLOCK_SWIRL, Prefs.UNLOCK_FRINGE,
+                        Prefs.UNLOCK_BAND, Prefs.UNLOCK_SIZE,
+                    ).forEach { key -> e.remove(key) }
+                    unlockEffects.forEach { (kind, _) -> e.remove(Prefs.UNLOCK_DURATION_PREFIX + kind) }
+                    e.apply()
+                    vibe(1)
+                    show(::unlockPage, 0)
+                }
             }
         }
         if (k == Prefs.UNLOCK_FINGERPRINT || k == Prefs.UNLOCK_IRIS || k == Prefs.UNLOCK_GLOW) {
