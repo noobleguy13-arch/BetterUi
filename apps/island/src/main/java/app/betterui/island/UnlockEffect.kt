@@ -62,6 +62,15 @@ object UnlockEffect {
     private var lastPlay = 0L
     private var svcRef: AccessibilityService? = null
 
+    /** Opt-in: a small touch window over the sensor starts the bubble when the finger lands. */
+    private var touchView: View? = null
+    private var bubbling = false
+    private var bubbleAnim: ValueAnimator? = null
+    private var collapseAnim: ValueAnimator? = null
+    /** No unlock this long after the finger landed: the touch failed, the bubble collapses. */
+    private const val BUBBLE_FAIL_MS = 900L
+    private const val TOUCH_SIZE_DP = 84
+
     /** Last picture of the lock screen, and when it was taken. */
     private var snap: Bitmap? = null
     private var snapBuffer: HardwareBuffer? = null
@@ -100,6 +109,7 @@ object UnlockEffect {
         Choreographer.getInstance().removeFrameCallback(poll)
         Choreographer.getInstance().postFrameCallback(poll)
         if (kind == Prefs.UNLOCK_FINGERPRINT) {
+            if (Prefs.get(svc).getBoolean(Prefs.UNLOCK_TOUCH_BUBBLE, false)) addTouch(svc)
             handler.removeCallbacks(refresh)
             // Let the AOD picture fade out first, or it ends up in the lock screen picture.
             val aodFade = Prefs.get(svc).getInt(Prefs.AOD_FADE, 450).toLong()
@@ -111,6 +121,9 @@ object UnlockEffect {
     fun disarm() {
         Choreographer.getInstance().removeFrameCallback(poll)
         handler.removeCallbacks(refresh)
+        handler.removeCallbacks(readdTouch)
+        removeTouch()
+        endBubble()
         if (!playing) detach()
         armedAt = 0L
         dropSnap()
@@ -127,6 +140,139 @@ object UnlockEffect {
         snapStale = true
         handler.removeCallbacks(refresh)
         handler.postDelayed(refresh, 250L)
+        // The PIN pad or another pane may now sit over the sensor: get out of its way for a while.
+        if (touchView != null) {
+            removeTouch()
+            handler.removeCallbacks(readdTouch)
+            handler.postDelayed(readdTouch, 3_000L)
+        }
+    }
+
+    private val readdTouch = Runnable {
+        val svc = svcRef ?: return@Runnable
+        if (armedAt == 0L || playing || bubbling) return@Runnable
+        if (Prefs.get(svc).getBoolean(Prefs.UNLOCK_TOUCH_BUBBLE, false)) addTouch(svc)
+    }
+
+    /**
+     * A transparent touch window the size of the sensor. Android has no public way for an app to
+     * see a finger on the fingerprint sensor, and the accessibility "observe touches" API is for
+     * system apps only, so this window catches the finger-down itself. It eats that one touch, so
+     * it removes itself on the first touch (the next one goes through) and stays away for a few
+     * seconds after anything else appears on the lock screen. The S23+'s ultrasonic sensor scans
+     * in hardware and should not depend on the touch reaching the lock screen: test on the phone.
+     */
+    private fun addTouch(svc: AccessibilityService) {
+        if (touchView != null) return
+        val dm = svc.resources.displayMetrics
+        val size = (TOUCH_SIZE_DP * dm.density).toInt()
+        val wm = svc.getSystemService(WindowManager::class.java) ?: return
+        val bounds = wm.currentWindowMetrics.bounds
+        val v = View(svc)
+        v.setOnTouchListener { _, e ->
+            if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                CoreLog.guard(svc, "unlock bubble") { touchDown(svc) }
+            }
+            true
+        }
+        val lp = WindowManager.LayoutParams(
+            size, size,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = bounds.width() / 2 - size / 2
+            y = (bounds.height() * sensorY(svc)).toInt() - size / 2
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            fitInsetsTypes = 0
+            windowAnimations = 0
+        }
+        if (runCatching { wm.addView(v, lp) }.isSuccess) touchView = v
+    }
+
+    private fun removeTouch() {
+        val v = touchView ?: return
+        touchView = null
+        val wm = (svcRef ?: v.context).getSystemService(WindowManager::class.java)
+        runCatching { if (v.isAttachedToWindow) wm.removeViewImmediate(v) }
+    }
+
+    /** The finger landed on the sensor: bloom the bubble, and wait for the unlock (or not). */
+    private fun touchDown(svc: AccessibilityService) {
+        // Not from inside the touch dispatch of the window being removed.
+        handler.post { removeTouch() }
+        val v = view ?: return
+        if (armedAt == 0L || playing || bubbling) return
+        bubbling = true
+        val snapNow = freshSnap()
+        v.snapshot = snapNow
+        v.lensOnly = true
+        v.master = 1f
+        v.sensorY = sensorY(svc)
+        v.ms = 0f
+        v.active = true
+        v.invalidate()
+        bubbleAnim?.cancel()
+        bubbleAnim = ValueAnimator.ofFloat(0f, BUBBLE_FAIL_MS.toFloat()).apply {
+            duration = BUBBLE_FAIL_MS
+            interpolator = LinearInterpolator()
+            // The bubble holds at its bloomed size; only its spin keeps going.
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                v.ms = minOf(t, FingerprintVortex.BUBBLE_HOLD_MS)
+                v.spinMs = t
+                v.spinOffset = t - v.ms
+                v.invalidate()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(a: android.animation.Animator) { cancelled = true }
+                override fun onAnimationEnd(a: android.animation.Animator) { if (!cancelled) collapse() }
+            })
+            start()
+        }
+    }
+
+    /** No unlock came: the touch failed. The bubble shrinks away and the sensor window comes back. */
+    private fun collapse() {
+        val v = view
+        if (!bubbling || v == null) return
+        collapseAnim?.cancel()
+        collapseAnim = ValueAnimator.ofFloat(1f, 0f).apply {
+            duration = 220L
+            interpolator = PathInterpolator(0.3f, 0f, 0.8f, 0.15f)
+            addUpdateListener { v.master = it.animatedValue as Float; v.invalidate() }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(a: android.animation.Animator) { cancelled = true }
+                override fun onAnimationEnd(a: android.animation.Animator) {
+                    if (cancelled || playing) return
+                    endBubble()
+                    handler.removeCallbacks(readdTouch)
+                    handler.postDelayed(readdTouch, 400L)
+                }
+            })
+            start()
+        }
+    }
+
+    private fun endBubble() {
+        collapseAnim?.cancel()
+        collapseAnim = null
+        bubbleAnim?.cancel()
+        bubbleAnim = null
+        if (!bubbling) return
+        bubbling = false
+        view?.let {
+            it.active = false
+            it.master = 1f
+            it.lensOnly = false
+            it.invalidate()
+        }
     }
 
     /** Backup trigger: ACTION_USER_PRESENT. Does nothing if the effect already ran for this unlock. */
@@ -261,23 +407,41 @@ object UnlockEffect {
         armedAt = 0L
         Choreographer.getInstance().removeFrameCallback(poll)
         handler.removeCallbacks(refresh)
-        v.snapshot = if (v.kind == Prefs.UNLOCK_FINGERPRINT) freshSnap() else null
+        handler.removeCallbacks(readdTouch)
+        removeTouch()
+        // Coming from the bubble: carry on from it, without blooming again.
+        val fromBubble = bubbling
+        val spinFrom = v.spinMs
+        bubbleAnim?.cancel()
+        bubbleAnim = null
+        collapseAnim?.cancel()
+        collapseAnim = null
+        bubbling = false
+        v.master = 1f
+        if (!fromBubble) v.snapshot = if (v.kind == Prefs.UNLOCK_FINGERPRINT) freshSnap() else null
+        // Without a lock screen picture the vortex can't hold the lock screen in place: it stays a
+        // ring of light over the stock animation instead of a black flash.
+        v.lensOnly = fromBubble && v.snapshot == null
         v.sensorY = sensorY(context)
         v.active = true
         val total = durationOf(v.kind)
+        val from = if (fromBubble) FingerprintVortex.OPEN_START_MS else 0f
+        v.spinOffset = if (fromBubble) spinFrom - from else 0f
         // The first frame goes out with the window already in place: draw it now, not after a tick.
-        v.ms = 0f
+        v.ms = from
         v.invalidate()
         val finish = Runnable {
             if (!playing) return@Runnable
             playing = false
             v.active = false
             v.snapshot = null
+            v.lensOnly = false
+            v.spinOffset = 0f
             detach()
             dropSnap()
         }
-        ValueAnimator.ofFloat(0f, total.toFloat()).apply {
-            duration = total
+        ValueAnimator.ofFloat(from, total.toFloat()).apply {
+            duration = total - from.toLong()
             interpolator = LinearInterpolator()
             addUpdateListener { v.ms = it.animatedValue as Float; v.invalidate() }
             addListener(object : android.animation.AnimatorListenerAdapter() {
@@ -300,6 +464,13 @@ object UnlockEffect {
         var active = false
         var snapshot: Bitmap? = null
         var sensorY = 0.83f
+        /** Bubble only: draw the lens around the sensor, leave the rest of the screen alone. */
+        var lensOnly = false
+        /** Overall strength (the bubble collapsing). */
+        var master = 1f
+        /** The bubble's own clock, and how far its spin got, so the vortex carries on smoothly. */
+        var spinMs = 0f
+        var spinOffset = 0f
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val path = Path()
         private val ease = PathInterpolator(0.22f, 0.25f, 0f, 1f)
@@ -314,7 +485,10 @@ object UnlockEffect {
             when (kind) {
                 Prefs.UNLOCK_FINGERPRINT -> {
                     getLocationOnScreen(loc)
-                    vortex.draw(canvas, w, h, loc[0].toFloat(), loc[1].toFloat(), w / 2f, h * sensorY, ms, snapshot, resources.displayMetrics.density)
+                    vortex.draw(
+                        canvas, w, h, loc[0].toFloat(), loc[1].toFloat(), w / 2f, h * sensorY, ms, snapshot,
+                        resources.displayMetrics.density, lensOnly, master, ms + spinOffset,
+                    )
                 }
                 // Out of the dark: the home screen brightens in.
                 Prefs.UNLOCK_FADE -> {
@@ -376,8 +550,10 @@ object UnlockEffect {
 class FingerprintVortex {
     companion object {
         const val TOTAL_MS = 900L
-        private const val BLOOM_MS = 70f
-        private const val OPEN_START_MS = 60f
+        private const val BLOOM_MS = 60f
+        const val OPEN_START_MS = 60f
+        /** The bubble stops growing here while it waits for the unlock. */
+        const val BUBBLE_HOLD_MS = 60f
         private const val OPEN_MS = 540f
         private const val AFTER_START_MS = 280f
 
@@ -396,6 +572,8 @@ class FingerprintVortex {
             uniform float after;
             uniform float hasImg;
             uniform float dp;
+            uniform float lensOnly;
+            uniform float master;
 
             float3 lockAt(float2 p) {
                 if (hasImg < 0.5) return float3(0.0);
@@ -422,15 +600,21 @@ class FingerprintVortex {
                     // A lens: pull samples in towards the centre, so the band magnifies.
                     float2 base = c + rd * (1.0 - 0.32 * k);
                     float ca = 5.0 * dp * k;
-                    col = float3(lockAt(base + dir * ca).r, lockAt(base).g, lockAt(base - dir * ca).b);
-                    col = mix(col, float3(1.0), 0.10 * k * glow);
+                    float3 lockCol = float3(lockAt(base + dir * ca).r, lockAt(base).g, lockAt(base - dir * ca).b);
+                    lockCol = mix(lockCol, float3(1.0), 0.10 * k * glow);
+                    // Bubble only: the lens ends just past its rim, the rest of the screen stays live.
+                    float lens = mix(1.0, 1.0 - smoothstep(0.9, 1.6, x), lensOnly);
+                    float imgA = (hasImg > 0.5) ? 1.0 : (1.0 - lensOnly);
+                    float body = cover * smoothstep(0.0, 0.05, x) * lens * imgA;
                     float rim = exp(-x * x * 40.0);
+                    float sx = (x - 1.0) * 5.0;
+                    float shell = lensOnly * exp(-sx * sx);
                     float streak = k * arms * arms;
-                    col += float3(1.0, 0.95, 1.0) * glow * (0.85 * rim + 0.35 * streak);
                     float f = (x - 0.08) * 9.0;
-                    col += float3(0.35, 0.55, 1.0) * glow * 0.35 * exp(-f * f);
-                    a = cover * smoothstep(0.0, 0.05, x);
-                    col = min(col, float3(1.0)) * a;
+                    float gw = glow * cover * lens * (0.85 * rim + 0.35 * streak + 0.9 * shell);
+                    float gb = glow * cover * lens * 0.35 * (exp(-f * f) + shell);
+                    col = min(lockCol, float3(1.0)) * body + float3(1.0, 0.95, 1.0) * gw + float3(0.35, 0.55, 1.0) * gb;
+                    a = body + clamp(gw + 0.6 * gb, 0.0, 1.0) * (1.0 - body);
                 }
                 // Light over the home screen: a halo just inside the opening, then the lingering swirl.
                 float halo = 0.0;
@@ -442,6 +626,8 @@ class FingerprintVortex {
                 float add = clamp(halo + aft, 0.0, 1.0);
                 col += float3(add) * (1.0 - a);
                 a += add * (1.0 - a);
+                a = clamp(a, 0.0, 1.0) * master;
+                col = min(col * master, float3(a));
                 return half4(half3(col), half(a));
             }
         """
@@ -456,7 +642,10 @@ class FingerprintVortex {
     private var black: Bitmap? = null
     private var boundSnap: Bitmap? = null
 
-    fun draw(canvas: Canvas, w: Float, h: Float, ox: Float, oy: Float, cx: Float, cy: Float, ms: Float, snap: Bitmap?, dp: Float) {
+    fun draw(
+        canvas: Canvas, w: Float, h: Float, ox: Float, oy: Float, cx: Float, cy: Float, ms: Float, snap: Bitmap?, dp: Float,
+        lensOnly: Boolean = false, master: Float = 1f, spinMs: Float = ms,
+    ) {
         val far = hypot(maxOf(cx, w - cx), maxOf(cy, h - cy))
         val bloom = (ms / BLOOM_MS).coerceIn(0f, 1f)
         val o = open.getInterpolation(((ms - OPEN_START_MS) / OPEN_MS).coerceIn(0f, 1f))
@@ -467,7 +656,7 @@ class FingerprintVortex {
         val cover = 1f - smooth(((ms - (OPEN_START_MS + OPEN_MS - 40f)) / 80f).coerceIn(0f, 1f))
         val ap = ((ms - AFTER_START_MS) / (TOTAL_MS - AFTER_START_MS)).coerceIn(0f, 1f)
         val after = 0.6f * sin(PI.toFloat() * ap) * (1f - ap * 0.3f)
-        val spin = ms / 1000f * 10f
+        val spin = spinMs / 1000f * 10f
         val twist = 2.8f * (1f - 0.5f * o)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && canvas.isHardwareAccelerated && !shaderFailed) {
@@ -497,6 +686,8 @@ class FingerprintVortex {
                 s.setFloatUniform("after", after)
                 s.setFloatUniform("hasImg", if (snap != null) 1f else 0f)
                 s.setFloatUniform("dp", dp)
+                s.setFloatUniform("lensOnly", if (lensOnly) 1f else 0f)
+                s.setFloatUniform("master", master.coerceIn(0f, 1f))
                 paint.shader = s
                 paint.alpha = 255
                 canvas.drawRect(0f, 0f, w, h, paint)
@@ -508,8 +699,10 @@ class FingerprintVortex {
         path.fillType = Path.FillType.EVEN_ODD
         path.addRect(0f, 0f, w, h, Path.Direction.CW)
         path.addCircle(cx, cy, radius, Path.Direction.CW)
-        val coverA = (cover * 255).toInt()
-        if (snap != null) {
+        val coverA = (cover * master * 255).toInt()
+        if (lensOnly) {
+            // Bubble only, older Android: no cover, just the lit ring below.
+        } else if (snap != null) {
             val bs = BitmapShader(snap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
             matrix.setTranslate(-ox, -oy)
             bs.setLocalMatrix(matrix)
@@ -519,9 +712,9 @@ class FingerprintVortex {
             paint.shader = null
             paint.color = Color.argb(coverA, 0, 0, 0)
         }
-        canvas.drawPath(path, paint)
+        if (!lensOnly) canvas.drawPath(path, paint)
         val rimR = (radius + band * 0.5f).coerceAtLeast(1f)
-        val ga = (glow * cover * 200).toInt()
+        val ga = (glow * cover * master * 200).toInt()
         paint.alpha = 255
         paint.shader = RadialGradient(
             cx, cy, rimR,

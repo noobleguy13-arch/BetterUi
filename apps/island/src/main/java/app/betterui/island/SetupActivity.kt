@@ -604,6 +604,11 @@ class SetupActivity : Activity() {
                 ),
             )
             slider(it, "Fingerprint sensor height", Prefs.UNLOCK_SENSOR_Y, 83, 60, 95, "%", "Higher", "Lower")
+            switch(
+                it, "Bubble on touch (experimental)",
+                "Fingerprint vortex: the bubble starts as the finger lands and shrinks away if it doesn't match. Catches that one touch over the sensor; turn off if unlocking gets worse",
+                Prefs.UNLOCK_TOUCH_BUBBLE, false,
+            )
         }
         // Super wallpaper ports (and any other live wallpaper) the user installed: apply one here.
         val ports = runCatching {
