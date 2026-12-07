@@ -596,11 +596,18 @@ class SetupActivity : Activity() {
                 it, "Effect", Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE,
                 listOf(
                     Prefs.UNLOCK_NONE to "None",
+                    Prefs.UNLOCK_FINGERPRINT to "Fingerprint vortex",
                     Prefs.UNLOCK_FADE to "Fade from dark",
                     Prefs.UNLOCK_IRIS to "Iris from the fingerprint",
                     Prefs.UNLOCK_CURTAIN to "Curtain lift",
                     Prefs.UNLOCK_GLOW to "Glow",
                 ),
+            )
+            slider(it, "Fingerprint sensor height", Prefs.UNLOCK_SENSOR_Y, 83, 60, 95, "%", "Higher", "Lower")
+            switch(
+                it, "Bubble on touch (experimental)",
+                "Fingerprint vortex: the bubble starts as the finger lands and shrinks away if it doesn't match. Catches that one touch over the sensor; turn off if unlocking gets worse",
+                Prefs.UNLOCK_TOUCH_BUBBLE, false,
             )
         }
         // Super wallpaper ports (and any other live wallpaper) the user installed: apply one here.

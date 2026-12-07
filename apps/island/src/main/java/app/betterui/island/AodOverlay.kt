@@ -19,6 +19,7 @@ import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -298,9 +299,49 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         // picture up again so it's the newest window.
         if (root != null && dozing(state) && !dozing(shownInState)) {
             log("restack: shown in " + AodLog.state(shownInState) + ", now " + AodLog.state(state))
-            hide()
+            restack()
+            return
         }
         show()
+    }
+
+    /**
+     * Puts the picture up again as the newest window, without a gap. This used to take the old
+     * window down first and then add the new one: for a frame or two nothing of ours was on screen
+     * (the stock AOD showed through), and the new window came in at full strength while the old one
+     * was still part way through its fade-in. That blink and jump was the flicker going into AOD.
+     * Now the new window goes up first and the old one is only removed once the new one has drawn.
+     */
+    private fun restack() {
+        val old = root ?: return show()
+        val oldVideo = video
+        old.animate().cancel()
+        root = null
+        image = null
+        video = null
+        handler.removeCallbacks(settle)
+        show()
+        val fresh = root
+        val drop = Runnable {
+            oldVideo?.release()
+            runCatching { if (old.isAttachedToWindow) wm.removeViewImmediate(old) }
+        }
+        if (fresh == null) {
+            drop.run()
+            return
+        }
+        var done = false
+        val once = Runnable {
+            if (done) return@Runnable
+            done = true
+            drop.run()
+        }
+        // The new window's first frame reached the screen: the old one can go.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { fresh.viewTreeObserver.registerFrameCommitCallback { handler.post(once) } }
+        }
+        // Frames are scarce in AOD: never keep two pictures for long.
+        handler.postDelayed(once, 250L)
     }
 
     /**

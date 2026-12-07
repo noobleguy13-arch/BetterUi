@@ -59,9 +59,12 @@ class IslandAccessibilityService : AccessibilityService() {
         override fun onReceive(c: Context, i: Intent) {
             val svc = this@IslandAccessibilityService
             if (i.action == Intent.ACTION_SCREEN_OFF) {
+                CoreLog.guard(svc, "unlock disarm") { UnlockEffect.disarm() }
                 CoreLog.guard(svc, "aod arm") { aodOverlay?.arm() }
                 return
             }
+            // At the lock screen: have the unlock effect ready, so it starts on the unlock's first frame.
+            if (i.action == Intent.ACTION_SCREEN_ON) CoreLog.guard(svc, "unlock arm") { UnlockEffect.arm(svc) }
             // The phone is in use: the AOD picture must be gone, whatever the display reports.
             CoreLog.guard(svc, "aod hide") { aodOverlay?.hide(fade = true) }
             if (i.action == Intent.ACTION_USER_PRESENT) CoreLog.guard(svc, "unlock effect") { UnlockEffect.play(svc) }
@@ -293,6 +296,7 @@ class IslandAccessibilityService : AccessibilityService() {
         runCatching { flashlight?.stop() }
         flashlight = null
         runCatching { unregisterReceiver(screenReceiver) }
+        runCatching { UnlockEffect.disarm() }
         handler.removeCallbacksAndMessages(null)
         runCatching { live?.stop() }
         live = null
@@ -308,7 +312,14 @@ class IslandAccessibilityService : AccessibilityService() {
         touchView = null
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            CoreLog.guard(this, "unlock window event") {
+                UnlockEffect.onForeground(this, event.packageName?.toString())
+                UnlockEffect.onWindowEvent()
+            }
+        }
+    }
     override fun onInterrupt() = Unit
 
     override fun onConfigurationChanged(newConfig: Configuration) {

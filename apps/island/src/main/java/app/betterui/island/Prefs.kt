@@ -70,6 +70,12 @@ object Prefs {
     const val UNLOCK_IRIS = "iris"
     const val UNLOCK_CURTAIN = "curtain"
     const val UNLOCK_GLOW = "glow"
+    /** A glass vortex that opens from the fingerprint sensor (BetterUi's take on the reference video). */
+    const val UNLOCK_FINGERPRINT = "fingerprint"
+    /** Fingerprint sensor height, % of the screen from the top. */
+    const val UNLOCK_SENSOR_Y = "unlock_sensor_y"
+    /** Opt-in: a small touch window over the sensor starts the vortex bubble as the finger lands. */
+    const val UNLOCK_TOUCH_BUBBLE = "unlock_touch_bubble"
     /** AOD media: a picture or a video. */
     const val AOD_KIND = "aod_kind"
     const val AOD_KIND_IMAGE = "image"

@@ -364,9 +364,16 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         }
     }
 
+    private fun firstFrameDt(): Float {
+        val hz = display?.refreshRate ?: 60f
+        return 1f / hz.coerceIn(30f, 144f)
+    }
+
     /** Steps one frame; returns [FRAME_NEXT], [FRAME_AMBIENT] or 0 (stop). */
     private fun frame(now: Long): Int {
-        val dt = if (lastFrameNanos == 0L) 1f / 60f else ((now - lastFrameNanos) / 1e9f).coerceIn(0f, 1f / 20f)
+        // The first frame of a motion steps one real frame: at 120 Hz a fixed 1/60 s made every
+        // animation lurch forward on its first frame (twice the time of the frames after it).
+        val dt = if (lastFrameNanos == 0L) firstFrameDt() else ((now - lastFrameNanos) / 1e9f).coerceIn(0f, 1f / 20f)
         lastFrameNanos = now
         clock += dt
 
