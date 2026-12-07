@@ -15,21 +15,29 @@ import android.graphics.Shader
  *  - main: a wide lens, big aperture, purple-green coating.
  *  - tele: a telephoto, deeper and narrower, more element rings, blue coating.
  *  - sensor: a flat depth/flash sensor: dark matte window with a small emitter.
- * [tint] 0..1 sets how strongly the coating colour shows.
+ * [tint] 0..1 sets how strongly the coating colour shows, [color] which colour it is, and
+ * [size] how much of the punch the lens fills.
  */
 class CameraLens {
+    companion object {
+        /** Violet, the usual colour of a lens's anti-reflection coating. */
+        const val DEFAULT_COLOR = 0xFF8A4DFF.toInt()
+        val COLORS = intArrayOf(DEFAULT_COLOR, 0xFF3D6BFF.toInt(), 0xFF34C6D8.toInt(), 0xFF3BD68A.toInt(), 0xFFFFB547.toInt(), 0xFFFF5A6E.toInt())
+    }
+
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
-    fun draw(canvas: Canvas, x: Float, y: Float, r: Float, fade: Float, style: String, tint: Float, left: Boolean) {
+    fun draw(canvas: Canvas, x: Float, y: Float, rr: Float, fade: Float, style: String, tint: Float, color: Int, size: Float) {
+        val r = rr * size
         if (r < 1f || fade <= 0.01f) return
         val a = (255 * fade).toInt()
         canvas.save()
         canvas.translate(x, y)
         when (style) {
-            Prefs.LENS_SENSOR -> sensor(canvas, r, a, tint)
-            Prefs.LENS_TELE -> glass(canvas, r, a, tint, aperture = 0.52f, rings = 3, coat = 0xFF3D6BFF.toInt(), coat2 = 0xFF34C6D8.toInt())
-            else -> glass(canvas, r, a, tint, aperture = 0.66f, rings = 2, coat = 0xFF8A4DFF.toInt(), coat2 = 0xFF3BD68A.toInt())
+            Prefs.LENS_SENSOR -> sensor(canvas, r, a, tint, color)
+            Prefs.LENS_TELE -> glass(canvas, r, a, tint, aperture = 0.52f, rings = 3, coat = color, coat2 = shift(color))
+            else -> glass(canvas, r, a, tint, aperture = 0.66f, rings = 2, coat = color, coat2 = shift(color))
         }
         canvas.restore()
         fill.shader = null
@@ -84,7 +92,7 @@ class CameraLens {
         canvas.drawCircle(-gr * 0.36f, -gr * 0.40f, r * 0.06f, fill)
     }
 
-    private fun sensor(canvas: Canvas, r: Float, a: Int, tint: Float) {
+    private fun sensor(canvas: Canvas, r: Float, a: Int, tint: Float, color: Int) {
         val gr = r * 0.80f
         ring.strokeWidth = r * 0.08f
         ring.color = Color.argb(a, 34, 35, 40)
@@ -93,12 +101,22 @@ class CameraLens {
         fill.alpha = a
         canvas.drawCircle(0f, 0f, gr, fill)
         // A small emitter behind a red-tinted filter.
-        fill.shader = RadialGradient(0f, 0f, gr * 0.32f, intArrayOf(withAlpha(0xFF7A1F2E.toInt(), (0.3f + 0.7f * tint) * a / 255f), Color.argb(a, 10, 8, 12)), null, Shader.TileMode.CLAMP)
+        fill.shader = RadialGradient(0f, 0f, gr * 0.32f, intArrayOf(withAlpha(darken(color), (0.3f + 0.7f * tint) * a / 255f), Color.argb(a, 10, 8, 12)), null, Shader.TileMode.CLAMP)
         fill.alpha = 255
         canvas.drawCircle(0f, 0f, gr * 0.32f, fill)
         fill.shader = RadialGradient(-gr * 0.35f, -gr * 0.4f, gr * 0.5f, intArrayOf(Color.argb((40 * a / 255f).toInt(), 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
         canvas.drawCircle(0f, 0f, gr, fill)
     }
+
+    /** The coating's second colour: the hue turned a third of the way round, as real multi-coatings do. */
+    private fun shift(c: Int): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(c, hsv)
+        hsv[0] = (hsv[0] + 120f) % 360f
+        return Color.HSVToColor(hsv)
+    }
+
+    private fun darken(c: Int) = Color.rgb(Color.red(c) / 2, Color.green(c) / 2, Color.blue(c) / 2)
 
     private fun withAlpha(c: Int, a: Float) = (c and 0x00FFFFFF) or ((255 * a.coerceIn(0f, 1f)).toInt() shl 24)
 }

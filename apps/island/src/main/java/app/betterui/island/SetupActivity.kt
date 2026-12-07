@@ -948,7 +948,9 @@ class SetupActivity : Activity() {
             switch(it, "Always show all 3 punches", "With nothing playing they look like a triple camera", Prefs.ALWAYS_PUNCHES, false)
             switch(it, "Camera lens look", "Still, realistic lenses in the side punches when they're idle. Off: plain black", Prefs.LENS_ON, true)
             choice(it, "Lens style", Prefs.LENS_STYLE, Prefs.LENS_MAIN, listOf(Prefs.LENS_MAIN to "Wide", Prefs.LENS_TELE to "Telephoto", Prefs.LENS_SENSOR to "Depth sensor"))
+            slider(it, "Lens size", Prefs.LENS_SIZE, 100, 50, 100, "%", "Small", "Fills the punch")
             slider(it, "Lens tint", Prefs.LENS_TINT, 50, 0, 100, "%", "Clear", "Coloured")
+            colors(it, Prefs.LENS_COLOR, CameraLens.DEFAULT_COLOR, CameraLens.COLORS)
             switch(it, "Keep the big camera always on", "The middle camera stays bigger than the two beside it", Prefs.BIG_MAIN, false)
         }
         caption(list, "Bigger punch")

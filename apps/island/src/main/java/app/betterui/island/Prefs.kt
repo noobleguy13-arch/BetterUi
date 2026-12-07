@@ -187,6 +187,9 @@ object Prefs {
     const val LENS_TELE = "tele"
     const val LENS_SENSOR = "sensor"
     const val LENS_TINT = "lens_tint"
+    /** Lens size inside the punch, % (50-100), and the coating colour. */
+    const val LENS_SIZE = "lens_size"
+    const val LENS_COLOR = "lens_color"
     /** Set once the first-start welcome has been finished. */
     const val WELCOME_DONE = "welcome_done"
     // Pill style: always-on pill, its size and position.

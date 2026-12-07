@@ -218,11 +218,15 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     private var lensOn = true
     private var lensStyle = Prefs.LENS_MAIN
     private var lensTint = 0.5f
+    private var lensColor = CameraLens.DEFAULT_COLOR
+    private var lensSize = 1f
 
     fun applyConfig(p: android.content.SharedPreferences) {
         lensOn = p.getBoolean(Prefs.LENS_ON, true)
         lensStyle = p.getString(Prefs.LENS_STYLE, Prefs.LENS_MAIN) ?: Prefs.LENS_MAIN
         lensTint = p.getInt(Prefs.LENS_TINT, 50).coerceIn(0, 100) / 100f
+        lensColor = p.getInt(Prefs.LENS_COLOR, CameraLens.DEFAULT_COLOR)
+        lensSize = p.getInt(Prefs.LENS_SIZE, 100).coerceIn(50, 100) / 100f
         fillColor = p.getInt(Prefs.ISLAND_COLOR, Color.BLACK)
         accent = p.getInt(Prefs.ISLAND_ACCENT, Color.WHITE)
         accentFromArt = p.getBoolean(Prefs.ACCENT_FROM_ART, false)
@@ -634,8 +638,8 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         // plain black holes if the user turned them off. Never animated.
         if (sides == Sides.IDLE) {
             if (lensOn) {
-                lens.draw(canvas, lx, y, r, fade, lensStyle, lensTint, left = true)
-                lens.draw(canvas, rx, y, r, fade, lensStyle, lensTint, left = false)
+                lens.draw(canvas, lx, y, r, fade, lensStyle, lensTint, lensColor, lensSize)
+                lens.draw(canvas, rx, y, r, fade, lensStyle, lensTint, lensColor, lensSize)
             }
             return
         }
