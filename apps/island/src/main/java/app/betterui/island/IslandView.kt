@@ -214,7 +214,15 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     // ---- settings ----------------------------------------------------------------------------
 
     /** Reads the look and motion settings. Safe to call any time. */
+    private val lens = CameraLens()
+    private var lensOn = true
+    private var lensStyle = Prefs.LENS_MAIN
+    private var lensTint = 0.5f
+
     fun applyConfig(p: android.content.SharedPreferences) {
+        lensOn = p.getBoolean(Prefs.LENS_ON, true)
+        lensStyle = p.getString(Prefs.LENS_STYLE, Prefs.LENS_MAIN) ?: Prefs.LENS_MAIN
+        lensTint = p.getInt(Prefs.LENS_TINT, 50).coerceIn(0, 100) / 100f
         fillColor = p.getInt(Prefs.ISLAND_COLOR, Color.BLACK)
         accent = p.getInt(Prefs.ISLAND_ACCENT, Color.WHITE)
         accentFromArt = p.getBoolean(Prefs.ACCENT_FROM_ART, false)
@@ -622,9 +630,15 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             drawGlance(canvas, it, lx, rx, y, r, fade)
             return
         }
-        // Idle (the "always out" punches with nothing going on): pure flat black, like real
-        // camera holes. The drawn lens art looked cheap (user, 2026-12-07).
-        if (sides == Sides.IDLE) return
+        // Idle (the "always out" punches with nothing going on): still camera lenses, or
+        // plain black holes if the user turned them off. Never animated.
+        if (sides == Sides.IDLE) {
+            if (lensOn) {
+                lens.draw(canvas, lx, y, r, fade, lensStyle, lensTint, left = true)
+                lens.draw(canvas, rx, y, r, fade, lensStyle, lensTint, left = false)
+            }
+            return
+        }
         // Left: album art inside the "lens".
         val art = media.art.takeIf { showArt }
         if (art != null) {

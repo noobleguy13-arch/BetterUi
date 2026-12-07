@@ -180,6 +180,13 @@ object Prefs {
     const val ALWAYS_PUNCHES = "always_punches"
     /** Draw the middle (real) camera bigger than the side ones, always. */
     const val BIG_MAIN = "big_main_camera"
+    /** Idle side punches drawn as camera lenses (off = plain black), their style, and the coating tint 0-100. */
+    const val LENS_ON = "lens_on"
+    const val LENS_STYLE = "lens_style"
+    const val LENS_MAIN = "main"
+    const val LENS_TELE = "tele"
+    const val LENS_SENSOR = "sensor"
+    const val LENS_TINT = "lens_tint"
     /** Set once the first-start welcome has been finished. */
     const val WELCOME_DONE = "welcome_done"
     // Pill style: always-on pill, its size and position.
