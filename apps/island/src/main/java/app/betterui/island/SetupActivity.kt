@@ -324,11 +324,36 @@ class SetupActivity : Activity() {
                     )
                 }
             }
+            if (k == Prefs.UNLOCK_FINGERPRINT) {
+                val hasBg = prefs.getLong(Prefs.UNLOCK_BG_VERSION, 0L) != 0L && UnlockEffect.bgFile(this).exists()
+                caption(list, "Wallpaper to twist")
+                card(list) {
+                    button(it, if (hasBg) "Change wallpaper picture" else "Choose your wallpaper picture") {
+                        val pick = if (Build.VERSION.SDK_INT >= 33) {
+                            Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+                        } else {
+                            Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
+                        }
+                        runCatching { startActivityForResult(pick, REQUEST_VORTEX_BG) }
+                    }
+                    if (hasBg) {
+                        button(it, "Remove picture") {
+                            UnlockEffect.clearBackground(this)
+                            show(::unlockPage, 0)
+                        }
+                    }
+                }
+                tip(
+                    list,
+                    "Unlocking straight from AOD leaves no time to take a picture of the lock screen. Pick the same picture " +
+                        "your lock screen uses and the vortex always has the real wallpaper to twist. Apps can't read the system wallpaper without extra permissions.",
+                )
+            }
         }
         tip(
             list,
             "The effect plays on top of the phone's own unlock, from the first frame the lock screen starts going away. " +
-                "Needs the accessibility permission. The fingerprint vortex warps a picture of your lock screen and home screen that is kept in memory only, never saved.",
+                "Needs the accessibility permission. The pictures of your lock screen and home screen that the vortex warps are kept in memory only, never saved.",
         )
         return scroll(list)
     }
@@ -692,6 +717,16 @@ class SetupActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        if (requestCode == REQUEST_VORTEX_BG) {
+            Thread {
+                val ok = UnlockEffect.importBackground(this, uri)
+                runOnUiThread {
+                    if (!ok) android.widget.Toast.makeText(this, "Couldn't use that picture", android.widget.Toast.LENGTH_SHORT).show()
+                    if (stack.isNotEmpty()) show(stack[stack.size - 1], 0)
+                }
+            }.start()
+            return
+        }
         if (requestCode == REQUEST_APP_BG) {
             Thread {
                 val ok = AppTheme.importPicture(this, uri)
@@ -1469,5 +1504,6 @@ class SetupActivity : Activity() {
         const val REQUEST_AOD_IMAGE = 41
         const val REQUEST_SUPER_VIDEO = 42
         const val REQUEST_APP_BG = 43
+        const val REQUEST_VORTEX_BG = 44
     }
 }

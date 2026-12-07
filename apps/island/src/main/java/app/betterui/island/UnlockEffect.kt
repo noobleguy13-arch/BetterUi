@@ -116,6 +116,57 @@ object UnlockEffect {
      * and used if it is this recent; it's twisted at once, so a clock a few minutes old doesn't show.
      */
     private const val LOCK_KEEP_MS = 30 * 60_000L
+
+    /**
+     * The user's own wallpaper picture, if they picked one in the Unlock animation page. It is
+     * what the lock screen mostly shows, never goes stale (no clock, no notifications) and needs
+     * no screenshot, so it's the best thing to twist when no fresh lock screen picture exists.
+     */
+    @Volatile private var bg: Bitmap? = null
+    private var bgVersion = -1L
+
+    fun bgFile(context: Context) = java.io.File(context.filesDir, "vortex_bg.png")
+
+    private fun loadBg(context: Context) {
+        val ver = Prefs.get(context).getLong(Prefs.UNLOCK_BG_VERSION, 0L)
+        if (ver == bgVersion) return
+        bgVersion = ver
+        val file = bgFile(context)
+        runCatching {
+            checker.execute {
+                val b = if (ver != 0L && file.exists()) runCatching { android.graphics.BitmapFactory.decodeFile(file.path) }.getOrNull() else null
+                handler.post { if (bgVersion == ver && !playing) bg = b }
+            }
+        }
+    }
+
+    /** A picked picture, centre-cropped to the full screen, as the vortex wallpaper. */
+    fun importBackground(context: Context, uri: android.net.Uri): Boolean = runCatching {
+        val bounds = context.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+        val w = minOf(bounds.width(), bounds.height())
+        val h = maxOf(bounds.width(), bounds.height())
+        val src = android.graphics.ImageDecoder.decodeBitmap(
+            android.graphics.ImageDecoder.createSource(context.contentResolver, uri),
+        ) { d, _, _ -> d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE }
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val s = maxOf(w / src.width.toFloat(), h / src.height.toFloat())
+        val m = Matrix().apply {
+            setScale(s, s)
+            postTranslate((w - src.width * s) / 2f, (h - src.height * s) / 2f)
+        }
+        Canvas(out).drawBitmap(src, m, Paint(Paint.FILTER_BITMAP_FLAG))
+        src.recycle()
+        val r = SafeImport.write(bgFile(context)) { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        out.recycle()
+        if (r != SafeImport.Result.OK) return false
+        Prefs.get(context).edit().putLong(Prefs.UNLOCK_BG_VERSION, System.currentTimeMillis()).apply()
+        true
+    }.getOrDefault(false)
+
+    fun clearBackground(context: Context) {
+        runCatching { bgFile(context).delete() }
+        Prefs.get(context).edit().putLong(Prefs.UNLOCK_BG_VERSION, 0L).apply()
+    }
     private var launcherPkg: String? = null
     private var launcherReadAt = 0L
     private const val HOME_REFRESH_MS = 4_000L
@@ -147,11 +198,12 @@ object UnlockEffect {
         if (view == null && !attach(svc, kind)) return
         armedAt = SystemClock.uptimeMillis()
         snapStale = true
+        loadBg(svc)
         Choreographer.getInstance().removeFrameCallback(poll)
         Choreographer.getInstance().postFrameCallback(poll)
         if (kind == Prefs.UNLOCK_FINGERPRINT) {
             tellLauncher(svc)
-            if (Prefs.get(svc).getBoolean(Prefs.UNLOCK_TOUCH_BUBBLE, false)) addTouch(svc)
+            if (!playing && Prefs.get(svc).getBoolean(Prefs.UNLOCK_TOUCH_BUBBLE, false)) addTouch(svc)
             handler.removeCallbacks(refresh)
             // Let the AOD picture fade out first, or it ends up in the lock screen picture.
             val aodFade = Prefs.get(svc).getInt(Prefs.AOD_FADE, 450).toLong()
@@ -210,6 +262,7 @@ object UnlockEffect {
     private val readdTouch = Runnable {
         val svc = svcRef ?: return@Runnable
         if (armedAt == 0L || playing || bubbling) return@Runnable
+        if (svc.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != true) return@Runnable
         if (Prefs.get(svc).getBoolean(Prefs.UNLOCK_TOUCH_BUBBLE, false)) addTouch(svc)
     }
 
@@ -250,10 +303,34 @@ object UnlockEffect {
             fitInsetsTypes = 0
             windowAnimations = 0
         }
-        if (runCatching { wm.addView(v, lp) }.isSuccess) touchView = v
+        if (runCatching { wm.addView(v, lp) }.isSuccess) {
+            touchView = v
+            handler.removeCallbacks(touchGuard)
+            handler.postDelayed(touchGuard, 400L)
+        }
+    }
+
+    /**
+     * The touch window over the sensor must never outlive the lock screen: it eats every tap in
+     * its square, which on Home left a dead spot (keyboard letters near the sensor went missing).
+     * While it is up, this checks twice a second and removes it the moment the phone is unlocked,
+     * whatever path the unlock took.
+     */
+    private val touchGuard = object : Runnable {
+        override fun run() {
+            val v = touchView ?: return
+            val km = v.context.getSystemService(KeyguardManager::class.java)
+            val pm = v.context.getSystemService(android.os.PowerManager::class.java)
+            if (km?.isKeyguardLocked != true || pm?.isInteractive != true) {
+                removeTouch()
+                return
+            }
+            handler.postDelayed(this, 500L)
+        }
     }
 
     private fun removeTouch() {
+        handler.removeCallbacks(touchGuard)
         val v = touchView ?: return
         touchView = null
         val wm = (svcRef ?: v.context).getSystemService(WindowManager::class.java)
@@ -317,6 +394,7 @@ object UnlockEffect {
         // Overlays without a launcher entry (AOD, fingerprint UI, keyboards) don't count.
         if (!home && !isApp(svc, pkg)) return
         foreground = pkg
+        removeTouch()
         if (home) homeSeenAt = SystemClock.uptimeMillis() else appSeenAt = SystemClock.uptimeMillis()
         handler.removeCallbacks(homeRefresh)
         if (kind(svc) != Prefs.UNLOCK_FINGERPRINT) {
@@ -401,6 +479,7 @@ object UnlockEffect {
 
     /** Backup trigger: ACTION_USER_PRESENT. Does nothing if the effect already ran for this unlock. */
     fun play(context: Context) {
+        removeTouch()
         if (playing || SystemClock.uptimeMillis() - lastPlay < 2_000L) return
         if (kind(context) == Prefs.UNLOCK_NONE) return
         if (view == null && !attach(context, kind(context))) return
@@ -531,6 +610,7 @@ object UnlockEffect {
      */
     private fun lockPicture(): Bitmap? {
         freshSnap()?.takeIf { !snapBlank }?.let { return it }
+        bg?.let { return it }
         val s = snap
         if (s != null && !snapBlank && SystemClock.uptimeMillis() - snapAt < LOCK_KEEP_MS) return s
         return if (homeAtSleep) homeSnap else null
@@ -576,6 +656,8 @@ object UnlockEffect {
     }
 
     private fun start(context: Context) {
+        removeTouch()
+        handler.removeCallbacks(readdTouch)
         val v = view ?: return
         if (playing) return
         playing = true
@@ -608,6 +690,7 @@ object UnlockEffect {
             val lockSrc = when {
                 v.snapshot == null -> "none"
                 v.snapshot === homeSnap -> "home"
+                v.snapshot === bg -> "wallpaper"
                 v.snapshot === freshSnap() -> "fresh"
                 else -> "kept " + (SystemClock.uptimeMillis() - snapAt) / 1000 + " s"
             }
@@ -627,6 +710,7 @@ object UnlockEffect {
             v.spinOffset = 0f
             v.home = null
             detach()
+            removeTouch()
         }
         ValueAnimator.ofFloat(from, total.toFloat()).apply {
             duration = total - from.toLong()
@@ -1166,8 +1250,12 @@ class UnlockVortex {
                     homeAt(c + hu * max(rh - chh, 0.0)).b);
 
                 float edge = smoothstep(-0.04, 0.04, x);
-                float3 col = mix(homeCol * hasHome, lockCol * hasLock, edge);
-                float a = mix(homeA * hasHome, hasLock, edge);
+                // Clear glass: the bent picture only covers the lens around the opening and fades
+                // out further away, where the warp is small, so the real screen shows through
+                // there instead of an opaque copy of it.
+                float lockA = hasLock * (1.0 - smoothstep(1.2, 4.0, x));
+                float3 col = mix(homeCol * hasHome, lockCol * lockA, edge);
+                float a = mix(homeA * hasHome, lockA, edge);
                 col *= a;
 
                 // The glass rim: a thin bright line lit from the top left (a weaker reflection
