@@ -233,7 +233,9 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private fun sameContent(a: Content?, b: Content?): Boolean = when {
         a == null || b == null -> a == b
         a is Content.Music || b is Content.Music -> a == b
-        else -> (a as Content.Event).e.key == (b as Content.Event).e.key && a.e.kind == b.e.kind
+        // The same notification is the same content even if a tick changed how it classifies
+        // (a timer that shows a progress bar on some updates): update in place, no blur swap.
+        else -> (a as Content.Event).e.key == (b as Content.Event).e.key
     }
 
     fun retarget() {

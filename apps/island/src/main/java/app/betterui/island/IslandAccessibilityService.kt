@@ -199,22 +199,7 @@ class IslandAccessibilityService : AccessibilityService() {
     /** The screen recorder's ongoing notification, while a recording runs. */
     private var recording: android.service.notification.StatusBarNotification? = null
 
-    /**
-     * Best guess at "this is a screen recording": an ongoing notification from a screen recorder
-     * (Samsung's, AOSP's or one that says so). There is no public rootless API for other apps'
-     * recordings, so this reads the notification.
-     */
-    private fun isScreenRecording(sbn: android.service.notification.StatusBarNotification): Boolean {
-        if (!sbn.isOngoing) return false
-        val pkg = sbn.packageName.lowercase()
-        if ("screenrecord" in pkg || pkg == "com.samsung.android.app.smartcapture") return true
-        val n = sbn.notification
-        val ch = (n.channelId ?: "").lowercase()
-        if ("screen_record" in ch || "screenrecord" in ch) return true
-        val text = (n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() ?: "").lowercase() + " " +
-            (n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString() ?: "").lowercase()
-        return "screen record" in text
-    }
+    private fun isScreenRecording(sbn: android.service.notification.StatusBarNotification) = ScreenRecord.matches(sbn)
 
     private val recPosted: (android.service.notification.StatusBarNotification) -> Unit = { sbn ->
         if (isScreenRecording(sbn)) {

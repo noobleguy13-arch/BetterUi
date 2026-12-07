@@ -99,7 +99,8 @@ class LiveEvents(
     fun refresh() {
         live.clear()
         MediaListenerService.currentNotifications().forEach { onPosted(it, quiet = true) }
-        publishLive()
+        handler.removeCallbacks(publishLater)
+        doPublish()
     }
 
     private fun onPosted(sbn: StatusBarNotification, quiet: Boolean = false) {
@@ -107,6 +108,11 @@ class LiveEvents(
         val n = sbn.notification
         if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
         if (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) return // music has its own island
+        // The recording has the right punch; its notification's clock is not a timer.
+        if (ScreenRecord.matches(sbn)) {
+            if (live.remove(sbn.key) != null) publishLive()
+            return
+        }
 
         val kind = classify(sbn)
         if (kind != null && enabled(kind)) {
@@ -132,9 +138,36 @@ class LiveEvents(
         if (live.remove(sbn.key) != null) publishLive()
     }
 
+    private val order = listOf(IslandEvent.Kind.CALL, IslandEvent.Kind.TIMER, IslandEvent.Kind.NAVIGATION, IslandEvent.Kind.PROGRESS)
+    private fun pick() = live.values.minByOrNull { order.indexOf(it.kind) }
+
+    /** The live event the island shows now. */
+    private var published: IslandEvent? = null
+    private val publishLater = Runnable { doPublish() }
+
+    /**
+     * Some apps update a running timer by cancelling and re-posting its notification every tick,
+     * or post a tick that briefly doesn't look like a timer. Each tick took the event away and put
+     * it back, and the island blurred out and in: the flash on every refresh. When the shown event
+     * goes away, wait a moment before letting go; a re-post of the same key in that time just
+     * updates it in place.
+     */
     private fun publishLive() {
-        val order = listOf(IslandEvent.Kind.CALL, IslandEvent.Kind.TIMER, IslandEvent.Kind.NAVIGATION, IslandEvent.Kind.PROGRESS)
-        onLive(live.values.minByOrNull { order.indexOf(it.kind) })
+        val cur = published
+        val next = pick()
+        if (cur != null && !live.containsKey(cur.key) && next?.key != cur.key) {
+            handler.removeCallbacks(publishLater)
+            handler.postDelayed(publishLater, LINGER_MS)
+            return
+        }
+        handler.removeCallbacks(publishLater)
+        doPublish()
+    }
+
+    private fun doPublish() {
+        val next = pick()
+        published = next
+        onLive(next)
     }
 
     private fun enabled(kind: IslandEvent.Kind) = when (kind) {
@@ -256,6 +289,9 @@ class LiveEvents(
     }
 
     companion object {
+        /** How long a live event that went away is held, in case its app is only re-posting it. */
+        private const val LINGER_MS = 1500L
+
         /** "1:23" or "12:03:09" for a running clock. */
         fun clock(e: IslandEvent): String? {
             if (e.chronoBase == 0L) return null
