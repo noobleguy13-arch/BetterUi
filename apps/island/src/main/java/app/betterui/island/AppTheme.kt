@@ -49,13 +49,14 @@ object AppTheme {
     )
 
     const val BG_NIGHT = "night"
+    const val BG_BOKEH = "bokeh"
     const val BG_AURORA = "aurora"
     const val BG_BLACK = "black"
     const val BG_PICTURE = "picture"
 
     var accent = ACCENTS[0]
         private set
-    var background = BG_NIGHT
+    var background = BG_BOKEH
         private set
     var style = STYLE_GLASS
         private set
@@ -70,7 +71,7 @@ object AppTheme {
 
     fun load(p: SharedPreferences) {
         accent = ACCENTS.firstOrNull { it.id == p.getString(Prefs.APP_ACCENT, "blue") } ?: ACCENTS[0]
-        background = p.getString(Prefs.APP_BG, BG_NIGHT) ?: BG_NIGHT
+        background = p.getString(Prefs.APP_BG, BG_BOKEH) ?: BG_BOKEH
         style = p.getString(Prefs.APP_STYLE, STYLE_GLASS) ?: STYLE_GLASS
         refraction = p.getInt(Prefs.APP_REFRACT, 60) / 100f
         frost = p.getInt(Prefs.APP_FROST, 40) / 100f

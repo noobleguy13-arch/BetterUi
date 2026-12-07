@@ -120,6 +120,7 @@ class GlassBackdrop(context: Context) : View(context) {
         val accent = AppTheme.accent.color
         when (AppTheme.background) {
             AppTheme.BG_BLACK -> canvas.drawColor(OneUi.BG)
+            AppTheme.BG_BOKEH -> paintBokeh(canvas, w, h)
             AppTheme.BG_AURORA -> {
                 canvas.drawColor(OneUi.BG)
                 val r = max(w, h) * 0.55f
@@ -171,6 +172,59 @@ class GlassBackdrop(context: Context) : View(context) {
                 }
             }
         }
+    }
+
+    private val add = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD) }
+
+    /**
+     * City bokeh (the default, user's pick 2026-12-07): a navy night sky with faint stars over
+     * out-of-focus warm city lights and a few cool ones. Lots of small light sources and a warm
+     * and cool split, so the glass cards have edges and colour to bend. Drawn in code, the same
+     * every time (fixed seed), still: nothing moves.
+     */
+    private fun paintBokeh(canvas: Canvas, w: Float, h: Float) {
+        paint.shader = LinearGradient(0f, 0f, 0f, h, Color.rgb(8, 10, 26), Color.rgb(18, 12, 22), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, paint)
+        // Glow of the city on the horizon, and a cool light high on the left.
+        paint.shader = RadialGradient(w * 0.5f, h * 1.02f, h * 0.6f, intArrayOf(Color.argb(140, 255, 140, 70), Color.argb(35, 255, 140, 70), Color.TRANSPARENT), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, paint)
+        paint.shader = RadialGradient(w * 0.1f, h * 0.15f, h * 0.45f, intArrayOf(Color.argb(90, 70, 90, 200), Color.argb(22, 70, 90, 200), Color.TRANSPARENT), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, paint)
+        paint.shader = null
+        val u = w / 1080f
+        val rnd = java.util.Random(7)
+        // Stars in the upper half.
+        dots.strokeWidth = 3.2f * u
+        repeat(160) {
+            val v = 90 + rnd.nextInt(130)
+            dots.color = Color.rgb(v, v, min(255, v + 20))
+            canvas.drawPoint(rnd.nextFloat() * w, rnd.nextFloat() * h * 0.5f, dots)
+        }
+        val warm = intArrayOf(Color.rgb(255, 170, 90), Color.rgb(255, 120, 80), Color.rgb(255, 210, 150), Color.rgb(120, 160, 255))
+        fun light(n: Int, top: Float, rMin: Float, rMax: Float, aMin: Float, aMax: Float, cols: IntArray) {
+            repeat(n) {
+                val x = -50f * u + rnd.nextFloat() * (w + 100f * u)
+                val y = h * (top + rnd.nextFloat() * (1f - top))
+                val r = (rMin + rnd.nextFloat() * (rMax - rMin)) * u
+                val c = cols[rnd.nextInt(cols.size)]
+                val a = aMin + rnd.nextFloat() * (aMax - aMin)
+                // A lens bokeh disc: flat inside, a slightly brighter rim, a soft edge.
+                add.shader = RadialGradient(
+                    x, y, r,
+                    intArrayOf(scaled(c, a), scaled(c, a), scaled(c, a * 1.6f), Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.82f, 0.93f, 1f), Shader.TileMode.CLAMP,
+                )
+                canvas.drawCircle(x, y, r, add)
+            }
+        }
+        light(70, 0.5f, 30f, 110f, 0.12f, 0.35f, warm)
+        light(40, 0.6f, 8f, 24f, 0.45f, 0.85f, intArrayOf(Color.rgb(255, 200, 140), Color.rgb(255, 150, 90)))
+        add.shader = null
+    }
+
+    private fun scaled(c: Int, a: Float): Int {
+        val k = a.coerceIn(0f, 1f)
+        return Color.argb(255, (Color.red(c) * k).toInt(), (Color.green(c) * k).toInt(), (Color.blue(c) * k).toInt())
     }
 
     /** A sixth-size copy in screen coordinates for the glass cards. */

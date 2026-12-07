@@ -575,8 +575,9 @@ class SetupActivity : Activity() {
         caption(list, "Background")
         card(list) {
             choice(
-                it, "Background", Prefs.APP_BG, AppTheme.BG_NIGHT,
+                it, "Background", Prefs.APP_BG, AppTheme.BG_BOKEH,
                 listOf(
+                    AppTheme.BG_BOKEH to "City bokeh",
                     AppTheme.BG_NIGHT to "Night",
                     AppTheme.BG_AURORA to "Aurora",
                     AppTheme.BG_BLACK to "Black",
