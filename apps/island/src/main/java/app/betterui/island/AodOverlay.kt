@@ -136,10 +136,10 @@ class AodOverlay(private val service: IslandAccessibilityService) {
                 log("light ${e.values[0]} lux -> ${(a * 100).toInt()}%")
                 if (a == Prefs.autoAlpha) return
                 Prefs.autoAlpha = a
-                if (root != null) {
-                    hide()
-                    update()
-                }
+                // Put the picture up again at the new level without a gap: the new window first,
+                // the old one only after the new one drew. Taking the old one down first let the
+                // stock AOD blink through (the flicker going into AOD with Auto brightness).
+                if (root != null) restack()
             }
 
             override fun onAccuracyChanged(s: android.hardware.Sensor, a: Int) = Unit
@@ -316,11 +316,13 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         val old = root ?: return show()
         val oldVideo = video
         old.animate().cancel()
+        // The new window carries on from where the old one's fade had got to, not from dark.
+        val from = old.alpha
         root = null
         image = null
         video = null
         handler.removeCallbacks(settle)
-        show()
+        show(startAlpha = from)
         val fresh = root
         val drop = Runnable {
             oldVideo?.release()
@@ -383,7 +385,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         runCatching { wm.removeViewImmediate(r) }
     }
 
-    private fun show() {
+    private fun show(startAlpha: Float = 0f) {
         val key = kind + prefs.getLong(Prefs.AOD_IMAGE_VERSION, 0L) + "/" + prefs.getLong(Prefs.SUPER_VERSION, 0L) + "/" + prefs.getInt(Prefs.SUPER_AOD, 15)
         if (root != null && key != shownKey) hide()
         if (root != null) {
@@ -427,7 +429,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         }
         // Fades in from dark as AOD comes on.
         val target = r.alpha
-        r.alpha = 0f
+        r.alpha = startAlpha.coerceIn(0f, target)
         val added = runCatching { wm.addView(r, lp) }
         shownInState = dm.getDisplay(Display.DEFAULT_DISPLAY)?.state ?: Display.STATE_UNKNOWN
         log("show kind=$kind added=${added.isSuccess} display=" + AodLog.state(shownInState) + (added.exceptionOrNull()?.let { " error=$it" } ?: ""))
@@ -435,8 +437,9 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         // Once the display is in AOD the panel keeps the first frame it got and ignores later ones,
         // so a fade started there froze at invisible (a 0 ms fade worked). Fade only while the
         // screen is still on; in AOD, appear at full strength in one frame.
-        if (shownInState == Display.STATE_ON && fadeMs() > 0) {
-            r.animate().alpha(target).setDuration(fadeMs()).start()
+        if (shownInState == Display.STATE_ON && fadeMs() > 0 && r.alpha < target) {
+            val left = if (target > 0f) (1f - r.alpha / target) else 1f
+            r.animate().alpha(target).setDuration((fadeMs() * left).toLong().coerceAtLeast(1L)).start()
         } else {
             r.alpha = target
         }

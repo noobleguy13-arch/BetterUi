@@ -266,6 +266,7 @@ class SetupActivity : Activity() {
         card(list) {
             nav(it, "Super wallpaper", if (SuperWallpaperService.videoFile(this).exists()) "Your video, lock to home" else "A live wallpaper from your own video", Icons.IMAGE) { open(::superPage) }
             nav(it, "Fullscreen AOD (beta)", if (prefs.getBoolean(Prefs.AOD_ENABLED, false)) "On" else "A picture of yours on Always On Display", Glyphs.MOON) { open(::aodPage) }
+            nav(it, "Unlock animation", unlockLabel(), Icons.LOCK_OPEN) { open(::unlockPage) }
         }
         card(list) {
             nav(it, "Permissions", "${permissions().size - missing} of ${permissions().size} allowed", Icons.SHIELD) { open(::permissionsPage) }
@@ -274,9 +275,61 @@ class SetupActivity : Activity() {
         }
         card(list) {
             nav(it, "About BetterUI Core", "Version ${runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""} · Open source, GPL-3.0 · No root", Icons.INFO) {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/noobleguy13-arch/BetterUi")))
+                openLink("https://github.com/noobleguy13-arch/BetterUi")
+            }
+            nav(it, "Report a problem", "Opens a bug report on GitHub. Attach the log from Fullscreen AOD > Diagnostics", Icons.BUG) {
+                openLink("https://github.com/noobleguy13-arch/BetterUi/issues/new")
             }
         }
+        return scroll(list)
+    }
+
+    private fun openLink(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+
+    private val unlockEffects get() = listOf(
+        Prefs.UNLOCK_NONE to "None",
+        Prefs.UNLOCK_FINGERPRINT to "Fingerprint vortex",
+        Prefs.UNLOCK_FADE to "Fade from dark",
+        Prefs.UNLOCK_IRIS to "Iris from the fingerprint",
+        Prefs.UNLOCK_CURTAIN to "Curtain lift",
+        Prefs.UNLOCK_GLOW to "Glow",
+    )
+
+    private fun unlockLabel(): String {
+        val k = prefs.getString(Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE) ?: Prefs.UNLOCK_NONE
+        return if (k == Prefs.UNLOCK_NONE) "Off" else unlockEffects.firstOrNull { it.first == k }?.second ?: ""
+    }
+
+    /**
+     * The unlock effects, on a page of their own: they used to sit at the bottom of Super
+     * wallpaper, where nobody looked for them. Only the settings the chosen effect uses are shown.
+     */
+    private fun unlockPage(): View {
+        val list = pageList()
+        titleBar(list, "Unlock animation")
+        val k = prefs.getString(Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE) ?: Prefs.UNLOCK_NONE
+        card(list) {
+            choice(it, "Effect", Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE, unlockEffects)
+        }
+        if (k == Prefs.UNLOCK_FINGERPRINT || k == Prefs.UNLOCK_IRIS || k == Prefs.UNLOCK_GLOW) {
+            card(list) {
+                slider(it, "Fingerprint sensor height", Prefs.UNLOCK_SENSOR_Y, 83, 60, 95, "%", "Higher", "Lower")
+                if (k == Prefs.UNLOCK_FINGERPRINT) {
+                    switch(
+                        it, "Bubble on touch (experimental)",
+                        "The bubble starts as the finger lands and shrinks away if it doesn't match. Catches that one touch over the sensor; turn off if unlocking gets worse",
+                        Prefs.UNLOCK_TOUCH_BUBBLE, false,
+                    )
+                }
+            }
+        }
+        tip(
+            list,
+            "The effect plays on top of the phone's own unlock, from the first frame the lock screen starts going away. " +
+                "Needs the accessibility permission. The fingerprint vortex warps a picture of your lock screen and home screen that is kept in memory only, never saved.",
+        )
         return scroll(list)
     }
 
@@ -537,7 +590,7 @@ class SetupActivity : Activity() {
             button(it, "Copy diagnostic log") {
                 val cm = getSystemService(android.content.ClipboardManager::class.java)
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("BetterUi AOD log", AodLog.text(this).ifEmpty { "(empty)" }))
-                android.widget.Toast.makeText(this, "Log copied. Paste it in the chat.", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this, "Log copied. Paste it into your bug report.", android.widget.Toast.LENGTH_SHORT).show()
             }
             button(it, "Clear log") {
                 AodLog.clear(this)
@@ -589,26 +642,6 @@ class SetupActivity : Activity() {
                     }
                 }
             }
-        }
-        caption(list, "Unlock effect")
-        card(list) {
-            choice(
-                it, "Effect", Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE,
-                listOf(
-                    Prefs.UNLOCK_NONE to "None",
-                    Prefs.UNLOCK_FINGERPRINT to "Fingerprint vortex",
-                    Prefs.UNLOCK_FADE to "Fade from dark",
-                    Prefs.UNLOCK_IRIS to "Iris from the fingerprint",
-                    Prefs.UNLOCK_CURTAIN to "Curtain lift",
-                    Prefs.UNLOCK_GLOW to "Glow",
-                ),
-            )
-            slider(it, "Fingerprint sensor height", Prefs.UNLOCK_SENSOR_Y, 83, 60, 95, "%", "Higher", "Lower")
-            switch(
-                it, "Bubble on touch (experimental)",
-                "Fingerprint vortex: the bubble starts as the finger lands and shrinks away if it doesn't match. Catches that one touch over the sensor; turn off if unlocking gets worse",
-                Prefs.UNLOCK_TOUCH_BUBBLE, false,
-            )
         }
         // Super wallpaper ports (and any other live wallpaper) the user installed: apply one here.
         val ports = runCatching {
@@ -1295,14 +1328,24 @@ class SetupActivity : Activity() {
         titleBar(list, "Credits")
         caption(list, "Developers")
         card(list) {
-            nav(it, "SuleTech", "The whole app, animations and system integrations, with the help of Claude · TikTok @s23plus_hype2323") {}
-            nav(it, "S23_hype", "The liquid glass framework, and beta tester · TikTok @s23_hype55") {}
+            nav(it, "SuleTech", "The whole app, animations and system integrations, with the help of Claude · TikTok @s23plus_hype2323") {
+                openLink("https://www.tiktok.com/@s23plus_hype2323")
+            }
+            nav(it, "S23_hype", "The liquid glass framework, and beta tester · TikTok @s23_hype55") {
+                openLink("https://www.tiktok.com/@s23_hype55")
+            }
         }
         caption(list, "Built on")
         card(list) {
-            nav(it, "Lawnchair and AOSP Launcher3", "The launcher engine (Apache-2.0 / GPL-3.0)") {}
-            nav(it, "GlassLayer by DrDisagree (Mahmud0808)", "Liquid glass shader the framework adapts (GPL-3.0)") {}
-            nav(it, "AndroidLiquidGlass by Kyant", "Liquid glass groundwork (Apache-2.0)") {}
+            nav(it, "Lawnchair and AOSP Launcher3", "The launcher engine (Apache-2.0 / GPL-3.0)") {
+                openLink("https://github.com/LawnchairLauncher/lawnchair")
+            }
+            nav(it, "GlassLayer by DrDisagree (Mahmud0808)", "Liquid glass shader the framework adapts (GPL-3.0)") {
+                openLink("https://github.com/Mahmud0808/GlassLayer")
+            }
+            nav(it, "AndroidLiquidGlass by Kyant", "Liquid glass groundwork (Apache-2.0)") {
+                openLink("https://github.com/Kyant0/AndroidLiquidGlass")
+            }
         }
         tip(list, CoreUi.VERSION_LABEL + " · Open source under GPL-3.0 · No root · Never sold. Everything you see is drawn by the app; no artwork from any phone maker is included.")
         return scroll(list)

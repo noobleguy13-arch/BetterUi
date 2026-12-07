@@ -62,6 +62,15 @@ object UnlockEffect {
     /** Opt-in: a small touch window over the sensor starts the bubble when the finger lands. */
     private var touchView: View? = null
     private var bubbling = false
+    /**
+     * The two shaders live as long as the service, not per window: the window is added again at
+     * every screen on, and a new RuntimeShader per window meant compiling the AGSL on the unlock's
+     * first frame, which made that frame late (the stutter right as the vortex should burst out).
+     */
+    private val unlockVortex = UnlockVortex()
+    private val fingerVortex = FingerprintVortex()
+    /** Bumped by every start(), so a stale safety finish can't end a newer unlock. */
+    private var run = 0
     private var bubbleAnim: ValueAnimator? = null
     private const val TOUCH_SIZE_DP = 84
 
@@ -117,6 +126,7 @@ object UnlockEffect {
         Choreographer.getInstance().removeFrameCallback(poll)
         Choreographer.getInstance().postFrameCallback(poll)
         if (kind == Prefs.UNLOCK_FINGERPRINT) {
+            tellLauncher(svc)
             if (Prefs.get(svc).getBoolean(Prefs.UNLOCK_TOUCH_BUBBLE, false)) addTouch(svc)
             handler.removeCallbacks(refresh)
             // Let the AOD picture fade out first, or it ends up in the lock screen picture.
@@ -124,6 +134,20 @@ object UnlockEffect {
             handler.postDelayed(refresh, aodFade + 120L)
         }
     }
+
+    /**
+     * The vortex ends on a picture of the home screen that fades into the live one. BetterUi
+     * Home has its own unlock reveal (icons drop in from the top), and the two together looked
+     * broken: the picture showed the icons in place, then they vanished and fell in. This tells
+     * the home app that the vortex owns this unlock. It is sent at every screen on while locked,
+     * so the home app only trusts a recent one (and nothing sticks if this app is removed).
+     */
+    private fun tellLauncher(svc: AccessibilityService) {
+        val pkg = launcher() ?: return
+        runCatching { svc.sendBroadcast(android.content.Intent(ACTION_VORTEX_ARMED).setPackage(pkg)) }
+    }
+
+    const val ACTION_VORTEX_ARMED = "app.betterui.action.UNLOCK_VORTEX_ARMED"
 
     /** The screen went off: drop the window and the lock screen picture. */
     fun disarm() {
@@ -499,8 +523,9 @@ object UnlockEffect {
         // The first frame goes out with the window already in place: draw it now, not after a tick.
         v.ms = from
         v.invalidate()
+        val myRun = ++run
         val finish = Runnable {
-            if (!playing) return@Runnable
+            if (!playing || run != myRun) return@Runnable
             playing = false
             v.active = false
             v.snapshot = null
@@ -540,15 +565,28 @@ object UnlockEffect {
         var spinOffset = 0f
         /** Picture of the home screen the unlock opens onto, if the phone was locked there. */
         var home: Bitmap? = null
-        private val unlockVortex = UnlockVortex()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val path = Path()
         private val ease = PathInterpolator(0.22f, 0.25f, 0f, 1f)
-        private val vortex = FingerprintVortex()
+        private val vortex get() = fingerVortex
         private val loc = IntArray(2)
+        private var warmed = false
 
         override fun onDraw(canvas: Canvas) {
-            if (!active) return
+            if (!active) {
+                // The window goes up at screen on, long before the unlock: use its first frame to
+                // compile the shaders and their GPU pipelines (one invisible pixel), so the unlock's
+                // first frame is on time.
+                if (!warmed && kind == Prefs.UNLOCK_FINGERPRINT) {
+                    warmed = true
+                    val dp = resources.displayMetrics.density
+                    unlockVortex.prewarm(canvas, width.toFloat(), height.toFloat(), dp)
+                    if (Prefs.get(context).getBoolean(Prefs.UNLOCK_TOUCH_BUBBLE, false)) {
+                        fingerVortex.prewarm(canvas, width.toFloat(), height.toFloat(), dp)
+                    }
+                }
+                return
+            }
             val w = width.toFloat()
             val h = height.toFloat()
             val t = ease.getInterpolation((ms / 560f).coerceIn(0f, 1f))
@@ -862,6 +900,27 @@ class FingerprintVortex {
         canvas.drawCircle(cx, cy, outer, paint)
     }
 
+    /** Compiles the shader and its GPU pipeline ahead of time by drawing one invisible pixel. */
+    fun prewarm(canvas: Canvas, w: Float, h: Float, dp: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !canvas.isHardwareAccelerated || shaderFailed) return
+        val s = (shader as? RuntimeShader) ?: try {
+            RuntimeShader(SOURCE).also { shader = it }
+        } catch (e: RuntimeException) {
+            shaderFailed = true
+            return
+        }
+        val ok = runCatching {
+            bind(s, w, h, 0f, 0f, w / 2f, h * 0.83f, w * 0.1f, 0f, 0f, 0f, 0f, 0f, 1f, 1f, null, dp, false, 0f)
+        }.isSuccess
+        if (!ok) {
+            shaderFailed = true
+            return
+        }
+        paint.alpha = 1
+        canvas.drawRect(0f, 0f, 1f, 1f, paint)
+        paint.alpha = 255
+    }
+
     @android.annotation.TargetApi(Build.VERSION_CODES.TIRAMISU)
     private fun bind(
         s: RuntimeShader, w: Float, h: Float, ox: Float, oy: Float, cx: Float, cy: Float, rad: Float, twist: Float, spin: Float,
@@ -1097,6 +1156,25 @@ class UnlockVortex {
         )
         paint.alpha = 255
         canvas.drawCircle(cx, cy, rimR, paint)
+    }
+
+    /** Compiles the shader and its GPU pipeline ahead of time by drawing one invisible pixel. */
+    fun prewarm(canvas: Canvas, w: Float, h: Float, dp: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !canvas.isHardwareAccelerated || shaderFailed) return
+        val s = (shader as? RuntimeShader) ?: try {
+            RuntimeShader(SOURCE).also { shader = it }
+        } catch (e: RuntimeException) {
+            shaderFailed = true
+            return
+        }
+        // Binding the black pixel also lets go of the last unlock's (recycled) pictures.
+        if (runCatching { bind(s, w, h, 0f, 0f, w / 2f, h * 0.83f, 1f, 0f, 0f, null, null, dp) }.isFailure) {
+            shaderFailed = true
+            return
+        }
+        paint.alpha = 1
+        canvas.drawRect(0f, 0f, 1f, 1f, paint)
+        paint.alpha = 255
     }
 
     @android.annotation.TargetApi(Build.VERSION_CODES.TIRAMISU)
