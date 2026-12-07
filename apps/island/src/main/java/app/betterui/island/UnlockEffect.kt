@@ -92,6 +92,30 @@ object UnlockEffect {
     private var homePending = false
     private var foreground: String? = null
     private var homeAtSleep = false
+    /**
+     * When Home and when any other app last came to the front (uptime ms). The raw "foreground"
+     * package also changed for Samsung's own overlays (AOD, the fingerprint UI, the power menu),
+     * which fire window events as the screen goes off: the phone then never counted as locked on
+     * Home, so the vortex had no home screen to warp. Only Home and launchable apps count now.
+     */
+    private var homeSeenAt = 0L
+    private var appSeenAt = 0L
+    private val launchable = HashMap<String, Boolean>()
+    /** The lock screen picture came back blank (a secure lock screen is drawn black in it). */
+    private var snapBlank = false
+    /** A picture being checked for blankness on [checker]; not recycled until that ends. */
+    private var checking: Bitmap? = null
+    private val deferred = ArrayList<Pair<Bitmap, HardwareBuffer?>>()
+    private val checker = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "BetterUiUnlockCheck").apply { isDaemon = true }
+    }
+    /**
+     * How long a lock screen picture stays usable. Unlocking straight from AOD or a dark screen
+     * (the usual way with the fingerprint) gives no time to take a new one, and without one the
+     * vortex had nothing to twist: a white swirl over black. The last picture is kept in memory
+     * and used if it is this recent; it's twisted at once, so a clock a few minutes old doesn't show.
+     */
+    private const val LOCK_KEEP_MS = 30 * 60_000L
     private var launcherPkg: String? = null
     private var launcherReadAt = 0L
     private const val HOME_REFRESH_MS = 4_000L
@@ -152,7 +176,7 @@ object UnlockEffect {
     /** The screen went off: drop the window and the lock screen picture. */
     fun disarm() {
         handler.removeCallbacks(homeRefresh)
-        homeAtSleep = foreground != null && foreground == launcher()
+        homeAtSleep = homeSeenAt != 0L && homeSeenAt >= appSeenAt
         Choreographer.getInstance().removeFrameCallback(poll)
         handler.removeCallbacks(refresh)
         handler.removeCallbacks(readdTouch)
@@ -160,7 +184,8 @@ object UnlockEffect {
         endBubble()
         if (!playing) detach()
         armedAt = 0L
-        dropSnap()
+        // The lock screen picture is kept (see LOCK_KEEP_MS); it only stops counting as fresh.
+        snapStale = true
     }
 
     /** Something on the lock screen changed (a window or pane): re-check and re-take the picture. */
@@ -288,13 +313,21 @@ object UnlockEffect {
     fun onForeground(svc: AccessibilityService, pkg: String?) {
         svcRef = svc
         if (pkg == null || pkg == "com.android.systemui" || pkg == svc.packageName) return
+        val home = pkg == launcher()
+        // Overlays without a launcher entry (AOD, fingerprint UI, keyboards) don't count.
+        if (!home && !isApp(svc, pkg)) return
         foreground = pkg
+        if (home) homeSeenAt = SystemClock.uptimeMillis() else appSeenAt = SystemClock.uptimeMillis()
         handler.removeCallbacks(homeRefresh)
         if (kind(svc) != Prefs.UNLOCK_FINGERPRINT) {
             dropHome()
             return
         }
-        if (pkg == launcher()) handler.postDelayed(homeRefresh, 700L)
+        if (home) handler.postDelayed(homeRefresh, 700L)
+    }
+
+    private fun isApp(svc: AccessibilityService, pkg: String): Boolean = launchable.getOrPut(pkg) {
+        runCatching { svc.packageManager.getLaunchIntentForPackage(pkg) != null }.getOrDefault(true)
     }
 
     private val homeRefresh = object : Runnable {
@@ -319,7 +352,7 @@ object UnlockEffect {
                     android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME),
                     android.content.pm.PackageManager.MATCH_DEFAULT_ONLY,
                 )?.activityInfo?.packageName
-            }.getOrNull()
+            }.getOrNull()?.takeIf { it != "android" }
         }
         return launcherPkg
     }
@@ -426,6 +459,8 @@ object UnlockEffect {
                         snapBuffer = buf
                         snapAt = SystemClock.uptimeMillis()
                         snapStale = false
+                        snapBlank = false
+                        checkBlank(svc, bmp)
                     }
 
                     override fun onFailure(errorCode: Int) {
@@ -444,11 +479,61 @@ object UnlockEffect {
     private fun dropSnap() {
         // Not while a frame may still draw it.
         if (playing) return
-        snap?.recycle()
-        snapBuffer?.close()
+        val b = snap
+        val buf = snapBuffer
         snap = null
         snapBuffer = null
         snapStale = true
+        if (b == null) return
+        if (b === checking) {
+            deferred.add(b to buf)
+        } else {
+            b.recycle()
+            buf?.close()
+        }
+    }
+
+    /**
+     * Looks at a few dozen pixels of a new lock screen picture, off the main thread. A lock screen
+     * that is drawn as secure comes back black, and twisting that gave the black vortex.
+     */
+    private fun checkBlank(svc: AccessibilityService, bmp: Bitmap) {
+        if (checking != null) return
+        checking = bmp
+        runCatching {
+            checker.execute {
+                val blank = runCatching {
+                    val sw = bmp.copy(Bitmap.Config.ARGB_8888, false)
+                    var max = 0
+                    for (iy in 1..9) for (ix in 1..5) {
+                        val c = sw.getPixel(sw.width * ix / 6, sw.height * iy / 10)
+                        max = maxOf(max, Color.red(c), Color.green(c), Color.blue(c))
+                    }
+                    sw.recycle()
+                    max < 10
+                }.getOrDefault(false)
+                handler.post {
+                    checking = null
+                    if (snap === bmp && blank) {
+                        snapBlank = true
+                        AodLog.log(svc, "unlock: lock screen picture is blank (secure lock screen?), using the home picture")
+                    }
+                    deferred.forEach { (b, buf) -> b.recycle(); buf?.close() }
+                    deferred.clear()
+                }
+            }
+        }.onFailure { checking = null }
+    }
+
+    /**
+     * What the vortex twists outside its opening: a fresh lock screen picture, else the last one
+     * if it's recent, else the home screen picture (the whole screen then unwinds into Home).
+     */
+    private fun lockPicture(): Bitmap? {
+        freshSnap()?.takeIf { !snapBlank }?.let { return it }
+        val s = snap
+        if (s != null && !snapBlank && SystemClock.uptimeMillis() - snapAt < LOCK_KEEP_MS) return s
+        return if (homeAtSleep) homeSnap else null
     }
 
     private fun freshSnap(): Bitmap? {
@@ -507,7 +592,7 @@ object UnlockEffect {
         bubbleAnim?.cancel()
         bubbleAnim = null
         bubbling = false
-        if (!fromBubble) v.snapshot = if (v.kind == Prefs.UNLOCK_FINGERPRINT) freshSnap() else null
+        if (!fromBubble) v.snapshot = if (v.kind == Prefs.UNLOCK_FINGERPRINT) lockPicture() else null
         v.sensorY = sensorY(context)
         v.active = true
         val total = durationOf(v.kind)
@@ -519,6 +604,15 @@ object UnlockEffect {
             v.spinOffset = 0f
         }
         v.home = if (v.kind == Prefs.UNLOCK_FINGERPRINT && homeAtSleep) homeSnap else null
+        if (v.kind == Prefs.UNLOCK_FINGERPRINT) {
+            val lockSrc = when {
+                v.snapshot == null -> "none"
+                v.snapshot === homeSnap -> "home"
+                v.snapshot === freshSnap() -> "fresh"
+                else -> "kept " + (SystemClock.uptimeMillis() - snapAt) / 1000 + " s"
+            }
+            AodLog.log(context, "unlock vortex: lock=$lockSrc home=" + (if (v.home != null) "yes" else "no (homeAtSleep=$homeAtSleep)") + " bubble=$fromBubble")
+        }
         v.touch = false
         // The first frame goes out with the window already in place: draw it now, not after a tick.
         v.ms = from
@@ -533,7 +627,6 @@ object UnlockEffect {
             v.spinOffset = 0f
             v.home = null
             detach()
-            dropSnap()
         }
         ValueAnimator.ofFloat(from, total.toFloat()).apply {
             duration = total - from.toLong()
@@ -1080,8 +1173,8 @@ class UnlockVortex {
                 // The glass rim: a thin bright line lit from the top left (a weaker reflection
                 // on the far side), icy blue just inside, a pink-white halo outside.
                 float lit = dot(u, float2(-0.6, -0.8));
-                float xr = x / 0.10;
-                float ring = rim * exp(-xr * xr) * (0.4 + 0.6 * max(lit, 0.0) + 0.35 * max(-lit, 0.0));
+                float xr = x / 0.05;
+                float ring = rim * exp(-xr * xr) * (0.25 + 0.65 * max(lit, 0.0) + 0.3 * max(-lit, 0.0));
                 float xs = (x + 0.12) / 0.07;
                 float icy = rim * 0.6 * exp(-xs * xs);
                 float hal = halo * exp(-max(x, 0.0) * 2.5) * smoothstep(-0.05, 0.05, x);
@@ -1092,13 +1185,17 @@ class UnlockVortex {
                 float a0 = 0.5 + 0.5 * sin(3.0 * ang - 7.0 * sl - spin * 2.0);
                 float wisp = a0 * a0 * (0.6 + 0.4 * sin(13.0 * ang - 20.0 * sl - spin * 2.6));
                 wisp *= (1.0 - smoothstep(0.15, 1.1, su)) * smoothstep(0.0, 0.12, su) * arms;
-                float core = arms * 0.6 * exp(-su * 1.8);
+                // Clear glass, not paint: the swirl is mostly the picture bending (above); the
+                // wisps are only faint specular streaks on it, and there is no white core. With no
+                // picture to bend they nearly vanish instead of drawing a white blob over black.
+                float pic = max(hasLock, hasHome);
+                wisp *= 0.10 + 0.22 * pic;
 
-                col = col * (1.0 - ring) + float3(1.0, 0.97, 1.0) * ring;
-                col += float3(0.75, 0.87, 1.0) * icy * 0.6;
-                col += float3(1.0, 0.82, 0.93) * hal * 0.35;
-                col += float3(1.0, 0.95, 1.0) * (wisp + core);
-                a = clamp(a + ring + wisp + core + 0.3 * hal + 0.4 * icy, 0.0, 1.0);
+                col = col * (1.0 - ring) + float3(1.0, 0.98, 1.0) * ring;
+                col += float3(0.80, 0.90, 1.0) * icy * 0.35;
+                col += float3(1.0, 0.85, 0.95) * hal * 0.15;
+                col += float3(1.0, 0.97, 1.0) * wisp;
+                a = clamp(a + ring + wisp + 0.12 * hal + 0.25 * icy, 0.0, 1.0);
                 col = min(col, float3(a));
                 return half4(half3(col), half(a));
             }
