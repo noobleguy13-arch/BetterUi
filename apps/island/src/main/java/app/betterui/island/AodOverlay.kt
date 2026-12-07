@@ -240,7 +240,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         // now, so no full-screen window outlives the service.
         fading.toList().forEach { f ->
             f.animate().cancel()
-            runCatching { if (f.isAttachedToWindow) wm.removeViewImmediate(f) }
+            runCatching { wm.removeViewImmediate(f) }
         }
         fading.clear()
         notify(false)
@@ -326,7 +326,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         val fresh = root
         val drop = Runnable {
             oldVideo?.release()
-            runCatching { if (old.isAttachedToWindow) wm.removeViewImmediate(old) }
+            runCatching { wm.removeViewImmediate(old) }
         }
         if (fresh == null) {
             drop.run()
@@ -377,7 +377,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
             handler.postDelayed({
                 v?.release()
                 fading.remove(r)
-                runCatching { if (r.isAttachedToWindow) wm.removeViewImmediate(r) }
+                runCatching { wm.removeViewImmediate(r) }
             }, out + 300L)
             return
         }

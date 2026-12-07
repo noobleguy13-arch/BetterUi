@@ -289,6 +289,12 @@ object UnlockEffect {
         val bounds = wm.currentWindowMetrics.bounds
         val v = View(svc)
         v.setOnTouchListener { _, e ->
+            // Belt and braces: unlocked, this window has no business here. Go, and let the
+            // touch through to what's underneath from the next one on.
+            if (svc.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != true) {
+                if (touchView === v) removeTouch() else runCatching { svc.getSystemService(WindowManager::class.java)?.removeViewImmediate(v) }
+                return@setOnTouchListener false
+            }
             if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
                 CoreLog.guard(svc, "unlock bubble") { touchDown(svc) }
             }
@@ -341,7 +347,11 @@ object UnlockEffect {
         val v = touchView ?: return
         touchView = null
         val wm = (svcRef ?: v.context).getSystemService(WindowManager::class.java)
-        runCatching { if (v.isAttachedToWindow) wm.removeViewImmediate(v) }
+        // Not "if attached": addView is asynchronous, so a window added a moment ago (screen on,
+        // then a fast fingerprint unlock) isn't attached yet. Skipping it then orphaned the
+        // window over the sensor for good: the dead spot on Home. Always remove.
+        val r = runCatching { wm.removeViewImmediate(v) }
+        AodLog.log(v.context, "sensor touch window removed" + if (r.isFailure) " (was not added)" else "")
     }
 
     /**
@@ -665,7 +675,8 @@ object UnlockEffect {
         val v = view ?: return
         view = null
         val wm = (svcRef ?: v.context).getSystemService(WindowManager::class.java)
-        runCatching { if (v.isAttachedToWindow) wm.removeViewImmediate(v) }
+        // Always remove: a window added a moment ago isn't attached yet (see removeTouch).
+        runCatching { wm.removeViewImmediate(v) }
     }
 
     private fun start(context: Context) {
