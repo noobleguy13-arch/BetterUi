@@ -205,9 +205,15 @@ object UnlockEffect {
             tellLauncher(svc)
             if (!playing && Prefs.get(svc).getBoolean(Prefs.UNLOCK_TOUCH_BUBBLE, false)) addTouch(svc)
             handler.removeCallbacks(refresh)
-            // Let the AOD picture fade out first, or it ends up in the lock screen picture.
-            val aodFade = Prefs.get(svc).getInt(Prefs.AOD_FADE, 450).toLong()
-            handler.postDelayed(refresh, aodFade + 120L)
+            // Let the AOD picture fade out first, or it ends up in the lock screen picture. Without
+            // a fullscreen AOD picture there's nothing to wait for: take it at once, so a quick
+            // unlock has a fresh lock screen to twist (waiting made only slow unlocks warp).
+            val aodOn = (svc as? IslandAccessibilityService)?.aodOverlay?.enabled == true
+            val wait = if (aodOn) Prefs.get(svc).getInt(Prefs.AOD_FADE, 450).toLong() + 120L else 40L
+            handler.postDelayed(refresh, wait)
+            // The first picture can catch the screen still waking up: a second one shortly after
+            // (screenshots are limited to about three a second).
+            if (!aodOn) handler.postDelayed(secondSnap, 420L)
         }
     }
 
@@ -231,6 +237,7 @@ object UnlockEffect {
         homeAtSleep = homeSeenAt != 0L && homeSeenAt >= appSeenAt
         Choreographer.getInstance().removeFrameCallback(poll)
         handler.removeCallbacks(refresh)
+        handler.removeCallbacks(secondSnap)
         handler.removeCallbacks(readdTouch)
         removeTouch()
         endBubble()
@@ -501,6 +508,11 @@ object UnlockEffect {
                 Choreographer.getInstance().postFrameCallbackDelayed(this, SLOW_POLL_MS)
             }
         }
+    }
+
+    private val secondSnap = Runnable {
+        val svc = svcRef ?: return@Runnable
+        if (armedAt != 0L && !playing) takeSnap(svc)
     }
 
     private val refresh = object : Runnable {

@@ -214,7 +214,8 @@ class IslandAccessibilityService : AccessibilityService() {
         }
     }
 
-    private var flashlight: FlashlightIsland? = null
+    var flashlight: FlashlightIsland? = null
+        private set
 
     /** The camera punch's centre and radius on screen, for things that grow out of it. */
     private val islandLoc = IntArray(2)

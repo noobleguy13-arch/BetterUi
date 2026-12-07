@@ -52,6 +52,30 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
     var isOn = false
         private set
 
+    /**
+     * Set while this app itself is turning the torch on at its lowest step, so the callback knows
+     * the fade-in is ours. The system tile turns the torch on at full strength before any app
+     * hears of it; dimming it to the lowest step and rising again then showed a full-strength
+     * flash, a drop and a rise. A torch turned on elsewhere is now left as it is.
+     */
+    private var selfOnAt = 0L
+
+    /** On with a fade-in, or off with a fade-out (quick actions; the tile can't be faded). */
+    fun toggle() {
+        val id = torchId ?: return
+        if (torchOn) {
+            fadeOff()
+            return
+        }
+        if (fade() && maxLevel > 1 && Build.VERSION.SDK_INT >= 33) {
+            selfOnAt = SystemClock.uptimeMillis()
+            level = 1f / maxLevel
+            if (runCatching { camera.turnOnTorchWithStrengthLevel(id, 1) }.isSuccess) return
+            selfOnAt = 0L
+        }
+        runCatching { camera.setTorchMode(id, true) }
+    }
+
     /** Told when [isOn] changes, so the island can show the torch in a side punch. */
     var onTorchChanged: ((Boolean) -> Unit)? = null
 
@@ -83,10 +107,10 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             val was = torchOn
             torchOn = enabled
             view?.kick()
-            if (enabled && !was && !ramping && fade() && maxLevel > 1 && Build.VERSION.SDK_INT >= 33) {
-                // Turned on (from the tile or anywhere): start at the lowest step, rise to the top.
-                level = 1f
-                runCatching { camera.turnOnTorchWithStrengthLevel(cameraId, 1) }
+            val ours = SystemClock.uptimeMillis() - selfOnAt < 2_000L
+            if (enabled && !was && !ramping && ours && fade() && maxLevel > 1 && Build.VERSION.SDK_INT >= 33) {
+                // Turned on by us at the lowest step: rise to the top.
+                selfOnAt = 0L
                 ramp(1, maxLevel)
             }
             if (!enabled) {

@@ -68,6 +68,11 @@ object Actions {
                 start(service, i)
             }
             TORCH -> {
+                // With the flashlight island running, it fades the torch in and out.
+                service.flashlight?.let {
+                    it.toggle()
+                    return true
+                }
                 val cm = service.getSystemService(CameraManager::class.java)
                 val cam = runCatching {
                     cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
