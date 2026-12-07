@@ -847,7 +847,7 @@ class SetupActivity : Activity() {
         }
         caption(list, "Flashlight fade")
         card(list) {
-            switch(it, "Fade in and out", "Turning on rises from the lowest strength to the highest; turning off from the card falls back to the lowest first", Prefs.FLASH_FADE, true)
+            switch(it, "Fade in and out", "From a quick action or the card: on rises from the lowest strength, off falls back to the lowest first. The system tile switches at once; apps can't fade it", Prefs.FLASH_FADE, true)
             slider(it, "Time per step", Prefs.FLASH_FADE_MS, 60, 20, 200, " ms", "Quick", "Slow")
         }
         card(list) {
