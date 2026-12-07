@@ -364,7 +364,7 @@ object UnlockEffect {
         v.invalidate()
         bubbleAnim?.cancel()
         bubbleAnim = ValueAnimator.ofFloat(0f, FingerprintVortex.TOUCH_MS.toFloat()).apply {
-            duration = FingerprintVortex.TOUCH_MS
+            duration = (FingerprintVortex.TOUCH_MS / speed(svc)).toLong().coerceAtLeast(1L)
             interpolator = LinearInterpolator()
             addUpdateListener { v.ms = it.animatedValue as Float; v.invalidate() }
             addListener(object : android.animation.AnimatorListenerAdapter() {
@@ -725,7 +725,7 @@ object UnlockEffect {
             removeTouch()
         }
         ValueAnimator.ofFloat(from, total.toFloat()).apply {
-            duration = total - from.toLong()
+            duration = ((total - from.toLong()) / speed(context)).toLong().coerceAtLeast(1L)
             interpolator = LinearInterpolator()
             addUpdateListener { v.ms = it.animatedValue as Float; v.invalidate() }
             addListener(object : android.animation.AnimatorListenerAdapter() {
@@ -734,8 +734,11 @@ object UnlockEffect {
             start()
         }
         // Safety: gone even if no frame ever arrives.
-        handler.postDelayed(finish, total + 500L)
+        handler.postDelayed(finish, (total / speed(context)).toLong() + 500L)
     }
+
+    /** The user's speed for the unlock animations: 0.5 (half speed) to 2 (twice as fast). */
+    private fun speed(context: Context) = Prefs.get(context).getInt(Prefs.UNLOCK_SPEED, 100).coerceIn(50, 200) / 100f
 
     private fun durationOf(kind: String) = when (kind) {
         Prefs.UNLOCK_FINGERPRINT -> UnlockVortex.TOTAL_MS
