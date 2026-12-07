@@ -9,6 +9,10 @@ on:
 jobs:
   build-debug-apk:
     runs-on: ubuntu-latest
+    # contents: write only for the direct-download pre-release below.
+    permissions:
+      contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -93,3 +97,24 @@ jobs:
         with:
           name: betterui-launcher-apk
           path: launcher/*.apk
+      # A direct download link that needs no GitHub sign-in and doesn't expire: each green build
+      # of a PR replaces the pre-release "core-pr-<number>" (or "core-<branch>" on a push) with
+      # its BetterUI Core APK. Not for fork PRs, whose token can't write.
+      - name: Publish direct download (pre-release)
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -n "$PR" ]; then
+            TAG="core-pr-$PR"; TITLE="BetterUI Core beta (PR #$PR)"
+          else
+            TAG="core-${GITHUB_REF_NAME//\//-}"; TITLE="BetterUI Core beta ($GITHUB_REF_NAME)"
+          fi
+          gh release delete "$TAG" --cleanup-tag --yes -R "$GITHUB_REPOSITORY" || true
+          gh release create "$TAG" dist/BetterUI-Core-1.0.0-beta.apk \
+            -R "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$SHA" --title "$TITLE" \
+            --notes "Test build of BetterUI Core from commit $SHA. Replaced by every new green build of this PR."
+          echo "Direct download: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/BetterUI-Core-1.0.0-beta.apk"
