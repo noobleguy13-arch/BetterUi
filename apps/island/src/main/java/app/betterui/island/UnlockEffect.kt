@@ -355,6 +355,7 @@ object UnlockEffect {
         val v = view ?: return
         if (armedAt == 0L || playing || bubbling) return
         bubbling = true
+        applyIntensity(svc)
         v.snapshot = freshSnap()
         v.touch = true
         v.spinOffset = 0f
@@ -713,6 +714,7 @@ object UnlockEffect {
         v.ms = from
         v.invalidate()
         val myRun = ++run
+        applyIntensity(context)
         val finish = Runnable {
             if (!playing || run != myRun) return@Runnable
             playing = false
@@ -738,6 +740,15 @@ object UnlockEffect {
     }
 
     /** The user's speed for the unlock animations: 0.5 (half speed) to 2 (twice as fast). */
+    private fun applyIntensity(context: Context) {
+        val i = Prefs.get(context).getInt(Prefs.UNLOCK_INTENSITY, 100).coerceIn(25, 200) / 100f
+        val t = Prefs.get(context).getInt(Prefs.UNLOCK_TWIST, 100).coerceIn(0, 300) / 100f
+        unlockVortex.intensity = i
+        fingerVortex.intensity = i
+        unlockVortex.twistAmount = t
+        fingerVortex.twistAmount = t
+    }
+
     private fun speed(context: Context) = Prefs.get(context).getInt(Prefs.UNLOCK_SPEED, 100).coerceIn(50, 200) / 100f
 
     private fun durationOf(kind: String) = when (kind) {
@@ -867,6 +878,11 @@ object UnlockEffect {
  * AGSL on Android 13+; older versions draw the rim and halo with gradients.
  */
 class FingerprintVortex {
+    /** The user's intensity: scales the magnification (1 = normal). */
+    var intensity = 1f
+    /** The user's twist amount: scales how far the swirl turns the picture (1 = normal). */
+    var twistAmount = 1f
+
     /** One key of a timeline: at [t] ms the value is [v]; values ease between keys. */
     private class K(val t: Float, val v: Float)
 
@@ -1040,11 +1056,11 @@ class FingerprintVortex {
         touch: Boolean, ms: Float, spinOffset: Float, snap: Bitmap?, dp: Float,
     ) {
         val rad = (if (touch) at(TOUCH_RAD, ms) else at(UNLOCK_RAD, ms)) * w
-        val twist = if (touch) at(TOUCH_TWIST, ms) else at(UNLOCK_TWIST, ms)
+        val twist = (if (touch) at(TOUCH_TWIST, ms) else at(UNLOCK_TWIST, ms)) * twistAmount
         val arms = if (touch) at(TOUCH_ARMS, ms) else at(UNLOCK_ARMS, ms)
         val rim = if (touch) at(TOUCH_RIM, ms) else at(UNLOCK_RIM, ms)
         val halo = if (touch) at(TOUCH_HALO, ms) else at(UNLOCK_HALO, ms)
-        val zoom = if (touch) at(TOUCH_ZOOM, ms) else at(UNLOCK_ZOOM, ms)
+        val zoom = (if (touch) at(TOUCH_ZOOM, ms) else at(UNLOCK_ZOOM, ms)) * intensity
         // Carried over from the touch bubble: start at full strength, no second fade-in.
         val alpha = if (!touch && spinOffset != 0f && ms < 40f) 1f else if (touch) at(TOUCH_ALPHA, ms) else at(UNLOCK_ALPHA, ms)
         val spin = spinAt(touch, ms) + spinOffset
@@ -1163,6 +1179,11 @@ class FingerprintVortex {
 class UnlockVortex {
     private class K(val t: Float, val v: Float)
 
+    /** The user's intensity: scales the lens squeeze and magnification, and the colour fringes (1 = normal). */
+    var intensity = 1f
+    /** The user's twist amount: scales how far the lock and home pictures are turned (1 = normal). */
+    var twistAmount = 1f
+
     companion object {
         const val TOTAL_MS = 1200L
         /** Where the unlock picks up when it carries on from the touch bubble. */
@@ -1222,6 +1243,7 @@ class UnlockVortex {
             uniform float hasHome;
             uniform float dp;
             uniform float W;
+            uniform float amt;
 
             // Mirrored at the screen edges, so the whirlpool pulls in picture, not smeared edges.
             float2 fold(float2 p) {
@@ -1246,9 +1268,9 @@ class UnlockVortex {
 
                 // Lock screen, outside the opening: squeezed towards the rim and twisted into it.
                 float k = exp(-max(x, 0.0) * 1.1);
-                float rs = r + band * 0.9 * k;
+                float rs = r + band * 0.9 * k * amt;
                 float2 lu = turn(u, lockTwist * k + lockTwist * 0.25 * exp(-r / (0.9 * W)));
-                float ch = 5.0 * dp * k;
+                float ch = 5.0 * dp * k * amt;
                 float3 lockCol = float3(
                     lockAt(c + lu * (rs + ch)).r,
                     lockAt(c + lu * rs).g,
@@ -1256,9 +1278,9 @@ class UnlockVortex {
 
                 // Home screen, inside: magnified at the rim like a lens, twisted the other way.
                 float kin = exp(min(x, 0.0) * 3.0);
-                float rh = r * (1.0 - 0.30 * kin);
+                float rh = r * (1.0 - clamp(0.30 * kin * amt, 0.0, 0.85));
                 float2 hu = turn(u, homeTwist * (1.4 - smoothstep(0.0, 1.0, r / max(R, 1.0))));
-                float chh = 5.0 * dp * kin;
+                float chh = 5.0 * dp * kin * amt;
                 float3 homeCol = float3(
                     homeAt(c + hu * (rh + chh)).r,
                     homeAt(c + hu * rh).g,
@@ -1397,8 +1419,9 @@ class UnlockVortex {
         s.setFloatUniform("c", cx, cy)
         s.setFloatUniform("R", radius)
         s.setFloatUniform("band", (at(BAND, ms) * w).coerceAtLeast(1f))
-        s.setFloatUniform("lockTwist", at(LOCK_TWIST, ms))
-        s.setFloatUniform("homeTwist", at(HOME_TWIST, ms))
+        s.setFloatUniform("lockTwist", at(LOCK_TWIST, ms) * twistAmount)
+        s.setFloatUniform("homeTwist", at(HOME_TWIST, ms) * twistAmount)
+        s.setFloatUniform("amt", intensity)
         s.setFloatUniform("arms", at(ARMS, ms))
         s.setFloatUniform("swirlR", at(SWIRL_R, ms) * w)
         s.setFloatUniform("rim", at(RIM, ms))

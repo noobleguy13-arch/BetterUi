@@ -78,6 +78,10 @@ object Prefs {
     const val UNLOCK_TOUCH_BUBBLE = "unlock_touch_bubble"
     /** Unlock animation speed, % of normal (50 = half speed, 200 = twice as fast). */
     const val UNLOCK_SPEED = "unlock_speed"
+    /** Strength of the vortex warp and glass refraction, % of normal (25-200). */
+    const val UNLOCK_INTENSITY = "unlock_intensity"
+    /** How far the vortex twists the picture, % of normal (0-300). */
+    const val UNLOCK_TWIST = "unlock_twist"
     /** Changes whenever the vortex wallpaper picture is picked or removed; 0 = none. */
     const val UNLOCK_BG_VERSION = "unlock_bg_version"
     /** AOD media: a picture or a video. */

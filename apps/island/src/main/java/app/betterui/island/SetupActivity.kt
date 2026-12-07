@@ -313,6 +313,10 @@ class SetupActivity : Activity() {
         card(list) {
             choice(it, "Effect", Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE, unlockEffects)
             if (k != Prefs.UNLOCK_NONE) slider(it, "Speed", Prefs.UNLOCK_SPEED, 100, 50, 200, "%", "Slower", "Faster")
+            if (k == Prefs.UNLOCK_FINGERPRINT) {
+                slider(it, "Intensity", Prefs.UNLOCK_INTENSITY, 100, 25, 200, "%", "Subtle", "Dramatic")
+                slider(it, "Twist amount", Prefs.UNLOCK_TWIST, 100, 0, 300, "%", "No twist", "Tight spiral")
+            }
         }
         if (k == Prefs.UNLOCK_FINGERPRINT || k == Prefs.UNLOCK_IRIS || k == Prefs.UNLOCK_GLOW) {
             card(list) {
