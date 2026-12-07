@@ -945,7 +945,7 @@ class SetupActivity : Activity() {
         titleBar(list, "Camera punch")
         caption(list, "Three cameras")
         card(list) {
-            switch(it, "Always show all 3 punches", "With nothing playing they look like a triple camera", Prefs.ALWAYS_PUNCHES, false)
+            switch(it, "Always show all 3 punches", "With nothing playing they stay as plain black punches", Prefs.ALWAYS_PUNCHES, false)
             switch(it, "Keep the big camera always on", "The middle camera stays bigger than the two beside it", Prefs.BIG_MAIN, false)
         }
         caption(list, "Bigger punch")

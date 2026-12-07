@@ -622,6 +622,9 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             drawGlance(canvas, it, lx, rx, y, r, fade)
             return
         }
+        // Idle (the "always out" punches with nothing going on): pure flat black, like real
+        // camera holes. The drawn lens art looked cheap (user, 2026-12-07).
+        if (sides == Sides.IDLE) return
         // Left: album art inside the "lens".
         val art = media.art.takeIf { showArt }
         if (art != null) {
@@ -639,11 +642,6 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             stroke.strokeWidth = r * 0.12f
             canvas.drawCircle(lx, y, r * 0.55f, stroke)
         }
-        if (sides == Sides.IDLE) {
-            drawLens(canvas, lx, y, r, fade)
-            drawLens(canvas, rx, y, r, fade)
-            return
-        }
         if (sides == Sides.ACTION) {
             drawAction(canvas, rx, y, r, fade)
             return
@@ -660,23 +658,6 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             canvas.drawRoundRect(oval, barW / 2f, barW / 2f, white)
         }
         white.color = Color.WHITE
-    }
-
-    /** Idle side punch made to look like a camera lens: dark glass, an inner ring, a glint. */
-    private fun drawLens(canvas: Canvas, x: Float, y: Float, r: Float, fade: Float) {
-        white.color = Color.rgb(16, 18, 26)
-        white.alpha = (255 * fade).toInt()
-        canvas.drawCircle(x, y, r * 0.62f, white)
-        stroke.strokeWidth = r * 0.07f
-        stroke.color = Color.argb((70 * fade).toInt(), 140, 150, 190)
-        canvas.drawCircle(x, y, r * 0.62f, stroke)
-        white.color = Color.rgb(28, 34, 60)
-        white.alpha = (200 * fade).toInt()
-        canvas.drawCircle(x, y, r * 0.3f, white)
-        white.color = Color.WHITE
-        white.alpha = (90 * fade).toInt()
-        canvas.drawCircle(x - r * 0.2f, y - r * 0.2f, r * 0.08f, white)
-        white.alpha = 255
     }
 
     /** The running thing in the right punch: a lit torch, or a pulsing red recording dot. */
