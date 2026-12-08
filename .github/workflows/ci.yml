@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [ main ]
+    # A version tag (v1.0.0-beta1, ...) publishes the public release with both APKs.
+    tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
 
@@ -38,7 +40,8 @@ jobs:
           CORE_KEYSTORE_BASE64: ${{ secrets.CORE_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$CORE_KEYSTORE_BASE64" ]; then
-            echo "$CORE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/core.jks"
+            # Spaces or line breaks picked up while pasting the secret don't break the decode.
+            printf '%s' "$CORE_KEYSTORE_BASE64" | tr -d ' \r\n\t' | base64 -d > "$RUNNER_TEMP/core.jks"
             echo "CORE_KEYSTORE_FILE=$RUNNER_TEMP/core.jks" >> "$GITHUB_ENV"
             echo "Signing BetterUI Core with the release key"
           else
@@ -78,7 +81,17 @@ jobs:
           mkdir -p dist launcher
           cp "$(find apps/island/build/outputs/apk/release -name '*.apk' | head -1)" dist/BetterUI-Core-1.0.0-beta.apk
           find build/outputs/apk -name '*.apk' -exec cp {} launcher/ \;
+          # The home app under a name people recognise, next to Core, for the releases below.
+          cp "$(find build/outputs/apk -name '*.apk' | head -1)" dist/BetterUI-Home-1.0.0-beta.apk
           ls -la dist launcher
+      # Which key signed Core: the release key's SHA-256 starts 30:58:10:CA; the public debug key
+      # means the secrets are missing or wrong. Shown in the log so a release is never debug-signed
+      # by surprise.
+      - name: Show BetterUI Core signer
+        continue-on-error: true
+        run: |
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          "$APKSIGNER" verify --print-certs dist/BetterUI-Core-1.0.0-beta.apk | grep -E "DN|SHA-256" | sed 's/^/  /'
       - name: Upload BetterUI Core APK (no zip)
         id: core_apk
         continue-on-error: true
@@ -101,7 +114,7 @@ jobs:
       # of a PR replaces the pre-release "core-pr-<number>" (or "core-<branch>" on a push) with
       # its BetterUI Core APK. Not for fork PRs, whose token can't write.
       - name: Publish direct download (pre-release)
-        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        if: (github.event_name == 'push' && github.ref_type != 'tag') || github.event.pull_request.head.repo.full_name == github.repository
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -114,7 +127,29 @@ jobs:
             TAG="core-${GITHUB_REF_NAME//\//-}"; TITLE="BetterUI Core beta ($GITHUB_REF_NAME)"
           fi
           gh release delete "$TAG" --cleanup-tag --yes -R "$GITHUB_REPOSITORY" || true
-          gh release create "$TAG" dist/BetterUI-Core-1.0.0-beta.apk \
+          gh release create "$TAG" dist/BetterUI-Core-1.0.0-beta.apk dist/BetterUI-Home-1.0.0-beta.apk \
             -R "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$SHA" --title "$TITLE" \
             --notes "Test build of BetterUI Core from commit $SHA. Replaced by every new green build of this PR."
           echo "Direct download: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/BetterUI-Core-1.0.0-beta.apk"
+      # The public release: a version tag publishes both APKs as the repository's latest release,
+      # so https://github.com/<repo>/releases/latest/download/<file>.apk always points at it.
+      - name: Publish public release
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="$GITHUB_REF_NAME"
+          # A public release is never debug-signed: Play Protect flags those, and a later switch
+          # to the release key would force everyone to uninstall first.
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          if ! "$APKSIGNER" verify --print-certs dist/BetterUI-Core-1.0.0-beta.apk | grep -q "CN=BetterUI Core"; then
+            echo "::error::BetterUI Core is not signed with the release key. Add the CORE_* secrets (docs/signing.md)."
+            exit 1
+          fi
+          NOTES="docs/release/$TAG.md"
+          [ -f "$NOTES" ] || NOTES="docs/release/latest.md"
+          gh release delete "$TAG" --yes -R "$GITHUB_REPOSITORY" || true
+          gh release create "$TAG" dist/BetterUI-Core-1.0.0-beta.apk dist/BetterUI-Home-1.0.0-beta.apk \
+            -R "$GITHUB_REPOSITORY" --latest --verify-tag --title "BetterUI 1.0.0 Beta ($TAG)" --notes-file "$NOTES"
+          echo "Core: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/BetterUI-Core-1.0.0-beta.apk"
+          echo "Home: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/BetterUI-Home-1.0.0-beta.apk"

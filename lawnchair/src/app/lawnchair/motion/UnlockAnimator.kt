@@ -34,9 +34,21 @@ class UnlockAnimator(private val launcher: Launcher) {
     /** When the phone was unlocked (uptime ms), until the reveal has played; 0 = nothing pending. */
     private var pendingAt = 0L
 
+    /**
+     * When BetterUI Core last said its fingerprint vortex is set for this unlock (uptime ms). The
+     * vortex fades from a picture of Home into the live Home, so icons dropping in on top of that
+     * looked broken: Home then stays still and lets the vortex do the unlock.
+     */
+    private var vortexArmedAt = 0L
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == ACTION_VORTEX_ARMED) {
+                vortexArmedAt = android.os.SystemClock.uptimeMillis()
+                return
+            }
             if (intent.action == Intent.ACTION_USER_PRESENT) {
+                if (android.os.SystemClock.uptimeMillis() - vortexArmedAt < VORTEX_TRUST_MS) return
                 pendingAt = android.os.SystemClock.uptimeMillis()
                 tryPlay()
             }
@@ -47,7 +59,7 @@ class UnlockAnimator(private val launcher: Launcher) {
         ContextCompat.registerReceiver(
             launcher,
             receiver,
-            IntentFilter(Intent.ACTION_USER_PRESENT),
+            IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(ACTION_VORTEX_ARMED) },
             ContextCompat.RECEIVER_EXPORTED,
         )
     }
@@ -131,5 +143,12 @@ class UnlockAnimator(private val launcher: Launcher) {
             spring = SpringForce(to).setDampingRatio(0.68f).setStiffness(260f * speed * speed)
             start()
         }
+    }
+
+    private companion object {
+        /** Sent by BetterUI Core at screen on while its fingerprint vortex is the unlock effect. */
+        const val ACTION_VORTEX_ARMED = "app.betterui.action.UNLOCK_VORTEX_ARMED"
+        /** Sent at every screen on while locked, so an older one means the vortex is gone. */
+        const val VORTEX_TRUST_MS = 10 * 60_000L
     }
 }

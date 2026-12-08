@@ -52,6 +52,30 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
     var isOn = false
         private set
 
+    /**
+     * Set while this app itself is turning the torch on at its lowest step, so the callback knows
+     * the fade-in is ours. The system tile turns the torch on at full strength before any app
+     * hears of it; dimming it to the lowest step and rising again then showed a full-strength
+     * flash, a drop and a rise. A torch turned on elsewhere is now left as it is.
+     */
+    @Volatile private var selfOnAt = 0L
+
+    /** On with a fade-in, or off with a fade-out (quick actions, the card and BetterUI's own Torch tile). */
+    fun toggle() {
+        val id = torchId ?: return
+        if (torchOn) {
+            fadeOff()
+            return
+        }
+        if (fade() && maxLevel > 1 && Build.VERSION.SDK_INT >= 33) {
+            selfOnAt = SystemClock.uptimeMillis()
+            level = 1f / maxLevel
+            if (runCatching { camera.turnOnTorchWithStrengthLevel(id, 1) }.isSuccess) return
+            selfOnAt = 0L
+        }
+        runCatching { camera.setTorchMode(id, true) }
+    }
+
     /** Told when [isOn] changes, so the island can show the torch in a side punch. */
     var onTorchChanged: ((Boolean) -> Unit)? = null
 
@@ -84,9 +108,14 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             torchOn = enabled
             view?.kick()
             if (enabled && !was && !ramping && fade() && maxLevel > 1 && Build.VERSION.SDK_INT >= 33) {
-                // Turned on (from the tile or anywhere): start at the lowest step, rise to the top.
-                level = 1f
-                runCatching { camera.turnOnTorchWithStrengthLevel(cameraId, 1) }
+                // Turned on (by us at the lowest step, or by the tile at full strength and already
+                // dimmed by [fastDim]): rise from the lowest step to the top.
+                if (SystemClock.uptimeMillis() - selfOnAt >= 2_000L && !dimmedNow) {
+                    runCatching { camera.turnOnTorchWithStrengthLevel(cameraId, 1) }
+                }
+                dimmedNow = false
+                selfOnAt = 0L
+                level = 1f / maxLevel
                 ramp(1, maxLevel)
             }
             if (!enabled) {
@@ -117,7 +146,32 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         }
     }
 
-    private var lastLevelAt = 0L
+    @Volatile private var lastLevelAt = 0L
+
+    /**
+     * The system tile turns the torch on at full strength; an app only hears of it afterwards. The
+     * main callback runs on the busy UI thread, which let the full-strength flash last a visible
+     * moment before the fade-in started from the lowest step. This second callback runs on its
+     * own urgent thread and only does that one thing: drop a fresh torch to the lowest step at
+     * once. Everything else stays on the main thread.
+     */
+    private val fastThread by lazy {
+        android.os.HandlerThread("BetterUiTorch", android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
+    }
+    @Volatile private var fastOn = false
+    @Volatile private var dimmedNow = false
+    private val fastDim = object : CameraManager.TorchCallback() {
+        override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+            if (cameraId != torchId) return
+            val was = fastOn
+            fastOn = enabled
+            if (!enabled || was || ramping || !fade() || maxLevel <= 1 || Build.VERSION.SDK_INT < 33) return
+            // A strength change can make the torch report off and on again: not a new turn-on.
+            if (SystemClock.uptimeMillis() - lastLevelAt < 900L) return
+            if (SystemClock.uptimeMillis() - selfOnAt < 2_000L) return
+            if (runCatching { camera.turnOnTorchWithStrengthLevel(cameraId, 1) }.isSuccess) dimmedNow = true
+        }
+    }
 
     private val autoClose = Runnable {
         // Never pull the card away from under a finger.
@@ -141,10 +195,14 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
 
     fun start() {
         torchId ?: return
+        maxLevel
+        runCatching { camera.registerTorchCallback(fastDim, android.os.Handler(fastThread.looper)) }
         runCatching { camera.registerTorchCallback(callback, handler) }
     }
 
     fun stop() {
+        runCatching { camera.unregisterTorchCallback(fastDim) }
+        runCatching { fastThread.quitSafely() }
         runCatching { camera.unregisterTorchCallback(callback) }
         view?.let { v -> runCatching { wm.removeViewImmediate(v) } }
         view = null
@@ -208,7 +266,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
     // ---- fade in / fade out -----------------------------------------------------------------
     // The torch has only the strength steps the phone reports (5 on a Galaxy S23+), so a fade
     // walks through them quickly; the card's beam fades smoothly on top of that.
-    private var ramping = false
+    @Volatile private var ramping = false
     private var rampStep = 0
     private var rampTo = 0
     private var rampDone: (() -> Unit)? = null

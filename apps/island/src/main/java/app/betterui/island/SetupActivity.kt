@@ -266,6 +266,7 @@ class SetupActivity : Activity() {
         card(list) {
             nav(it, "Super wallpaper", if (SuperWallpaperService.videoFile(this).exists()) "Your video, lock to home" else "A live wallpaper from your own video", Icons.IMAGE) { open(::superPage) }
             nav(it, "Fullscreen AOD (beta)", if (prefs.getBoolean(Prefs.AOD_ENABLED, false)) "On" else "A picture of yours on Always On Display", Glyphs.MOON) { open(::aodPage) }
+            nav(it, "Unlock animation", unlockLabel(), Icons.LOCK_OPEN) { open(::unlockPage) }
         }
         card(list) {
             nav(it, "Permissions", "${permissions().size - missing} of ${permissions().size} allowed", Icons.SHIELD) { open(::permissionsPage) }
@@ -274,9 +275,138 @@ class SetupActivity : Activity() {
         }
         card(list) {
             nav(it, "About BetterUI Core", "Version ${runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""} · Open source, GPL-3.0 · No root", Icons.INFO) {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/noobleguy13-arch/BetterUi")))
+                openLink("https://github.com/noobleguy13-arch/BetterUi")
+            }
+            nav(it, "Report a problem", "Opens a bug report on GitHub. Attach the log from Fullscreen AOD > Diagnostics", Icons.BUG) {
+                openLink("https://github.com/noobleguy13-arch/BetterUi/issues/new")
             }
         }
+        return scroll(list)
+    }
+
+    private fun openLink(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+
+    private val unlockEffects get() = listOf(
+        Prefs.UNLOCK_NONE to "None",
+        Prefs.UNLOCK_FINGERPRINT to "Fingerprint vortex",
+        Prefs.UNLOCK_FADE to "Fade from dark",
+        Prefs.UNLOCK_IRIS to "Iris from the fingerprint",
+        Prefs.UNLOCK_CURTAIN to "Curtain lift",
+        Prefs.UNLOCK_GLOW to "Glow",
+    )
+
+    private fun unlockLabel(): String {
+        val k = prefs.getString(Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE) ?: Prefs.UNLOCK_NONE
+        return if (k == Prefs.UNLOCK_NONE) "Off" else unlockEffects.firstOrNull { it.first == k }?.second ?: ""
+    }
+
+    /**
+     * The unlock effects, on a page of their own: they used to sit at the bottom of Super
+     * wallpaper, where nobody looked for them. Only the settings the chosen effect uses are shown.
+     */
+    private fun unlockPage(): View {
+        val list = pageList()
+        titleBar(list, "Unlock animation")
+        val k = prefs.getString(Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE) ?: Prefs.UNLOCK_NONE
+        card(list) {
+            choice(it, "Effect", Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE, unlockEffects)
+        }
+        if (k != Prefs.UNLOCK_NONE) {
+            caption(list, "Timing")
+            card(list) {
+                val base = UnlockEffect.durationOf(k)
+                slider(
+                    it, "Duration", Prefs.UNLOCK_DURATION_PREFIX + k, durationMs(this, k, base).toInt(),
+                    (base / 2).toInt(), (base * 2).toInt(), " ms", "Quicker", "Longer",
+                )
+                choice(it, "Easing", Prefs.UNLOCK_CURVE, UnlockCurve.LINEAR, UnlockCurve.choices)
+                if (prefs.getString(Prefs.UNLOCK_CURVE, UnlockCurve.LINEAR) == UnlockCurve.CUSTOM) {
+                    slider(it, "Start handle, time", Prefs.UNLOCK_CURVE_X1, 25, 0, 100, "%")
+                    slider(it, "Start handle, progress", Prefs.UNLOCK_CURVE_Y1, 10, 0, 100, "%")
+                    slider(it, "End handle, time", Prefs.UNLOCK_CURVE_X2, 25, 0, 100, "%")
+                    slider(it, "End handle, progress", Prefs.UNLOCK_CURVE_Y2, 100, 0, 100, "%")
+                }
+            }
+            tip(
+                list,
+                "Easing bends the effect's own timeline: Ease out rushes the start and lingers at the end, Ease in does the opposite. " +
+                    "Custom is a cubic-bezier curve, like in CSS: two handles, each a time and a progress.",
+            )
+        }
+        if (k == Prefs.UNLOCK_FINGERPRINT) {
+            caption(list, "Look")
+            card(list) {
+                slider(it, "Intensity", Prefs.UNLOCK_INTENSITY, 100, 25, 200, "%", "Subtle", "Dramatic")
+                slider(it, "Twist amount", Prefs.UNLOCK_TWIST, 100, 0, 300, "%", "No twist", "Tight spiral")
+                slider(it, "Rim light", Prefs.UNLOCK_RIM, 100, 0, 200, "%", "None", "Bright")
+                slider(it, "Halo glow", Prefs.UNLOCK_HALO, 100, 0, 200, "%", "None", "Strong")
+                slider(it, "Swirl streaks", Prefs.UNLOCK_SWIRL, 100, 0, 300, "%", "None", "Bold")
+                slider(it, "Colour fringe", Prefs.UNLOCK_FRINGE, 100, 0, 300, "%", "Clean", "Prism")
+                slider(it, "Glass rim width", Prefs.UNLOCK_BAND, 100, 50, 200, "%", "Thin", "Wide")
+                slider(it, "Bubble size", Prefs.UNLOCK_SIZE, 100, 50, 150, "%", "Small", "Large")
+            }
+        }
+        if (k != Prefs.UNLOCK_NONE) {
+            card(list) {
+                button(it, "Reset to default") {
+                    val e = prefs.edit()
+                    listOf(
+                        Prefs.UNLOCK_SPEED, Prefs.UNLOCK_CURVE, Prefs.UNLOCK_CURVE_X1, Prefs.UNLOCK_CURVE_Y1,
+                        Prefs.UNLOCK_CURVE_X2, Prefs.UNLOCK_CURVE_Y2, Prefs.UNLOCK_INTENSITY, Prefs.UNLOCK_TWIST,
+                        Prefs.UNLOCK_RIM, Prefs.UNLOCK_HALO, Prefs.UNLOCK_SWIRL, Prefs.UNLOCK_FRINGE,
+                        Prefs.UNLOCK_BAND, Prefs.UNLOCK_SIZE,
+                    ).forEach { key -> e.remove(key) }
+                    unlockEffects.forEach { (kind, _) -> e.remove(Prefs.UNLOCK_DURATION_PREFIX + kind) }
+                    e.apply()
+                    vibe(1)
+                    show(::unlockPage, 0)
+                }
+            }
+        }
+        if (k == Prefs.UNLOCK_FINGERPRINT || k == Prefs.UNLOCK_IRIS || k == Prefs.UNLOCK_GLOW) {
+            card(list) {
+                slider(it, "Fingerprint sensor height", Prefs.UNLOCK_SENSOR_Y, 83, 60, 95, "%", "Higher", "Lower")
+                if (k == Prefs.UNLOCK_FINGERPRINT) {
+                    switch(
+                        it, "Bubble on touch (experimental)",
+                        "The bubble starts as the finger lands and shrinks away if it doesn't match. Catches that one touch over the sensor; turn off if unlocking gets worse",
+                        Prefs.UNLOCK_TOUCH_BUBBLE, false,
+                    )
+                }
+            }
+            if (k == Prefs.UNLOCK_FINGERPRINT) {
+                val hasBg = prefs.getLong(Prefs.UNLOCK_BG_VERSION, 0L) != 0L && UnlockEffect.bgFile(this).exists()
+                caption(list, "Wallpaper to twist")
+                card(list) {
+                    button(it, if (hasBg) "Change wallpaper picture" else "Choose your wallpaper picture") {
+                        val pick = if (Build.VERSION.SDK_INT >= 33) {
+                            Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+                        } else {
+                            Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
+                        }
+                        runCatching { startActivityForResult(pick, REQUEST_VORTEX_BG) }
+                    }
+                    if (hasBg) {
+                        button(it, "Remove picture") {
+                            UnlockEffect.clearBackground(this)
+                            show(::unlockPage, 0)
+                        }
+                    }
+                }
+                tip(
+                    list,
+                    "Unlocking straight from AOD leaves no time to take a picture of the lock screen. Pick the same picture " +
+                        "your lock screen uses and the vortex always has the real wallpaper to twist. Apps can't read the system wallpaper without extra permissions.",
+                )
+            }
+        }
+        tip(
+            list,
+            "The effect plays on top of the phone's own unlock, from the first frame the lock screen starts going away. " +
+                "Needs the accessibility permission. The pictures of your lock screen and home screen that the vortex warps are kept in memory only, never saved.",
+        )
         return scroll(list)
     }
 
@@ -308,15 +438,17 @@ class SetupActivity : Activity() {
             step(c, 3, "Super wallpaper and Fullscreen AOD", "Your own live wallpaper, and your picture on Always On Display.")
             step(c, 4, "No root", "Everything works with normal Android permissions. Open source and never sold.")
         }
-        expander(list, "How to give permissions", "Three switches, about a minute") { c ->
-            step(c, 1, "Allow restricted settings", "Apps from outside the Play Store must do this first: App info, the ⋮ menu at the top right, Allow restricted settings.")
+        expander(list, "How to give permissions", "Four steps, about a minute") { c ->
+            step(c, 1, "Try Accessibility first", "Installed apps, BetterUI Core, tap the switch. Android blocks it with a \"Restricted setting\" message: that's expected. Tap OK. Until you've tried once, the option in step 2 doesn't show.")
+            welcomeButton(c, "Open Accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            step(c, 2, "Allow restricted settings", "Now open App info, tap the ⋮ menu at the top right, then Allow restricted settings. Apps from outside the Play Store need this once.")
             welcomeButton(c, "Open App info") {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
-            step(c, 2, "Notification access", "Lets the island see music, calls and timers. Find BetterUI Core and turn it on.")
-            welcomeButton(c, "Open notification access") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-            step(c, 3, "Accessibility", "Installed apps, BetterUI Core, turn it on. This lets it draw over the status bar; it doesn't read your screen.")
+            step(c, 3, "Accessibility again", "Back to Installed apps, BetterUI Core, turn it on. It works this time. It lets the island draw over the status bar; it doesn't read your screen.")
             welcomeButton(c, "Open Accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            step(c, 4, "Notification access", "Lets the island see music, calls and timers. Find BetterUI Core and turn it on.")
+            welcomeButton(c, "Open notification access") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }
         expander(list, "How to use", "Taps and swipes on the island") { c ->
             step(c, 1, "Tap the camera", "With music playing, a record drops out. Tap it to play or pause, tap the camera again to put it back.")
@@ -445,8 +577,9 @@ class SetupActivity : Activity() {
         caption(list, "Background")
         card(list) {
             choice(
-                it, "Background", Prefs.APP_BG, AppTheme.BG_NIGHT,
+                it, "Background", Prefs.APP_BG, AppTheme.BG_BOKEH,
                 listOf(
+                    AppTheme.BG_BOKEH to "City bokeh",
                     AppTheme.BG_NIGHT to "Night",
                     AppTheme.BG_AURORA to "Aurora",
                     AppTheme.BG_BLACK to "Black",
@@ -537,7 +670,7 @@ class SetupActivity : Activity() {
             button(it, "Copy diagnostic log") {
                 val cm = getSystemService(android.content.ClipboardManager::class.java)
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("BetterUi AOD log", AodLog.text(this).ifEmpty { "(empty)" }))
-                android.widget.Toast.makeText(this, "Log copied. Paste it in the chat.", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this, "Log copied. Paste it into your bug report.", android.widget.Toast.LENGTH_SHORT).show()
             }
             button(it, "Clear log") {
                 AodLog.clear(this)
@@ -590,26 +723,6 @@ class SetupActivity : Activity() {
                 }
             }
         }
-        caption(list, "Unlock effect")
-        card(list) {
-            choice(
-                it, "Effect", Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE,
-                listOf(
-                    Prefs.UNLOCK_NONE to "None",
-                    Prefs.UNLOCK_FINGERPRINT to "Fingerprint vortex",
-                    Prefs.UNLOCK_FADE to "Fade from dark",
-                    Prefs.UNLOCK_IRIS to "Iris from the fingerprint",
-                    Prefs.UNLOCK_CURTAIN to "Curtain lift",
-                    Prefs.UNLOCK_GLOW to "Glow",
-                ),
-            )
-            slider(it, "Fingerprint sensor height", Prefs.UNLOCK_SENSOR_Y, 83, 60, 95, "%", "Higher", "Lower")
-            switch(
-                it, "Bubble on touch (experimental)",
-                "Fingerprint vortex: the bubble starts as the finger lands and shrinks away if it doesn't match. Catches that one touch over the sensor; turn off if unlocking gets worse",
-                Prefs.UNLOCK_TOUCH_BUBBLE, false,
-            )
-        }
         // Super wallpaper ports (and any other live wallpaper) the user installed: apply one here.
         val ports = runCatching {
             packageManager.queryIntentServices(Intent(android.service.wallpaper.WallpaperService.SERVICE_INTERFACE), android.content.pm.PackageManager.GET_META_DATA)
@@ -659,6 +772,16 @@ class SetupActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        if (requestCode == REQUEST_VORTEX_BG) {
+            Thread {
+                val ok = UnlockEffect.importBackground(this, uri)
+                runOnUiThread {
+                    if (!ok) android.widget.Toast.makeText(this, "Couldn't use that picture", android.widget.Toast.LENGTH_SHORT).show()
+                    if (stack.isNotEmpty()) show(stack[stack.size - 1], 0)
+                }
+            }.start()
+            return
+        }
         if (requestCode == REQUEST_APP_BG) {
             Thread {
                 val ok = AppTheme.importPicture(this, uri)
@@ -779,7 +902,19 @@ class SetupActivity : Activity() {
         }
         caption(list, "Flashlight fade")
         card(list) {
-            switch(it, "Fade in and out", "Turning on rises from the lowest strength to the highest; turning off from the card falls back to the lowest first", Prefs.FLASH_FADE, true)
+            switch(it, "Fade in and out", "On rises from the lowest strength, off falls back to it. Smooth from the Torch (fade) tile, the card and quick actions. The phone's own torch tile flashes full first and turns off at once: Android doesn't let apps change that", Prefs.FLASH_FADE, true)
+            if (Build.VERSION.SDK_INT >= 33) {
+                button(it, "Add the Torch (fade) tile") {
+                    val sbm = getSystemService(android.app.StatusBarManager::class.java)
+                    runCatching {
+                        sbm.requestAddTileService(
+                            ComponentName(this, TorchTileService::class.java), "Torch (fade)",
+                            android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_torch),
+                            mainExecutor,
+                        ) { }
+                    }
+                }
+            }
             slider(it, "Time per step", Prefs.FLASH_FADE_MS, 60, 20, 200, " ms", "Quick", "Slow")
         }
         card(list) {
@@ -826,6 +961,11 @@ class SetupActivity : Activity() {
         caption(list, "Three cameras")
         card(list) {
             switch(it, "Always show all 3 punches", "With nothing playing they look like a triple camera", Prefs.ALWAYS_PUNCHES, false)
+            switch(it, "Camera lens look", "Still, realistic lenses in the side punches when they're idle. Off: plain black", Prefs.LENS_ON, true)
+            choice(it, "Lens style", Prefs.LENS_STYLE, Prefs.LENS_MAIN, listOf(Prefs.LENS_MAIN to "Wide", Prefs.LENS_TELE to "Telephoto", Prefs.LENS_SENSOR to "Depth sensor"))
+            slider(it, "Lens size", Prefs.LENS_SIZE, 100, 50, 100, "%", "Small", "Fills the punch")
+            slider(it, "Lens tint", Prefs.LENS_TINT, 50, 0, 100, "%", "Clear", "Coloured")
+            colors(it, Prefs.LENS_COLOR, CameraLens.DEFAULT_COLOR, CameraLens.COLORS)
             switch(it, "Keep the big camera always on", "The middle camera stays bigger than the two beside it", Prefs.BIG_MAIN, false)
         }
         caption(list, "Bigger punch")
@@ -896,7 +1036,7 @@ class SetupActivity : Activity() {
         titleBar(list, "Permissions")
         caption(list, "Needed")
         card(list) {
-            nav(it, "Allow restricted settings", "Only for apps not from the Play Store: App info, ⋮, Allow restricted settings") {
+            nav(it, "Allow restricted settings", "Apps not from the Play Store: first try turning on Accessibility (it says Restricted, tap OK). Then App info, ⋮, Allow restricted settings appears") {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
             nav(it, "Notification access", allowed(isListenerEnabled()) + " · music, notifications, calls and timers") {
@@ -1295,14 +1435,24 @@ class SetupActivity : Activity() {
         titleBar(list, "Credits")
         caption(list, "Developers")
         card(list) {
-            nav(it, "SuleTech", "The whole app, animations and system integrations, with the help of Claude · TikTok @s23plus_hype2323") {}
-            nav(it, "S23_hype", "The liquid glass framework, and beta tester · TikTok @s23_hype55") {}
+            nav(it, "SuleTech", "The whole app, animations and system integrations, with the help of Claude · TikTok @s23plus_hype2323") {
+                openLink("https://www.tiktok.com/@s23plus_hype2323")
+            }
+            nav(it, "S23_hype", "The liquid glass framework, and beta tester · TikTok @s23_hype55") {
+                openLink("https://www.tiktok.com/@s23_hype55")
+            }
         }
         caption(list, "Built on")
         card(list) {
-            nav(it, "Lawnchair and AOSP Launcher3", "The launcher engine (Apache-2.0 / GPL-3.0)") {}
-            nav(it, "GlassLayer by DrDisagree (Mahmud0808)", "Liquid glass shader the framework adapts (GPL-3.0)") {}
-            nav(it, "AndroidLiquidGlass by Kyant", "Liquid glass groundwork (Apache-2.0)") {}
+            nav(it, "Lawnchair and AOSP Launcher3", "The launcher engine (Apache-2.0 / GPL-3.0)") {
+                openLink("https://github.com/LawnchairLauncher/lawnchair")
+            }
+            nav(it, "GlassLayer by DrDisagree (Mahmud0808)", "Liquid glass shader the framework adapts (GPL-3.0)") {
+                openLink("https://github.com/Mahmud0808/GlassLayer")
+            }
+            nav(it, "AndroidLiquidGlass by Kyant", "Liquid glass groundwork (Apache-2.0)") {
+                openLink("https://github.com/Kyant0/AndroidLiquidGlass")
+            }
         }
         tip(list, CoreUi.VERSION_LABEL + " · Open source under GPL-3.0 · No root · Never sold. Everything you see is drawn by the app; no artwork from any phone maker is included.")
         return scroll(list)
@@ -1426,5 +1576,6 @@ class SetupActivity : Activity() {
         const val REQUEST_AOD_IMAGE = 41
         const val REQUEST_SUPER_VIDEO = 42
         const val REQUEST_APP_BG = 43
+        const val REQUEST_VORTEX_BG = 44
     }
 }

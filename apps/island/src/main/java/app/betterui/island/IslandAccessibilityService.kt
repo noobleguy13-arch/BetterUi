@@ -122,6 +122,7 @@ class IslandAccessibilityService : AccessibilityService() {
         if (aod) CoreLog.guard(this, "aod refresh") { aodOverlay?.refresh() }
         CoreLog.guard(this, "settings") {
             island?.applyConfig(prefs)
+            if (keys.isEmpty() || Prefs.ISLAND_STYLE in keys) routeLive()
             if (keys.isEmpty() || keys.any { it.startsWith("ev_") || it == Prefs.MASTER }) live?.refresh()
             updateGeometry()
             updateIsland()
@@ -155,19 +156,20 @@ class IslandAccessibilityService : AccessibilityService() {
         CoreLog.guard(this, "island windows") { addIslandWindows() }
         island?.applyConfig(prefs)
         island?.pill?.onContentChanged = { updateIsland() }
+        island?.onGlanceEnd = { updateIsland() }
         CoreLog.guard(this, "live events") {
             live = LiveEvents(
                 this,
-                onLive = { island?.pill?.setLive(it) },
+                onLive = { lastLive = it; routeLive() },
                 onFlash = { e ->
-                    island?.pill?.flash(e)
+                    flashEvent(e)
                     island?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                 },
             ).also { it.start() }
         }
         CoreLog.guard(this, "system events") {
             system = SystemEvents(this) { e ->
-                island?.pill?.flash(e)
+                flashEvent(e)
                 island?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             }.also { it.start() }
         }
@@ -199,22 +201,7 @@ class IslandAccessibilityService : AccessibilityService() {
     /** The screen recorder's ongoing notification, while a recording runs. */
     private var recording: android.service.notification.StatusBarNotification? = null
 
-    /**
-     * Best guess at "this is a screen recording": an ongoing notification from a screen recorder
-     * (Samsung's, AOSP's or one that says so). There is no public rootless API for other apps'
-     * recordings, so this reads the notification.
-     */
-    private fun isScreenRecording(sbn: android.service.notification.StatusBarNotification): Boolean {
-        if (!sbn.isOngoing) return false
-        val pkg = sbn.packageName.lowercase()
-        if ("screenrecord" in pkg || pkg == "com.samsung.android.app.smartcapture") return true
-        val n = sbn.notification
-        val ch = (n.channelId ?: "").lowercase()
-        if ("screen_record" in ch || "screenrecord" in ch) return true
-        val text = (n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() ?: "").lowercase() + " " +
-            (n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString() ?: "").lowercase()
-        return "screen record" in text
-    }
+    private fun isScreenRecording(sbn: android.service.notification.StatusBarNotification) = ScreenRecord.matches(sbn)
 
     private val recPosted: (android.service.notification.StatusBarNotification) -> Unit = { sbn ->
         if (isScreenRecording(sbn)) {
@@ -229,7 +216,8 @@ class IslandAccessibilityService : AccessibilityService() {
         }
     }
 
-    private var flashlight: FlashlightIsland? = null
+    var flashlight: FlashlightIsland? = null
+        private set
 
     /** The camera punch's centre and radius on screen, for things that grow out of it. */
     private val islandLoc = IntArray(2)
@@ -579,17 +567,58 @@ class IslandAccessibilityService : AccessibilityService() {
             view.setActive(false)
             view.pill.restPill = enabled && prefs.getBoolean(Prefs.PILL_ALWAYS, true)
             view.pill.setMusicLive(show)
+            view.clearGlance()
         } else {
             // Camera punch style: the punches carry music; an event in the pill takes over for a moment.
             view.pill.setMusicLive(false)
             view.pill.restPill = false
-            view.setActive((show || actionShow || always) && !view.pill.hasEvent)
+            view.setActive((show || actionShow || always || view.glance != null || view.liveGlance != null) && !view.pill.hasEvent)
         }
-        if (!enabled) view.pill.setLive(null)
+        if (!enabled) {
+            view.pill.setLive(null)
+            view.setLiveGlance(null)
+        }
         if (show && !media.isPlaying) {
             handler.postDelayed(recheck, LINGER_MS - (SystemClock.uptimeMillis() - media.lastPlayingAt) + 100)
         }
         view.kick()
+    }
+
+    private var lastLive: IslandEvent? = null
+
+    /**
+     * Live events (downloads, calls, timers, navigation): in camera punch style they stay in the
+     * punches, never as a pill around them; in pill style they live in the pill.
+     */
+    private fun routeLive() {
+        val view = island ?: return
+        val punch = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) != Prefs.STYLE_PILL
+        val e = lastLive
+        if (punch) {
+            view.pill.setLive(null)
+            view.setLiveGlance(e)
+        } else {
+            view.setLiveGlance(null)
+            view.pill.setLive(e)
+        }
+        updateIsland()
+    }
+
+    /**
+     * Camera punch style: a system event or the charger shows in the punches (icon left, state
+     * right), never as a pill wrapped around them. Notifications still open as a card, since
+     * they carry text and buttons the punches can't hold. Pill style: everything in the pill.
+     */
+    private fun flashEvent(e: IslandEvent) {
+        val view = island ?: return
+        val punch = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) != Prefs.STYLE_PILL
+        if (punch && (e.kind == IslandEvent.Kind.SYSTEM || e.kind == IslandEvent.Kind.CHARGING)) {
+            view.showGlance(e, prefs.getInt(Prefs.EV_DURATION, 4).coerceAtLeast(1) * 1000L)
+            updateIsland()
+        } else {
+            view.clearGlance()
+            view.pill.flash(e)
+        }
     }
 
     private fun quickActionsOn() = listOf(Prefs.ACTION_TAP, Prefs.ACTION_DOUBLE_TAP, Prefs.ACTION_LONG_PRESS, Prefs.ACTION_SWIPE_DOWN)

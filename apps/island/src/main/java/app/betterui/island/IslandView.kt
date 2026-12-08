@@ -90,6 +90,104 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         kick()
     }
 
+    /**
+     * Camera punch style: a system event (torch, charger, unlock, a toggle) shows in the punches
+     * for a moment, the icon in the left one and the new state in the right one, instead of
+     * growing a pill around them. [onGlanceEnd] asks the service to put the punches back.
+     */
+    var glance: IslandEvent? = null
+        private set
+    private var glanceAt = 0L
+    var onGlanceEnd: (() -> Unit)? = null
+    private val endGlance = Runnable {
+        glance = null
+        onGlanceEnd?.invoke()
+        invalidate()
+        kick()
+    }
+
+    fun showGlance(e: IslandEvent, ms: Long) {
+        glance = e
+        glanceAt = android.os.SystemClock.uptimeMillis()
+        removeCallbacks(endGlance)
+        postDelayed(endGlance, ms)
+        if (sideR.value > 1f) sideR.velocity += visualR * 5f
+        invalidate()
+        kick()
+    }
+
+    /**
+     * Camera punch style: a live event (download, call, timer, navigation) stays in the punches
+     * while it lasts, icon left and progress (or a steady dot) right. A short [glance] shows
+     * over it for its moment.
+     */
+    var liveGlance: IslandEvent? = null
+        private set
+
+    fun setLiveGlance(e: IslandEvent?) {
+        val was = liveGlance
+        liveGlance = e
+        // A new kind of event pops in; an update of the same one (download percent) just redraws.
+        if (e != null && was?.key != e.key) {
+            glanceAt = android.os.SystemClock.uptimeMillis()
+            if (sideR.value > 1f) sideR.velocity += visualR * 5f
+        }
+        invalidate()
+        kick()
+    }
+
+    fun clearGlance() {
+        if (glance == null) return
+        removeCallbacks(endGlance)
+        glance = null
+        invalidate()
+    }
+
+    /** Icon chip in the left punch, the state in the right one: a progress ring, or an on/off dot. */
+    private fun drawGlance(canvas: Canvas, e: IslandEvent, lx: Float, rx: Float, y: Float, r: Float, fade: Float) {
+        val t = ((android.os.SystemClock.uptimeMillis() - glanceAt) / 260f).coerceIn(0f, 1f)
+        val p = 1f - (1f - t) * (1f - t)
+        val grey = 0x2EFFFFFF
+        val chip = if (e.off) grey else e.tint
+        white.color = chip
+        white.alpha = (Color.alpha(chip) * fade).toInt()
+        canvas.drawCircle(lx, y, r * 0.78f * (0.6f + 0.4f * p), white)
+        val light = !e.off && (Color.red(e.tint) * 299 + Color.green(e.tint) * 587 + Color.blue(e.tint) * 114) / 1000 > 170
+        white.color = if (light) 0xE6000000.toInt() else if (e.off) 0xCCFFFFFF.toInt() else Color.WHITE
+        white.alpha = (Color.alpha(white.color) * fade * p).toInt()
+        val glyph = pill.glyphFor(e)
+        Glyphs.draw(canvas, glyph, lx, y, r * 0.95f, white)
+        if (e.off && !glyph.startsWith("S:")) {
+            stroke.strokeWidth = r * 0.12f
+            stroke.strokeCap = Paint.Cap.ROUND
+            stroke.color = Color.argb((204 * fade * p).toInt(), 255, 255, 255)
+            val k = r * 0.42f
+            canvas.drawLine(lx - k, y - k, lx + k, y + k, stroke)
+            stroke.strokeCap = Paint.Cap.BUTT
+        }
+        if (e.progress >= 0f) {
+            val rr = r * 0.55f
+            stroke.strokeWidth = r * 0.16f
+            stroke.strokeCap = Paint.Cap.ROUND
+            stroke.color = (e.tint and 0x00FFFFFF) or ((64 * fade).toInt() shl 24)
+            canvas.drawCircle(rx, y, rr, stroke)
+            stroke.color = (e.tint and 0x00FFFFFF) or ((255 * fade).toInt() shl 24)
+            oval.set(rx - rr, y - rr, rx + rr, y + rr)
+            canvas.drawArc(oval, -90f, 360f * e.progress * p, false, stroke)
+            stroke.strokeCap = Paint.Cap.BUTT
+        } else if (e.off) {
+            stroke.strokeWidth = r * 0.12f
+            stroke.color = Color.argb((150 * fade).toInt(), 255, 255, 255)
+            canvas.drawCircle(rx, y, r * 0.32f, stroke)
+        } else {
+            white.color = e.tint
+            white.alpha = (255 * fade).toInt()
+            canvas.drawCircle(rx, y, r * 0.32f * (0.5f + 0.5f * p), white)
+        }
+        white.color = Color.WHITE
+        if (t < 1f) postInvalidateOnAnimation()
+    }
+
     /** A quick squeeze of the side punch in the swipe direction, for next/previous swipes. */
     fun nudge(forward: Boolean) {
         if (sideR.value > 1f) sideR.velocity -= visualR * 7f
@@ -136,7 +234,19 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     // ---- settings ----------------------------------------------------------------------------
 
     /** Reads the look and motion settings. Safe to call any time. */
+    private val lens = CameraLens()
+    private var lensOn = true
+    private var lensStyle = Prefs.LENS_MAIN
+    private var lensTint = 0.5f
+    private var lensColor = CameraLens.DEFAULT_COLOR
+    private var lensSize = 1f
+
     fun applyConfig(p: android.content.SharedPreferences) {
+        lensOn = p.getBoolean(Prefs.LENS_ON, true)
+        lensStyle = p.getString(Prefs.LENS_STYLE, Prefs.LENS_MAIN) ?: Prefs.LENS_MAIN
+        lensTint = p.getInt(Prefs.LENS_TINT, 50).coerceIn(0, 100) / 100f
+        lensColor = p.getInt(Prefs.LENS_COLOR, CameraLens.DEFAULT_COLOR)
+        lensSize = p.getInt(Prefs.LENS_SIZE, 100).coerceIn(50, 100) / 100f
         fillColor = p.getInt(Prefs.ISLAND_COLOR, Color.BLACK)
         accent = p.getInt(Prefs.ISLAND_ACCENT, Color.WHITE)
         accentFromArt = p.getBoolean(Prefs.ACCENT_FROM_ART, false)
@@ -540,6 +650,19 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     private fun drawSideContent(canvas: Canvas, lx: Float, rx: Float, y: Float, r: Float) {
         val fade = ((r / sideRadius - 0.4f) / 0.6f).coerceIn(0f, 1f)
+        (glance ?: liveGlance)?.let {
+            drawGlance(canvas, it, lx, rx, y, r, fade)
+            return
+        }
+        // Idle (the "always out" punches with nothing going on): still camera lenses, or
+        // plain black holes if the user turned them off. Never animated.
+        if (sides == Sides.IDLE) {
+            if (lensOn) {
+                lens.draw(canvas, lx, y, r, fade, lensStyle, lensTint, lensColor, lensSize)
+                lens.draw(canvas, rx, y, r, fade, lensStyle, lensTint, lensColor, lensSize)
+            }
+            return
+        }
         // Left: album art inside the "lens".
         val art = media.art.takeIf { showArt }
         if (art != null) {
@@ -557,11 +680,6 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             stroke.strokeWidth = r * 0.12f
             canvas.drawCircle(lx, y, r * 0.55f, stroke)
         }
-        if (sides == Sides.IDLE) {
-            drawLens(canvas, lx, y, r, fade)
-            drawLens(canvas, rx, y, r, fade)
-            return
-        }
         if (sides == Sides.ACTION) {
             drawAction(canvas, rx, y, r, fade)
             return
@@ -578,23 +696,6 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             canvas.drawRoundRect(oval, barW / 2f, barW / 2f, white)
         }
         white.color = Color.WHITE
-    }
-
-    /** Idle side punch made to look like a camera lens: dark glass, an inner ring, a glint. */
-    private fun drawLens(canvas: Canvas, x: Float, y: Float, r: Float, fade: Float) {
-        white.color = Color.rgb(16, 18, 26)
-        white.alpha = (255 * fade).toInt()
-        canvas.drawCircle(x, y, r * 0.62f, white)
-        stroke.strokeWidth = r * 0.07f
-        stroke.color = Color.argb((70 * fade).toInt(), 140, 150, 190)
-        canvas.drawCircle(x, y, r * 0.62f, stroke)
-        white.color = Color.rgb(28, 34, 60)
-        white.alpha = (200 * fade).toInt()
-        canvas.drawCircle(x, y, r * 0.3f, white)
-        white.color = Color.WHITE
-        white.alpha = (90 * fade).toInt()
-        canvas.drawCircle(x - r * 0.2f, y - r * 0.2f, r * 0.08f, white)
-        white.alpha = 255
     }
 
     /** The running thing in the right punch: a lit torch, or a pulsing red recording dot. */
