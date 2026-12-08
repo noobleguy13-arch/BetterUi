@@ -60,7 +60,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
      */
     @Volatile private var selfOnAt = 0L
 
-    /** On with a fade-in, or off with a fade-out (quick actions; the tile can't be faded). */
+    /** On with a fade-in, or off with a fade-out (quick actions, the card and BetterUI's own Torch tile). */
     fun toggle() {
         val id = torchId ?: return
         if (torchOn) {

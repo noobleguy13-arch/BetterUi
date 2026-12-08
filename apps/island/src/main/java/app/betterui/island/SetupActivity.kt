@@ -438,15 +438,17 @@ class SetupActivity : Activity() {
             step(c, 3, "Super wallpaper and Fullscreen AOD", "Your own live wallpaper, and your picture on Always On Display.")
             step(c, 4, "No root", "Everything works with normal Android permissions. Open source and never sold.")
         }
-        expander(list, "How to give permissions", "Three switches, about a minute") { c ->
-            step(c, 1, "Allow restricted settings", "Apps from outside the Play Store must do this first: App info, the ⋮ menu at the top right, Allow restricted settings.")
+        expander(list, "How to give permissions", "Four steps, about a minute") { c ->
+            step(c, 1, "Try Accessibility first", "Installed apps, BetterUI Core, tap the switch. Android blocks it with a \"Restricted setting\" message: that's expected. Tap OK. Until you've tried once, the option in step 2 doesn't show.")
+            welcomeButton(c, "Open Accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            step(c, 2, "Allow restricted settings", "Now open App info, tap the ⋮ menu at the top right, then Allow restricted settings. Apps from outside the Play Store need this once.")
             welcomeButton(c, "Open App info") {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
-            step(c, 2, "Notification access", "Lets the island see music, calls and timers. Find BetterUI Core and turn it on.")
-            welcomeButton(c, "Open notification access") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-            step(c, 3, "Accessibility", "Installed apps, BetterUI Core, turn it on. This lets it draw over the status bar; it doesn't read your screen.")
+            step(c, 3, "Accessibility again", "Back to Installed apps, BetterUI Core, turn it on. It works this time. It lets the island draw over the status bar; it doesn't read your screen.")
             welcomeButton(c, "Open Accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            step(c, 4, "Notification access", "Lets the island see music, calls and timers. Find BetterUI Core and turn it on.")
+            welcomeButton(c, "Open notification access") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }
         expander(list, "How to use", "Taps and swipes on the island") { c ->
             step(c, 1, "Tap the camera", "With music playing, a record drops out. Tap it to play or pause, tap the camera again to put it back.")
@@ -900,7 +902,19 @@ class SetupActivity : Activity() {
         }
         caption(list, "Flashlight fade")
         card(list) {
-            switch(it, "Fade in and out", "On rises from the lowest strength to the highest. Off from the card or a quick action falls back to the lowest first; the system tile turns it off at once (apps can't fade that)", Prefs.FLASH_FADE, true)
+            switch(it, "Fade in and out", "On rises from the lowest strength, off falls back to it. Smooth from the Torch (fade) tile, the card and quick actions. The phone's own torch tile flashes full first and turns off at once: Android doesn't let apps change that", Prefs.FLASH_FADE, true)
+            if (Build.VERSION.SDK_INT >= 33) {
+                button(it, "Add the Torch (fade) tile") {
+                    val sbm = getSystemService(android.app.StatusBarManager::class.java)
+                    runCatching {
+                        sbm.requestAddTileService(
+                            ComponentName(this, TorchTileService::class.java), "Torch (fade)",
+                            android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_torch),
+                            mainExecutor,
+                        ) { }
+                    }
+                }
+            }
             slider(it, "Time per step", Prefs.FLASH_FADE_MS, 60, 20, 200, " ms", "Quick", "Slow")
         }
         card(list) {
@@ -1022,7 +1036,7 @@ class SetupActivity : Activity() {
         titleBar(list, "Permissions")
         caption(list, "Needed")
         card(list) {
-            nav(it, "Allow restricted settings", "Only for apps not from the Play Store: App info, ⋮, Allow restricted settings") {
+            nav(it, "Allow restricted settings", "Apps not from the Play Store: first try turning on Accessibility (it says Restricted, tap OK). Then App info, ⋮, Allow restricted settings appears") {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
             nav(it, "Notification access", allowed(isListenerEnabled()) + " · music, notifications, calls and timers") {
