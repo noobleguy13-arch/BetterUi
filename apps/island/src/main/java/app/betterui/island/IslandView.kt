@@ -116,6 +116,26 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         kick()
     }
 
+    /**
+     * Camera punch style: a live event (download, call, timer, navigation) stays in the punches
+     * while it lasts, icon left and progress (or a steady dot) right. A short [glance] shows
+     * over it for its moment.
+     */
+    var liveGlance: IslandEvent? = null
+        private set
+
+    fun setLiveGlance(e: IslandEvent?) {
+        val was = liveGlance
+        liveGlance = e
+        // A new kind of event pops in; an update of the same one (download percent) just redraws.
+        if (e != null && was?.key != e.key) {
+            glanceAt = android.os.SystemClock.uptimeMillis()
+            if (sideR.value > 1f) sideR.velocity += visualR * 5f
+        }
+        invalidate()
+        kick()
+    }
+
     fun clearGlance() {
         if (glance == null) return
         removeCallbacks(endGlance)
@@ -630,7 +650,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     private fun drawSideContent(canvas: Canvas, lx: Float, rx: Float, y: Float, r: Float) {
         val fade = ((r / sideRadius - 0.4f) / 0.6f).coerceIn(0f, 1f)
-        glance?.let {
+        (glance ?: liveGlance)?.let {
             drawGlance(canvas, it, lx, rx, y, r, fade)
             return
         }

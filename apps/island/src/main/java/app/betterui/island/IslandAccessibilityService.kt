@@ -122,6 +122,7 @@ class IslandAccessibilityService : AccessibilityService() {
         if (aod) CoreLog.guard(this, "aod refresh") { aodOverlay?.refresh() }
         CoreLog.guard(this, "settings") {
             island?.applyConfig(prefs)
+            if (keys.isEmpty() || Prefs.ISLAND_STYLE in keys) routeLive()
             if (keys.isEmpty() || keys.any { it.startsWith("ev_") || it == Prefs.MASTER }) live?.refresh()
             updateGeometry()
             updateIsland()
@@ -159,7 +160,7 @@ class IslandAccessibilityService : AccessibilityService() {
         CoreLog.guard(this, "live events") {
             live = LiveEvents(
                 this,
-                onLive = { island?.pill?.setLive(it) },
+                onLive = { lastLive = it; routeLive() },
                 onFlash = { e ->
                     flashEvent(e)
                     island?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
@@ -571,13 +572,36 @@ class IslandAccessibilityService : AccessibilityService() {
             // Camera punch style: the punches carry music; an event in the pill takes over for a moment.
             view.pill.setMusicLive(false)
             view.pill.restPill = false
-            view.setActive((show || actionShow || always || view.glance != null) && !view.pill.hasEvent)
+            view.setActive((show || actionShow || always || view.glance != null || view.liveGlance != null) && !view.pill.hasEvent)
         }
-        if (!enabled) view.pill.setLive(null)
+        if (!enabled) {
+            view.pill.setLive(null)
+            view.setLiveGlance(null)
+        }
         if (show && !media.isPlaying) {
             handler.postDelayed(recheck, LINGER_MS - (SystemClock.uptimeMillis() - media.lastPlayingAt) + 100)
         }
         view.kick()
+    }
+
+    private var lastLive: IslandEvent? = null
+
+    /**
+     * Live events (downloads, calls, timers, navigation): in camera punch style they stay in the
+     * punches, never as a pill around them; in pill style they live in the pill.
+     */
+    private fun routeLive() {
+        val view = island ?: return
+        val punch = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) != Prefs.STYLE_PILL
+        val e = lastLive
+        if (punch) {
+            view.pill.setLive(null)
+            view.setLiveGlance(e)
+        } else {
+            view.setLiveGlance(null)
+            view.pill.setLive(e)
+        }
+        updateIsland()
     }
 
     /**
