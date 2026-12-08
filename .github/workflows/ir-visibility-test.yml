@@ -1,0 +1,38 @@
+name: IR visibility test APK
+
+on:
+  push:
+    paths:
+      - 'experiments/ir-visibility-test/**'
+      - '.github/workflows/ir-visibility-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: experiments/ir-visibility-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build debug APK
+        run: chmod +x gradlew && ./gradlew assembleDebug --stacktrace
+      - name: Publish public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ir-test-${{ github.run_number }}"
+          cp app/build/outputs/apk/debug/app-debug.apk IR-Visibility-Test-debug.apk
+          gh release create "$TAG" IR-Visibility-Test-debug.apk \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" --prerelease \
+            --title "IR Visibility Test (debug) #${{ github.run_number }}" \
+            --notes "Experimental test app: can the S23+ front camera see the proximity sensor's IR light? Debug build, not part of BetterUI Core."
+          echo "https://github.com/${{ github.repository }}/releases/download/$TAG/IR-Visibility-Test-debug.apk"
