@@ -10,7 +10,13 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
+import android.widget.Toast
+import androidx.camera.camera2.interop.Camera2CameraInfo
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -72,21 +78,27 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var abBtn: Button
     private lateinit var lockBtn: Button
     private lateinit var blackoutBtn: Button
+    private lateinit var copyBtn: Button
 
     private var camera: Camera? = null
-    private var aeLocked = false
+    private enum class Exposure { AUTO, LOCKED, MANUAL_MAX }
+    private var exposure = Exposure.AUTO
+    private var manualSupported = false
+    private var manualExpNs = 0L
+    private var manualIso = 0
     private var blackout = false
     private val analysisExecutor = Executors.newSingleThreadExecutor()
     private val ui = Handler(Looper.getMainLooper())
 
     // A/B test state, written on main thread, read by analyzer.
-    private data class Sample(val t: Long, val mean: Double, val on: Boolean)
+    private data class Sample(val t: Long, val mean: Double, val red: Double, val on: Boolean)
     private val samples = ArrayList<Sample>()
     @Volatile private var abRunning = false
     @Volatile private var lastSwitchAt = 0L
     private var abSwitchesLeft = 0
 
     @Volatile private var lastMean = 0.0
+    @Volatile private var lastRed = 0.0
     private var boostBitmap: Bitmap? = null
     private var boostPixels: IntArray? = null
 
@@ -177,7 +189,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         emitterBtn = button("Emitter") { setEmitter(!emitterOn) }
-        lockBtn = button("Lock exposure") { setAeLock(!aeLocked) }
+        lockBtn = button("Exposure") { cycleExposure() }
         row1.addView(emitterBtn); row1.addView(lockBtn)
 
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -185,7 +197,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         blackoutBtn = button("Dark screen") { setBlackout(!blackout) }
         row2.addView(abBtn); row2.addView(blackoutBtn)
 
-        column.addView(row1); column.addView(row2)
+        val row3 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        copyBtn = button("Copy result") { copyResult() }
+        row3.addView(copyBtn)
+        column.addView(row1); column.addView(row2); column.addView(row3)
         root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.TOP))
         setContentView(root)
 
@@ -195,7 +210,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun refreshButtons() {
         emitterBtn.text = if (emitterOn) "Emitter: ON" else "Emitter: OFF"
-        lockBtn.text = if (aeLocked) "Exposure: LOCKED" else "Exposure: auto"
+        lockBtn.text = when (exposure) {
+            Exposure.AUTO -> "Exposure: auto"
+            Exposure.LOCKED -> "Exposure: locked"
+            Exposure.MANUAL_MAX -> "Exposure: MAX (long)"
+        }
         abBtn.text = if (abRunning) "Stop A/B test" else "Run A/B test (30 s)"
         blackoutBtn.text = if (blackout) "Screen: dark" else "Screen: normal"
     }
@@ -214,7 +233,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             .joinToString("\n") { " - ${it.name} (${it.vendor})" }
         infoText.text = "$sensorLine\n" +
             "Reading: ${if (lastDistance.isNaN()) "-" else "$lastDistance cm"}  events $proxEvents\n" +
-            "Centre brightness (Y): ${"%.2f".format(lastMean)}\n" +
+            "Centre luma ${"%.2f".format(lastMean)}  red ${"%.2f".format(lastRed)}\n" +
+            "Manual exposure: ${if (manualSupported) "${manualExpNs / 1_000_000} ms, ISO $manualIso" else "not offered by this camera"}\n" +
             "Light/prox sensors on this phone:\n$all"
     }
 
@@ -250,12 +270,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
             val analysis = ImageAnalysis.Builder()
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                 .build()
             analysis.setAnalyzer(analysisExecutor, ::analyze)
             provider.unbindAll()
             camera = provider.bindToLifecycle(
                 this, CameraSelector.DEFAULT_FRONT_CAMERA, preview, analysis
             )
+            readManualRange()
         }, ContextCompat.getMainExecutor(this))
         ui.post(object : Runnable {
             override fun run() {
@@ -265,16 +287,60 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         })
     }
 
-    private fun setAeLock(lock: Boolean) {
-        val cam = camera ?: return
-        Camera2CameraControl.from(cam.cameraControl).setCaptureRequestOptions(
-            CaptureRequestOptions.Builder()
-                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, lock)
-                .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, lock)
-                .build()
+    private fun readManualRange() {
+        val info = Camera2CameraInfo.from(camera?.cameraInfo ?: return)
+        val caps = info.getCameraCharacteristic(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+        val expRange = info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+        val isoRange = info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+        manualSupported = caps?.contains(CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) == true &&
+            expRange != null && isoRange != null
+        if (manualSupported) {
+            // Long exposure integrates many short IR pulses into one frame: the best shot at
+            // catching light that leaks past the IR-cut filter.
+            manualExpNs = minOf(expRange!!.upper, 100_000_000L)
+            manualIso = isoRange!!.upper
+        }
+    }
+
+    private fun cycleExposure() {
+        applyExposure(
+            when (exposure) {
+                Exposure.AUTO -> Exposure.LOCKED
+                Exposure.LOCKED -> if (manualSupported) Exposure.MANUAL_MAX else Exposure.AUTO
+                Exposure.MANUAL_MAX -> Exposure.AUTO
+            }
         )
-        aeLocked = lock
+    }
+
+    private fun applyExposure(mode: Exposure) {
+        val cam = camera ?: return
+        val b = CaptureRequestOptions.Builder()
+        when (mode) {
+            Exposure.AUTO -> b
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, false)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, false)
+            Exposure.LOCKED -> b
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, true)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
+            Exposure.MANUAL_MAX -> b
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+                .setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, manualExpNs)
+                .setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, manualExpNs)
+                .setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, manualIso)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
+        }
+        Camera2CameraControl.from(cam.cameraControl).setCaptureRequestOptions(b.build())
+        exposure = mode
         refreshButtons()
+    }
+
+    private fun copyResult() {
+        val text = resultText.text.toString() + "\n---\n" + infoText.text.toString()
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+            .setPrimaryClip(ClipData.newPlainText("IR test result", text))
+        Toast.makeText(this, "Result copied: paste it in the chat", Toast.LENGTH_SHORT).show()
     }
 
     private fun setBlackout(on: Boolean) {
@@ -294,23 +360,31 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val plane = image.planes[0]
             val buf = plane.buffer
             val rowStride = plane.rowStride
-            val pixStride = plane.pixelStride
+            val pixStride = plane.pixelStride // 4 for RGBA_8888
             val w = image.width
             val h = image.height
             // Centre 40% of the frame: where your face is.
             val x0 = (w * 0.3).toInt(); val x1 = (w * 0.7).toInt()
             val y0 = (h * 0.3).toInt(); val y1 = (h * 0.7).toInt()
-            var sum = 0L
+            var sumY = 0L
+            var sumR = 0L
             var n = 0
             for (y in y0 until y1 step 2) {
                 val row = y * rowStride
                 for (x in x0 until x1 step 2) {
-                    sum += buf.get(row + x * pixStride).toInt() and 0xFF
+                    val o = row + x * pixStride
+                    val r = buf.get(o).toInt() and 0xFF
+                    val g = buf.get(o + 1).toInt() and 0xFF
+                    val b = buf.get(o + 2).toInt() and 0xFF
+                    sumR += r
+                    sumY += (r * 77 + g * 150 + b * 29) shr 8
                     n++
                 }
             }
-            val mean = sum.toDouble() / n
+            val mean = sumY.toDouble() / n
+            val red = sumR.toDouble() / n
             lastMean = mean
+            lastRed = red
             val now = SystemClock.uptimeMillis()
             val on = emitterOn
 
@@ -323,8 +397,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 val row = sy * rowStride
                 for (bx in 0 until bw) {
                     val sx = x0 + bx * (x1 - x0) / bw
-                    val v = buf.get(row + sx * pixStride).toInt() and 0xFF
-                    val g = (128 + (v - mean) * 8).toInt().coerceIn(0, 255)
+                    val v = buf.get(row + sx * pixStride).toInt() and 0xFF // red channel
+                    val g = (128 + (v - red) * 8).toInt().coerceIn(0, 255)
                     px[by * bw + bx] = Color.rgb(g, g, g)
                 }
             }
@@ -338,7 +412,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 boostView.rotation = rotation.toFloat()
                 boostView.scaleX = -1f // mirror like a selfie
                 graph.add(mean, on)
-                if (abRunning && now - lastSwitchAt > SETTLE_MS) samples.add(Sample(now, mean, on))
+                if (abRunning && now - lastSwitchAt > SETTLE_MS) samples.add(Sample(now, mean, red, on))
             }
         } finally {
             image.close()
@@ -353,7 +427,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             return
         }
         samples.clear()
-        setAeLock(true)
+        applyExposure(if (manualSupported) Exposure.MANUAL_MAX else Exposure.LOCKED)
         abRunning = true
         abSwitchesLeft = AB_HALF_CYCLES
         setEmitter(true)
@@ -377,35 +451,41 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         abRunning = false
         ui.removeCallbacks(abTick)
         setEmitter(true)
-        setAeLock(false)
+        applyExposure(Exposure.AUTO)
         refreshButtons()
         if (report) resultText.text = verdict()
     }
 
     private fun verdict(): String {
-        val on = samples.filter { it.on }.map { it.mean }
-        val off = samples.filter { !it.on }.map { it.mean }
-        if (on.size < 10 || off.size < 10) return "Not enough frames (on ${on.size}, off ${off.size}). Try again."
+        val onS = samples.filter { it.on }
+        val offS = samples.filter { !it.on }
+        if (onS.size < 10 || offS.size < 10) return "Not enough frames (on ${onS.size}, off ${offS.size}). Try again."
         fun stats(v: List<Double>): Pair<Double, Double> {
             val m = v.average()
             val sd = sqrt(v.sumOf { (it - m) * (it - m) } / (v.size - 1))
             return m to sd
         }
-        val (mOn, sOn) = stats(on)
-        val (mOff, sOff) = stats(off)
-        val delta = mOn - mOff
-        val se = sqrt(sOn * sOn / on.size + sOff * sOff / off.size)
-        val z = if (se > 0) delta / se else 0.0
-        val seen = delta > 0 && z > 4 && delta > 0.5
+        data class Cmp(val name: String, val mOn: Double, val mOff: Double, val delta: Double, val z: Double)
+        fun cmp(name: String, on: List<Double>, off: List<Double>): Cmp {
+            val (mOn, sOn) = stats(on)
+            val (mOff, sOff) = stats(off)
+            val se = sqrt(sOn * sOn / on.size + sOff * sOff / off.size)
+            val d = mOn - mOff
+            return Cmp(name, mOn, mOff, d, if (se > 0) d / se else 0.0)
+        }
+        val luma = cmp("luma", onS.map { it.mean }, offS.map { it.mean })
+        val red = cmp("red ", onS.map { it.red }, offS.map { it.red })
+        val seen = listOf(luma, red).any { it.delta > 0.5 && it.z > 4 }
         val head = when {
             seen -> "YES: the camera sees extra light while the emitter runs."
-            abs(z) > 4 && delta < 0 -> "Inconclusive: darker with emitter on (drift or movement)."
+            listOf(luma, red).any { abs(it.z) > 4 && it.delta < 0 } -> "Inconclusive: darker with emitter on (drift or movement)."
             else -> "NO: no measurable IR. The IR-cut filter blocks it, or the pulses are too short."
         }
-        return "$head\n" +
-            "on  ${"%.2f".format(mOn)} ±${"%.2f".format(sOn)} (${on.size} frames)\n" +
-            "off ${"%.2f".format(mOff)} ±${"%.2f".format(sOff)} (${off.size} frames)\n" +
-            "delta ${"%.2f".format(delta)}  z ${"%.1f".format(z)}  (YES needs z > 4 and delta > 0.5)"
+        val exp = if (manualSupported) "manual ${manualExpNs / 1_000_000} ms ISO $manualIso" else "auto, locked"
+        fun line(c: Cmp) = "${c.name} on ${"%.2f".format(c.mOn)} off ${"%.2f".format(c.mOff)} " +
+            "delta ${"%.2f".format(c.delta)} z ${"%.1f".format(c.z)}"
+        return "$head\n${line(luma)}\n${line(red)}\n" +
+            "frames on ${onS.size} / off ${offS.size}, exposure $exp\n(YES needs z > 4 and delta > 0.5)"
     }
 
     companion object {
