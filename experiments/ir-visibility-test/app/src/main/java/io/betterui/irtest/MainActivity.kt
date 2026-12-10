@@ -26,7 +26,10 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
+import android.graphics.drawable.GradientDrawable
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.ScrollView
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -65,9 +68,31 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private lateinit var sensorManager: SensorManager
     private var proximity: Sensor? = null
+    /** Every light, proximity, palm and brightness sensor the phone exposes to apps. */
+    private var candidates: List<Sensor> = emptyList()
+    private val selected = LinkedHashSet<Sensor>()
+    private val registered = HashSet<Sensor>()
+    private val readings = HashMap<Sensor, String>()
+    private val eventCounts = HashMap<Sensor, Int>()
+    private val failed = HashSet<Sensor>()
+    private val checkBoxes = HashMap<Sensor, CheckBox>()
+    private lateinit var allBox: CheckBox
+    private lateinit var sensorList: LinearLayout
     @Volatile private var emitterOn = false
-    private var lastDistance = Float.NaN
-    private var proxEvents = 0
+
+    private lateinit var luminator: View
+    @Volatile private var luminatorOn = false
+    private lateinit var luminatorBtn: Button
+    private lateinit var abLumBtn: Button
+    private lateinit var sweepBtn: Button
+
+    private enum class Source { SENSORS, LUMINATOR }
+    @Volatile private var abSource = Source.SENSORS
+    private var abDone: ((String) -> Unit)? = null
+    private var sweepQueue = ArrayDeque<Sensor>()
+    private val sweepLines = ArrayList<String>()
+    private var sweepRestore: Set<Sensor> = emptySet()
+    private var sweeping = false
 
     private lateinit var previewView: PreviewView
     private lateinit var boostView: ImageView
@@ -114,6 +139,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
         proximity = sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+        val nameHit = Regex("prox|light|palm|bright|lux|ir", RegexOption.IGNORE_CASE)
+        candidates = sensorManager.getSensorList(Sensor.TYPE_ALL).filter {
+            it.type == Sensor.TYPE_PROXIMITY || it.type == Sensor.TYPE_LIGHT || nameHit.containsMatchIn(it.name)
+        }.distinctBy { it.name + it.type + it.vendor }
+        proximity?.let { selected.add(it) }
+        buildSensorList()
         updateInfo()
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
@@ -129,6 +160,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     override fun onPause() {
         super.onPause()
         stopAb(report = false)
+        sweeping = false
         setEmitter(false)
     }
 
@@ -163,13 +195,39 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         root.addView(previewView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
+        // Luminator: a small white panel just under the front camera. OLED black pixels emit
+        // nothing, so with the rest of the screen black only this window lights your face.
+        luminator = View(this).apply {
+            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 48f }
+            visibility = View.GONE
+        }
+        val side = (resources.displayMetrics.widthPixels * 0.5f).toInt()
+        root.addView(luminator, FrameLayout.LayoutParams(side, side, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = 110
+        })
+
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 96, 24, 48)
         }
 
-        infoText = mono(11f)
+        infoText = mono(10f)
         column.addView(infoText)
+
+        allBox = CheckBox(this).apply {
+            text = "All sensors"
+            setTextColor(Color.WHITE)
+            setOnCheckedChangeListener { _, checked ->
+                if (sweeping) return@setOnCheckedChangeListener
+                selected.clear()
+                if (checked) selected.addAll(candidates) else proximity?.let { selected.add(it) }
+                syncChecks()
+                if (emitterOn) setEmitter(true)
+            }
+        }
+        column.addView(allBox)
+        sensorList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(ScrollView(this).apply { addView(sensorList) }, LinearLayout.LayoutParams(MATCH_PARENT, 300))
 
         boostView = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -187,65 +245,96 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         resultText = mono(12f).apply { setPadding(0, 12, 0, 12) }
         column.addView(resultText)
 
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        emitterBtn = button("Emitter") { setEmitter(!emitterOn) }
+        fun row(vararg b: Button) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            b.forEach { addView(it) }
+        }
+        emitterBtn = button("Sensors") { setEmitter(!emitterOn) }
         lockBtn = button("Exposure") { cycleExposure() }
-        row1.addView(emitterBtn); row1.addView(lockBtn)
-
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        abBtn = button("Run A/B test (30 s)") { if (abRunning) stopAb(true) else startAb() }
+        abBtn = button("A/B sensors") { if (abRunning) cancelAll() else startAb(Source.SENSORS, AB_HALF_CYCLES) { showResult(it) } }
+        sweepBtn = button("Test each sensor") { if (sweeping) cancelAll() else startSweep() }
+        luminatorBtn = button("Luminator") { setLuminator(!luminatorOn) }
+        abLumBtn = button("A/B luminator") { if (abRunning) cancelAll() else startAb(Source.LUMINATOR, AB_HALF_CYCLES) { showResult(it) } }
         blackoutBtn = button("Dark screen") { setBlackout(!blackout) }
-        row2.addView(abBtn); row2.addView(blackoutBtn)
-
-        val row3 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         copyBtn = button("Copy result") { copyResult() }
-        row3.addView(copyBtn)
-        column.addView(row1); column.addView(row2); column.addView(row3)
+        column.addView(row(emitterBtn, lockBtn))
+        column.addView(row(abBtn, sweepBtn))
+        column.addView(row(luminatorBtn, abLumBtn))
+        column.addView(row(blackoutBtn, copyBtn))
         root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.TOP))
         setContentView(root)
 
-        resultText.text = "Hold the phone 10-20 cm from your face in a dim room, then tap Run A/B test."
+        resultText.text = "Dim room, phone 10-20 cm from your face, Dark screen on. Then: A/B sensors, Test each sensor, or A/B luminator."
         refreshButtons()
     }
 
     private fun refreshButtons() {
-        emitterBtn.text = if (emitterOn) "Emitter: ON" else "Emitter: OFF"
+        emitterBtn.text = if (emitterOn) "Sensors: ON (${registered.size})" else "Sensors: OFF"
+        luminatorBtn.text = if (luminatorOn) "Luminator: ON" else "Luminator: OFF"
+        abLumBtn.text = if (abRunning && abSource == Source.LUMINATOR) "Stop" else "A/B luminator"
+        sweepBtn.text = if (sweeping) "Stop sweep" else "Test each sensor"
         lockBtn.text = when (exposure) {
             Exposure.AUTO -> "Exposure: auto"
             Exposure.LOCKED -> "Exposure: locked"
             Exposure.MANUAL_MAX -> "Exposure: MAX (long)"
         }
-        abBtn.text = if (abRunning) "Stop A/B test" else "Run A/B test (30 s)"
+        abBtn.text = if (abRunning && abSource == Source.SENSORS && !sweeping) "Stop" else "A/B sensors"
         blackoutBtn.text = if (blackout) "Screen: dark" else "Screen: normal"
     }
 
-    private fun updateInfo() {
-        val p = proximity
-        val sensorLine = if (p == null) {
-            "No TYPE_PROXIMITY sensor exposed to apps."
-        } else {
-            "Proximity: ${p.name}\nVendor: ${p.vendor}  v${p.version}\n" +
-                "maxRange ${p.maximumRange} cm  res ${p.resolution}  power ${p.power} mA\n" +
-                "wake-up ${p.isWakeUpSensor}  minDelay ${p.minDelay} us"
+    private fun buildSensorList() {
+        sensorList.removeAllViews()
+        checkBoxes.clear()
+        for (sn in candidates) {
+            val cb = CheckBox(this).apply {
+                textSize = 11f
+                setTextColor(Color.WHITE)
+                isChecked = sn in selected
+                setOnCheckedChangeListener { _, checked ->
+                    if (sweeping) return@setOnCheckedChangeListener
+                    if (checked) selected.add(sn) else selected.remove(sn)
+                    if (emitterOn) setEmitter(true)
+                }
+            }
+            checkBoxes[sn] = cb
+            sensorList.addView(cb)
         }
-        val all = sensorManager.getSensorList(Sensor.TYPE_ALL)
-            .filter { it.name.contains("prox", true) || it.name.contains("light", true) }
-            .joinToString("\n") { " - ${it.name} (${it.vendor})" }
-        infoText.text = "$sensorLine\n" +
-            "Reading: ${if (lastDistance.isNaN()) "-" else "$lastDistance cm"}  events $proxEvents\n" +
-            "Centre luma ${"%.2f".format(lastMean)}  red ${"%.2f".format(lastRed)}\n" +
-            "Manual exposure: ${if (manualSupported) "${manualExpNs / 1_000_000} ms, ISO $manualIso" else "not offered by this camera"}\n" +
-            "Light/prox sensors on this phone:\n$all"
+        if (candidates.isEmpty()) sensorList.addView(mono(11f).apply { text = "No light or proximity sensors exposed to apps." })
     }
 
-    // ---------- proximity emitter ----------
+    private fun syncChecks() {
+        for ((sn, cb) in checkBoxes) if (cb.isChecked != (sn in selected)) cb.isChecked = sn in selected
+    }
+
+    private fun updateInfo() {
+        for ((sn, cb) in checkBoxes) {
+            val state = when {
+                sn in failed -> "refused"
+                sn in registered -> "${readings[sn] ?: "-"}  (${eventCounts[sn] ?: 0} ev)"
+                else -> "off"
+            }
+            cb.text = "${sn.name} [${sn.stringType.substringAfterLast('.')}]  $state"
+        }
+        val p = proximity
+        infoText.text = (if (p == null) "No default proximity sensor.\n" else
+            "Default proximity: ${p.name} (${p.vendor}) max ${p.maximumRange} cm, ${p.power} mA\n") +
+            "Centre luma ${"%.2f".format(lastMean)}  red ${"%.2f".format(lastRed)}\n" +
+            "Manual exposure: ${if (manualSupported) "${manualExpNs / 1_000_000} ms, ISO $manualIso" else "not offered by this camera"}"
+    }
+
+    // ---------- sensors (emitters) ----------
 
     private fun setEmitter(on: Boolean) {
-        val p = proximity ?: run { emitterOn = false; refreshButtons(); return }
-        if (on && !emitterOn) {
-            sensorManager.registerListener(this, p, SensorManager.SENSOR_DELAY_FASTEST)
-        } else if (!on && emitterOn) {
-            sensorManager.unregisterListener(this, p)
+        val want: Set<Sensor> = if (on) selected.toSet() else emptySet()
+        for (sn in registered.toList()) if (sn !in want) {
+            sensorManager.unregisterListener(this, sn)
+            registered.remove(sn)
+        }
+        for (sn in want) if (sn !in registered) {
+            val ok = try {
+                sensorManager.registerListener(this, sn, SensorManager.SENSOR_DELAY_FASTEST)
+            } catch (e: Exception) { false }
+            if (ok) { registered.add(sn); failed.remove(sn) } else failed.add(sn)
         }
         emitterOn = on
         lastSwitchAt = SystemClock.uptimeMillis()
@@ -253,11 +342,35 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent) {
-        lastDistance = event.values[0]
-        proxEvents++
+        readings[event.sensor] = event.values.take(3).joinToString(" ") { "%.1f".format(it) }
+        eventCounts[event.sensor] = (eventCounts[event.sensor] ?: 0) + 1
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+    // ---------- luminator ----------
+
+    private fun setLuminator(on: Boolean) {
+        luminatorOn = on
+        luminator.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) previewView.visibility = View.INVISIBLE
+        applyBrightness()
+        lastSwitchAt = SystemClock.uptimeMillis()
+        refreshButtons()
+    }
+
+    /** Full panel brightness while the luminator mode is in use; black pixels stay off. */
+    private fun applyBrightness() {
+        val lumMode = luminatorOn || (abRunning && abSource == Source.LUMINATOR)
+        window.attributes = window.attributes.apply {
+            screenBrightness = when {
+                lumMode -> 1f
+                blackout -> 0.01f
+                else -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+        }
+        previewView.visibility = if (blackout || lumMode) View.INVISIBLE else View.VISIBLE
+    }
 
     // ---------- camera ----------
 
@@ -345,12 +458,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun setBlackout(on: Boolean) {
         // The screen itself lights your face. Dark mode hides the live preview and dims the
-        // panel so the only light change between A and B is the proximity emitter.
+        // panel so the only light change between A and B is the thing under test.
         blackout = on
-        previewView.visibility = if (on) View.INVISIBLE else View.VISIBLE
-        window.attributes = window.attributes.apply {
-            screenBrightness = if (on) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-        }
+        applyBrightness()
         refreshButtons()
     }
 
@@ -386,7 +496,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             lastMean = mean
             lastRed = red
             val now = SystemClock.uptimeMillis()
-            val on = emitterOn
+            val on = if (abSource == Source.LUMINATOR && abRunning) luminatorOn else emitterOn
 
             // Boosted view: 160 px wide crop, contrast stretched around the mean.
             val bw = 160
@@ -421,17 +531,23 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     // ---------- A/B test ----------
 
-    private fun startAb() {
-        if (proximity == null) {
-            resultText.text = "This phone exposes no proximity sensor to apps: nothing to test."
+    private fun setSource(on: Boolean) =
+        if (abSource == Source.LUMINATOR) setLuminator(on) else setEmitter(on)
+
+    private fun startAb(source: Source, halfCycles: Int, done: (String) -> Unit) {
+        if (source == Source.SENSORS && selected.isEmpty()) {
+            done("No sensors selected.")
             return
         }
         samples.clear()
+        abSource = source
+        abDone = done
         applyExposure(if (manualSupported) Exposure.MANUAL_MAX else Exposure.LOCKED)
         abRunning = true
-        abSwitchesLeft = AB_HALF_CYCLES
-        setEmitter(true)
-        resultText.text = "A/B running: keep still. Emitter toggles every ${HALF_CYCLE_MS / 1000.0} s."
+        abSwitchesLeft = halfCycles
+        applyBrightness()
+        setSource(true)
+        if (!sweeping) resultText.text = "A/B running (${if (source == Source.LUMINATOR) "luminator" else "${selected.size} sensor(s)"}): keep still."
         refreshButtons()
         ui.postDelayed(abTick, HALF_CYCLE_MS)
     }
@@ -441,7 +557,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (!abRunning) return
             abSwitchesLeft--
             if (abSwitchesLeft <= 0) { stopAb(report = true); return }
-            setEmitter(!emitterOn)
+            setSource(!(if (abSource == Source.LUMINATOR) luminatorOn else emitterOn))
             ui.postDelayed(this, HALF_CYCLE_MS)
         }
     }
@@ -450,10 +566,72 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (!abRunning) return
         abRunning = false
         ui.removeCallbacks(abTick)
-        setEmitter(true)
+        val source = abSource
+        if (source == Source.LUMINATOR) setLuminator(false) else setEmitter(true)
+        abSource = Source.SENSORS
         applyExposure(Exposure.AUTO)
+        applyBrightness()
         refreshButtons()
-        if (report) resultText.text = verdict()
+        val cb = abDone
+        abDone = null
+        if (report) cb?.invoke(verdict())
+    }
+
+    private fun cancelAll() {
+        val wasSweeping = sweeping
+        sweeping = false
+        sweepQueue.clear()
+        stopAb(report = false)
+        if (wasSweeping) restoreSelection()
+        resultText.text = "Stopped."
+        refreshButtons()
+    }
+
+    private fun showResult(text: String) {
+        resultText.text = text
+    }
+
+    // Runs a shorter A/B on each sensor alone, one after another.
+    private fun startSweep() {
+        if (candidates.isEmpty()) { resultText.text = "No sensors to test."; return }
+        sweepRestore = selected.toSet()
+        sweepQueue = ArrayDeque(candidates)
+        sweepLines.clear()
+        sweeping = true
+        refreshButtons()
+        nextSweep()
+    }
+
+    private fun nextSweep() {
+        if (!sweeping) return
+        val sn = sweepQueue.removeFirstOrNull()
+        if (sn == null) {
+            sweeping = false
+            restoreSelection()
+            resultText.text = "Per-sensor sweep (YES needs z > 4, delta > 0.5):\n" + sweepLines.joinToString("\n")
+            refreshButtons()
+            return
+        }
+        selected.clear(); selected.add(sn); syncChecks()
+        resultText.text = "Sweep ${candidates.size - sweepQueue.size}/${candidates.size}: ${sn.name}\n" +
+            sweepLines.joinToString("\n")
+        startAb(Source.SENSORS, SWEEP_HALF_CYCLES) { v ->
+            val first = v.lineSequence().first()
+            val tag = when {
+                sn in failed -> "REFUSED (app not allowed to use it)"
+                first.startsWith("YES") -> "YES"
+                first.startsWith("NO") -> "NO"
+                else -> first.take(30)
+            }
+            val nums = v.lines().drop(1).take(2).joinToString(" | ") { it.trim() }
+            sweepLines.add("${sn.name}: $tag  $nums")
+            ui.postDelayed({ nextSweep() }, 500)
+        }
+    }
+
+    private fun restoreSelection() {
+        selected.clear(); selected.addAll(sweepRestore); syncChecks()
+        if (emitterOn) setEmitter(true)
     }
 
     private fun verdict(): String {
@@ -477,7 +655,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val red = cmp("red ", onS.map { it.red }, offS.map { it.red })
         val seen = listOf(luma, red).any { it.delta > 0.5 && it.z > 4 }
         val head = when {
-            seen -> "YES: the camera sees extra light while the emitter runs."
+            seen -> "YES: the camera sees extra light while it is on."
             listOf(luma, red).any { abs(it.z) > 4 && it.delta < 0 } -> "Inconclusive: darker with emitter on (drift or movement)."
             else -> "NO: no measurable IR. The IR-cut filter blocks it, or the pulses are too short."
         }
@@ -491,6 +669,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     companion object {
         private const val HALF_CYCLE_MS = 1500L
         private const val AB_HALF_CYCLES = 20 // 20 x 1.5 s = 30 s
+        private const val SWEEP_HALF_CYCLES = 8 // 12 s per sensor
         private const val SETTLE_MS = 400L
     }
 }

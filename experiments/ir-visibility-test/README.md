@@ -13,6 +13,18 @@ Galaxy S23+: **can the front camera see the proximity sensor's own infrared ligh
   "YES" needs z > 4 and a gap above 0.5 brightness levels.
 - **Dark screen** hides the preview and dims the panel so the display doesn't light your face.
 
+## v0.3 additions
+- **Every light/proximity sensor** the phone exposes (Samsung lists several: light streams, WideIR,
+  palm and touch proximity, and more) shows in a checklist with its live reading. **All sensors**
+  turns them all on together. **Test each sensor** runs a 12 s A/B on each one alone and lists YES/NO per sensor.
+- **Long manual exposure** (up to 100 ms at max ISO) during A/B, and the **red channel** is measured too,
+  since IR that leaks past the filter shows mostly in red.
+- **Luminator**: a small white square under the front camera at full window brightness, with the rest of
+  the screen black (OLED black pixels are off). **A/B luminator** measures how much it lights your face.
+  Apps can set full brightness, but not Samsung's outdoor high-brightness boost (that needs the light sensor
+  to trigger it).
+- **Copy result** copies the result and readings so they can be pasted.
+
 ## What it cannot do
 - The proximity sensor reports distance only; it produces no image.
 - Most phone cameras have an IR-cut filter, and proximity emitters (~940 nm) fire very short pulses,
