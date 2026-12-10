@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="luminator_description">Lock screen luminator: when the screen wakes while locked, shows a small white square under the front camera at full brightness so face unlock can see you in the dark. It reads nothing on screen and does not unlock anything.</string>
+</resources>

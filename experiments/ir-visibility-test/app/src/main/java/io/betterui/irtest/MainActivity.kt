@@ -257,10 +257,21 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         abLumBtn = button("A/B luminator") { if (abRunning) cancelAll() else startAb(Source.LUMINATOR, AB_HALF_CYCLES) { showResult(it) } }
         blackoutBtn = button("Dark screen") { setBlackout(!blackout) }
         copyBtn = button("Copy result") { copyResult() }
+        val lockLumBtn = button("Lock screen luminator: setup") {
+            startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        val lockLumToggle = button("") {}
+        fun lockText() = "Lock luminator: " + if (LuminatorService.enabled(this)) "ON" else "OFF"
+        lockLumToggle.text = lockText()
+        lockLumToggle.setOnClickListener {
+            LuminatorService.setEnabled(this, !LuminatorService.enabled(this))
+            lockLumToggle.text = lockText()
+        }
         column.addView(row(emitterBtn, lockBtn))
         column.addView(row(abBtn, sweepBtn))
         column.addView(row(luminatorBtn, abLumBtn))
         column.addView(row(blackoutBtn, copyBtn))
+        column.addView(row(lockLumBtn, lockLumToggle))
         root.addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.TOP))
         setContentView(root)
 

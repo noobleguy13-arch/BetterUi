@@ -25,6 +25,14 @@ Galaxy S23+: **can the front camera see the proximity sensor's own infrared ligh
   to trigger it).
 - **Copy result** copies the result and readings so they can be pasted.
 
+## v0.4: lock screen luminator
+An accessibility service (Settings > Accessibility > Installed apps > IR Test lock screen luminator).
+When the screen wakes while locked, it dims the screen to 85% black and shows a white square under the
+front camera at full brightness for up to 4 s, so Samsung's own face unlock can see you in the dark.
+It hides on unlock or screen off. No face matching or unlock code: Samsung's face recognition does that.
+It uses an overlay rather than a show-when-locked activity, because an activity covers the lock screen
+and face unlock doesn't run while it is covered.
+
 ## What it cannot do
 - The proximity sensor reports distance only; it produces no image.
 - Most phone cameras have an IR-cut filter, and proximity emitters (~940 nm) fire very short pulses,
