@@ -286,6 +286,7 @@ class SetupActivity : Activity() {
         card(list) {
             nav(it, "Super wallpaper", if (SuperWallpaperService.videoFile(this).exists()) "Your video, lock to home" else "A live wallpaper from your own video", Icons.IMAGE) { open(::superPage) }
             nav(it, "Fullscreen AOD (beta)", if (prefs.getBoolean(Prefs.AOD_ENABLED, false)) "On" else "A picture of yours on Always On Display", Glyphs.MOON) { open(::aodPage) }
+            nav(it, "Standby", standbyLabel(), Glyphs.TIMER) { open(::standbyPage) }
             nav(it, "Unlock animation", unlockLabel(), Icons.LOCK_OPEN) { open(::unlockPage) }
         }
         card(list) {
@@ -726,6 +727,91 @@ class SetupActivity : Activity() {
         return scroll(list)
     }
 
+    private fun standbyLabel() = when {
+        !prefs.getBoolean(Prefs.STANDBY_ON, false) -> "A clock with a calendar or widget, for the bedside or desk"
+        else -> standbyWhen.first { it.first == (prefs.getString(Prefs.STANDBY_WHEN, null) ?: Prefs.STANDBY_BOTH) }.second
+    }
+
+    private val standbyWhen get() = listOf(
+        Prefs.STANDBY_BOTH to "Charging and standing on its side",
+        Prefs.STANDBY_CHARGING to "Whenever it charges",
+        Prefs.STANDBY_TILT to "Whenever it stands on its side",
+    )
+
+    private fun widgetName(): String? {
+        val id = prefs.getInt(Prefs.STANDBY_WIDGET_ID, 0)
+        return runCatching { android.appwidget.AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.loadLabel(packageManager) }.getOrNull()
+    }
+
+    private fun standbyPage(): View {
+        val list = pageList()
+        titleBar(list, "Standby")
+        card(list) {
+            switch(it, "Standby", "When the screen goes off, a dim clock takes over. Tap it to close", Prefs.STANDBY_ON, false)
+            choice(it, "Show it", Prefs.STANDBY_WHEN, Prefs.STANDBY_BOTH, standbyWhen)
+        }
+        card(list) {
+            choice(
+                it, "Beside the clock", Prefs.STANDBY_SIDE, Prefs.STANDBY_CALENDAR,
+                listOf(Prefs.STANDBY_CALENDAR to "Calendar", Prefs.STANDBY_WIDGET to "A widget of yours", Prefs.STANDBY_NOTHING to "Nothing, only the clock"),
+            )
+            if (prefs.getString(Prefs.STANDBY_SIDE, Prefs.STANDBY_CALENDAR) == Prefs.STANDBY_WIDGET) {
+                nav(it, "Widget", widgetName() ?: "None yet. Tap to choose one") { pickWidget() }
+            }
+            slider(it, "Brightness", Prefs.STANDBY_BRIGHTNESS, 20, 1, 100, "%", "Night", "Bright")
+            if (prefs.getString(Prefs.STANDBY_WHEN, Prefs.STANDBY_BOTH) == Prefs.STANDBY_TILT) {
+                slider(it, "On battery, turn off after", Prefs.STANDBY_BATTERY_MIN, 10, 1, 120, " min")
+            }
+        }
+        card(list) {
+            button(it, "Preview") { startActivity(Intent(this, StandbyActivity::class.java).putExtra(StandbyActivity.EXTRA_PREVIEW, true)) }
+        }
+        tip(
+            list,
+            "Standby keeps the screen on, very dim. It isn't part of Always On Display: that freezes on one picture, so a clock there would stop. " +
+                "Everything moves a few pixels each minute against burn-in. The power button sends it away until you unlock the phone or plug it in again.",
+        )
+        return scroll(list)
+    }
+
+    private val widgetHost by lazy { android.appwidget.AppWidgetHost(this, StandbyActivity.HOST_ID) }
+    /** The id handed to the system's widget picker, until it answers. */
+    private var pendingWidget = 0
+
+    /** The system's own picker: it also grants us the right to show the chosen widget. */
+    private fun pickWidget() {
+        pendingWidget = widgetHost.allocateAppWidgetId()
+        val i = Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_PICK)
+            .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidget)
+        runCatching { startActivityForResult(i, REQUEST_WIDGET) }.onFailure {
+            widgetHost.deleteAppWidgetId(pendingWidget)
+            pendingWidget = 0
+            android.widget.Toast.makeText(this, "This phone has no widget picker for apps", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun onWidgetResult(requestCode: Int, ok: Boolean, data: Intent?) {
+        val id = data?.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 0)?.takeIf { it != 0 } ?: pendingWidget
+        if (id == 0) return
+        val info = android.appwidget.AppWidgetManager.getInstance(this).getAppWidgetInfo(id)
+        if (!ok || info == null) {
+            widgetHost.deleteAppWidgetId(id)
+            pendingWidget = 0
+            return
+        }
+        if (requestCode == REQUEST_WIDGET && info.configure != null) {
+            pendingWidget = id
+            // Its own setup screen first. If it can't open, the widget is used as it is.
+            val asked = runCatching { widgetHost.startAppWidgetConfigureActivityForResult(this, id, 0, REQUEST_WIDGET_SETUP, null) }
+            if (asked.isSuccess) return
+        }
+        val old = prefs.getInt(Prefs.STANDBY_WIDGET_ID, 0)
+        if (old != 0 && old != id) widgetHost.deleteAppWidgetId(old)
+        prefs.edit().putInt(Prefs.STANDBY_WIDGET_ID, id).apply()
+        pendingWidget = 0
+        if (stack.isNotEmpty()) show(stack[stack.size - 1], 0)
+    }
+
     private fun superPage(): View {
         val list = pageList()
         titleBar(list, "Super wallpaper")
@@ -809,6 +895,10 @@ class SetupActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_WIDGET || requestCode == REQUEST_WIDGET_SETUP) {
+            onWidgetResult(requestCode, resultCode == RESULT_OK, data)
+            return
+        }
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         if (requestCode == REQUEST_VORTEX_BG) {
@@ -1607,5 +1697,7 @@ class SetupActivity : Activity() {
         const val REQUEST_SUPER_VIDEO = 42
         const val REQUEST_APP_BG = 43
         const val REQUEST_VORTEX_BG = 44
+        const val REQUEST_WIDGET = 45
+        const val REQUEST_WIDGET_SETUP = 46
     }
 }

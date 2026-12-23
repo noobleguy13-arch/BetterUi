@@ -17,6 +17,7 @@ object Changelog {
             title = "December 2026",
             added = listOf(
                 "Shake for flashlight: two quick chops turn the torch on or off. Turn it on in Live events.",
+                "Standby: a dim clock with a calendar or your own widget, while charging, standing on its side, or both.",
                 "This page. It opens once after an update.",
             ),
             better = listOf(

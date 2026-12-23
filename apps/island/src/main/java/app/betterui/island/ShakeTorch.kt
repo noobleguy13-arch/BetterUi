@@ -27,6 +27,7 @@ class ShakeTorch(private val service: IslandAccessibilityService) {
     private val prefs = Prefs.get(service)
     private val handler = Handler(Looper.getMainLooper())
     private val detector = ShakeDetector()
+    private val pocket = PocketCheck(sensors, handler)
     private var active: Sensor? = null
     private var wake: PowerManager.WakeLock? = null
 
@@ -81,8 +82,7 @@ class ShakeTorch(private val service: IslandAccessibilityService) {
     fun stop() {
         sensors.unregisterListener(listener)
         active = null
-        handler.removeCallbacks(giveUp)
-        endPocketCheck()
+        pocket.cancel()
         hold(false)
     }
 
@@ -102,7 +102,7 @@ class ShakeTorch(private val service: IslandAccessibilityService) {
         val light = service.flashlight ?: return
         // Turning off always works. Turning on with the screen off first makes sure the phone
         // isn't in a pocket, where the light would burn unseen.
-        if (light.isOn || power.isInteractive) fire() else pocketCheck()
+        if (light.isOn || power.isInteractive) fire() else pocket.ifClear { fire() }
     }
 
     private fun fire() {
@@ -110,36 +110,6 @@ class ShakeTorch(private val service: IslandAccessibilityService) {
             service.flashlight?.toggle()
             buzz()
         }
-    }
-
-    private var pocket: SensorEventListener? = null
-    private val giveUp = Runnable {
-        // No answer from the proximity sensor: don't refuse the light over it.
-        endPocketCheck()
-        fire()
-    }
-
-    private fun pocketCheck() {
-        if (pocket != null) return
-        val prox = sensors.getDefaultSensor(Sensor.TYPE_PROXIMITY) ?: return fire()
-        val l = object : SensorEventListener {
-            override fun onAccuracyChanged(s: Sensor, accuracy: Int) = Unit
-            override fun onSensorChanged(e: SensorEvent) {
-                if (pocket !== this) return
-                handler.removeCallbacks(giveUp)
-                endPocketCheck()
-                val near = e.values[0] < minOf(prox.maximumRange, 5f)
-                if (!near) fire()
-            }
-        }
-        pocket = l
-        handler.postDelayed(giveUp, 400L)
-        sensors.registerListener(l, prox, SensorManager.SENSOR_DELAY_FASTEST, handler)
-    }
-
-    private fun endPocketCheck() {
-        pocket?.let { sensors.unregisterListener(it) }
-        pocket = null
     }
 
     private fun buzz() {

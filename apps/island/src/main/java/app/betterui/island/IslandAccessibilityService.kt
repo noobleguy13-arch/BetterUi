@@ -124,6 +124,9 @@ class IslandAccessibilityService : AccessibilityService() {
         if (keys.isEmpty() || keys.any { it.startsWith("shake_") || it == Prefs.MASTER }) {
             CoreLog.guard(this, "shake") { shake?.refresh() }
         }
+        if (keys.isEmpty() || keys.any { it.startsWith("standby_") || it == Prefs.MASTER }) {
+            CoreLog.guard(this, "standby") { standby?.refresh() }
+        }
         CoreLog.guard(this, "settings") {
             island?.applyConfig(prefs)
             if (keys.isEmpty() || Prefs.ISLAND_STYLE in keys) routeLive()
@@ -199,6 +202,7 @@ class IslandAccessibilityService : AccessibilityService() {
             }
         }
         CoreLog.guard(this, "shake") { shake = ShakeTorch(this).also { it.refresh() } }
+        CoreLog.guard(this, "standby") { standby = StandbyControl(this).also { it.start() } }
         Hub.onPosted(recPosted)
         Hub.onRemoved(recRemoved)
     }
@@ -222,6 +226,10 @@ class IslandAccessibilityService : AccessibilityService() {
     }
 
     private var shake: ShakeTorch? = null
+
+    /** Shows and hides the standby screen. */
+    var standby: StandbyControl? = null
+        private set
 
     var flashlight: FlashlightIsland? = null
         private set
@@ -288,6 +296,8 @@ class IslandAccessibilityService : AccessibilityService() {
         // Each step on its own: one failing must not leave the rest (windows, receivers) behind.
         runCatching { aodOverlay?.stop() }
         aodOverlay = null
+        runCatching { standby?.stop() }
+        standby = null
         runCatching { shake?.stop() }
         shake = null
         runCatching { flashlight?.stop() }
