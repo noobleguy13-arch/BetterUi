@@ -31,6 +31,7 @@ object Changelog {
             ),
             fixed = listOf(
                 "The torch now fades out as well as in.",
+                "The Liquid glass player switch works right away, and turning it off also ends the screen capture.",
                 "Opening two pages quickly no longer leaves one stuck underneath.",
             ),
         ),

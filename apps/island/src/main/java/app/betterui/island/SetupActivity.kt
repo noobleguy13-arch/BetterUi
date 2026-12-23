@@ -65,6 +65,7 @@ class SetupActivity : Activity() {
         pages = FrameLayout(this)
         host.addView(pages, FrameLayout.LayoutParams(-1, -1))
         setContentView(host)
+        CaptureHub.addStateListener(captureListener)
         // The welcome tour shows on the very first start only.
         open(if (prefs.getBoolean(Prefs.WELCOME_DONE, false)) ::mainPage else ::welcomePage, animate = false)
         if (savedInstanceState == null) {
@@ -103,7 +104,16 @@ class SetupActivity : Activity() {
         }
     }
 
+    /** The capture starts a moment after its prompt closes, when this page has already come back. */
+    private val captureListener: () -> Unit = { refreshPage() }
+
+    /** Rebuilds the page on show in place, when something it shows has changed. */
+    private fun refreshPage() {
+        if (stack.isNotEmpty() && !isDestroyed) show(stack[stack.size - 1], 0)
+    }
+
     override fun onDestroy() {
+        CaptureHub.removeStateListener(captureListener)
         if (Build.VERSION.SDK_INT >= 33 && backRegistered) {
             runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backCallback as android.window.OnBackInvokedCallback) }
         }
@@ -277,7 +287,7 @@ class SetupActivity : Activity() {
 
         // Master switch, first thing on the page.
         card(list) {
-            switch(it, "BetterUI Core", if (Prefs.master(prefs)) "On. Turn off to pause every feature at once" else "Everything is off. Turn on to bring your settings back", Prefs.MASTER, true)
+            switch(it, "BetterUI Core", if (Prefs.master(prefs)) "On. Turn off to pause every feature at once" else "Everything is off. Turn on to bring your settings back", Prefs.MASTER, true) { }
         }
         val missing = permissions().count { !it.second }
         if (missing > 0) {
@@ -1155,7 +1165,11 @@ class SetupActivity : Activity() {
         }
         caption(list, "Open island design")
         card(list) {
-            switch(it, "Liquid glass player", "The open island shows the screen behind it, frosted and bent at the edges", Prefs.ISLAND_GLASS, true)
+            switch(it, "Liquid glass player", "The open island shows the screen behind it, frosted and bent at the edges", Prefs.ISLAND_GLASS, true) { on ->
+                // Glass needs the capture, and the capture is only there for the glass.
+                if (!on && CaptureHub.running) CaptureService.stop(this)
+                if (on && !CaptureHub.running) startGlass()
+            }
             if (prefs.getBoolean(Prefs.ISLAND_GLASS, true)) {
                 choice(
                     it, "Glass on", Prefs.ISLAND_GLASS_WHERE, Prefs.GLASS_OPEN,
@@ -1172,7 +1186,7 @@ class SetupActivity : Activity() {
         if (prefs.getBoolean(Prefs.ISLAND_GLASS, true)) glassPreviewCard(list, GlassPreview.Shape.OPEN)
         tip(
             list,
-            "Liquid glass needs Android's screen capture to see what's behind the island: tap Start liquid glass. " +
+            "Liquid glass needs Android's screen capture to see what's behind the island, so turning it on opens Android's prompt. " +
                 "Android asks each time it starts, shows its recording icon, and stops it when the phone locks; until it runs, the open island is solid black. " +
                 "Nothing is saved or sent. The punches and the small pill always stay pure black, so they read as part of the camera.",
         )
@@ -1570,10 +1584,19 @@ class SetupActivity : Activity() {
         card.addView(row)
     }
 
-    private fun switch(card: LinearLayout, title: String, summary: String?, key: String, def: Boolean) {
+    /** [then] runs after the change; the page is then rebuilt, for switches that other rows depend on. */
+    private fun switch(card: LinearLayout, title: String, summary: String?, key: String, def: Boolean, then: ((Boolean) -> Unit)? = null) {
         val sw = OneUiSwitch(this).apply {
             setInitial(prefs.getBoolean(key, def))
-            onChange = { prefs.edit().putBoolean(key, it).apply() }
+            onChange = { on ->
+                prefs.edit().putBoolean(key, on).apply()
+                if (then != null) {
+                    then(on)
+                    // Once the knob has slid over; not if the user has left the page by then.
+                    val page = current
+                    postDelayed({ if (current === page) refreshPage() }, 260L)
+                }
+            }
         }
         val row = rowBox { sw.toggle() }
         row.addView(titles(title, summary), LinearLayout.LayoutParams(0, -2, 1f))
@@ -1718,18 +1741,20 @@ class SetupActivity : Activity() {
         if (CaptureHub.running) {
             button(card, "Stop liquid glass") {
                 CaptureService.stop(this)
-                card.postDelayed({ show(stack[stack.size - 1], 0) }, 300)
             }
         } else {
-            button(card, "Start liquid glass") {
-                if (Build.VERSION.SDK_INT >= 33 &&
-                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                ) {
-                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 3)
-                }
-                startActivity(Intent(this, CaptureConsentActivity::class.java))
-            }
+            button(card, "Start liquid glass") { startGlass() }
         }
+    }
+
+    /** Android's own prompt for the capture; the page follows once it really runs. */
+    private fun startGlass() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 3)
+        }
+        startActivity(Intent(this, CaptureConsentActivity::class.java))
     }
 
     /** A live island that moves with the current settings. */
