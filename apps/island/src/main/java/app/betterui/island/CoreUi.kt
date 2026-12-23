@@ -49,7 +49,7 @@ object CoreUi {
 }
 
 /**
- * The app's background, chosen in Customize: Night (dark with a soft light in the accent colour
+ * The app's background, chosen in Customize: Smoke (the default, see [SmokeScene]), Night (dark with a soft light in the accent colour
  * and a fine dot grid the glass can bend), Aurora (slow colour light), Black, or the user's own
  * picture. It also hands a small copy of itself to [AppGlass] for the glass cards.
  */
@@ -120,6 +120,10 @@ class GlassBackdrop(context: Context) : View(context) {
         val accent = AppTheme.accent.color
         when (AppTheme.background) {
             AppTheme.BG_BLACK -> canvas.drawColor(OneUi.BG)
+            AppTheme.BG_SMOKE -> {
+                dst.set(0f, 0f, w, h)
+                canvas.drawBitmap(SmokeScene.bitmap(), null, dst, bmpPaint)
+            }
             AppTheme.BG_SILK -> paintSilk(canvas, w, h)
             AppTheme.BG_BOKEH -> paintBokeh(canvas, w, h)
             AppTheme.BG_AURORA -> {
@@ -178,7 +182,7 @@ class GlassBackdrop(context: Context) : View(context) {
     private val fold = android.graphics.Path()
 
     /**
-     * Silk (the default): broad folds of cloth in one hue, the accent's, lit from the upper left
+     * Silk: broad folds of cloth in one hue, the accent's, lit from the upper left
      * and falling into near black. The light stays high on the page, behind the title; under the
      * text it is quiet. The folds' long edges are what the glass cards bend.
      */

@@ -32,7 +32,7 @@ object Changelog {
                 "The cover and the meter fly from the pill into the player, songs slide the way you skip, and buttons react.",
                 "Side punches and the record settle quickly. Raise Bounciness in Motion for more wobble.",
                 "Pages, rows and switches in this app spring too.",
-                "A cleaner app: clearer cards and grouping, and a new Silk background in your accent colour.",
+                "A cleaner app: clearer cards and grouping, and two new backgrounds: Smoke, the new default, and Silk in your accent colour.",
             ),
             fixed = listOf(
                 "The torch now fades out as well as in.",
