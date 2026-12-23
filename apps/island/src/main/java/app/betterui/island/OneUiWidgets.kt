@@ -43,25 +43,44 @@ class OneUiSwitch(context: Context) : View(context) {
     private var pos = 0f
     var onChange: ((Boolean) -> Unit)? = null
 
+    // One spring for the thumb: a quick on-off-on turns it around mid-way. Each flip used to start
+    // its own animation, and two of them fought over the thumb.
+    private val thumb = androidx.dynamicanimation.animation.SpringAnimation(
+        androidx.dynamicanimation.animation.FloatValueHolder(),
+    ).apply {
+        spring = androidx.dynamicanimation.animation.SpringForce().apply {
+            stiffness = Motion.stiffness(0.3f)
+            dampingRatio = Motion.dampingRatio(0.12f)
+        }
+        minimumVisibleChange = 0.002f
+        addUpdateListener { _, value, _ ->
+            pos = value.coerceIn(0f, 1f)
+            invalidate()
+        }
+    }
+
     var checked = false
         set(v) {
             if (field == v) return
             field = v
-            ValueAnimator.ofFloat(pos, if (v) 1f else 0f).apply {
-                duration = 220
-                interpolator = OneUi.EASE
-                addUpdateListener {
-                    pos = it.animatedValue as Float
-                    invalidate()
-                }
-                start()
+            val to = if (v) 1f else 0f
+            if (settled || !ValueAnimator.areAnimatorsEnabled()) {
+                thumb.cancel()
+                pos = to
+                invalidate()
+            } else {
+                if (!thumb.isRunning) thumb.setStartValue(pos)
+                thumb.animateToFinalPosition(to)
             }
         }
 
+    /** While set, [checked] moves the thumb at once (a page opening isn't the user flipping it). */
+    private var settled = false
+
     fun setInitial(v: Boolean) {
+        settled = true
         checked = v
-        pos = if (v) 1f else 0f
-        invalidate()
+        settled = false
     }
 
     init {

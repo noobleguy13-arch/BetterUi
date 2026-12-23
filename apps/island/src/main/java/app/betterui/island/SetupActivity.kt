@@ -27,6 +27,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.dynamicanimation.animation.DynamicAnimation
 
 /**
  * BetterUI Core's settings, laid out like One UI's Settings app (SETTINGS_UI and
@@ -40,6 +41,8 @@ class SetupActivity : Activity() {
     private lateinit var host: FrameLayout
     /** Pages live here, over the glass backdrop. */
     private lateinit var pages: FrameLayout
+    /** The page on show; others in [pages] are on their way out. */
+    private var current: View? = null
     private val stack = ArrayList<() -> View>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,7 +74,7 @@ class SetupActivity : Activity() {
             splash = SplashView(this) {
                 host.removeView(splash)
                 pages.alpha = 1f
-                pages.getChildAt(0)?.let { enter(it, 1) }
+                current?.let { enter(it, 1) }
             }
             host.addView(splash, FrameLayout.LayoutParams(-1, -1))
         }
@@ -107,11 +110,7 @@ class SetupActivity : Activity() {
     private fun enter(page: View, dir: Int) {
         val list = ((page as? ScrollView)?.getChildAt(0) as? LinearLayout) ?: return
         for (i in 0 until list.childCount) {
-            val c = list.getChildAt(i)
-            c.alpha = 0f
-            c.translationY = 28f * dp
-            c.animate().alpha(1f).translationY(0f).setStartDelay(40L + i * 35L).setDuration(420)
-                .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0.9f, 0.1f, 1f)).start()
+            Motion.rise(list.getChildAt(i), i, 28f * dp)
         }
     }
 
@@ -193,11 +192,15 @@ class SetupActivity : Activity() {
 
     private fun show(page: () -> View, dir: Int) {
         syncBack()
-        val old = if (pages.childCount > 0) pages.getChildAt(0) else null
+        // The page on show, not one still on its way out: opening a second page quickly used to
+        // pick the leaving one and leave the page in between stuck underneath.
+        val old = current?.takeIf { it.parent === pages }
         buildingPunchPage = false
         val v = page()
         setCalibrating(buildingPunchPage)
-        pages.addView(v, FrameLayout.LayoutParams(-1, -1))
+        current = v
+        // Going back, the page underneath is uncovered; going forward, the new one lands on top.
+        pages.addView(v, if (dir < 0) 0 else -1, FrameLayout.LayoutParams(-1, -1))
         if (old != null) {
             if (dir == 0) {
                 // Keep the scroll position when refreshing in place.
@@ -205,12 +208,24 @@ class SetupActivity : Activity() {
                 (v as? ScrollView)?.post { v.scrollTo(0, oldScroll) }
                 pages.removeView(old)
             } else {
+                // One path, both ways: sub-pages live to the right, the page below sits a little
+                // back and to the left. Back retraces exactly what forward did.
+                val over = 96f * dp
+                val under = -36f * dp
+                val depth = 0.95f
                 v.alpha = 0f
-                v.translationX = dir * 80f * dp
-                v.animate().alpha(1f).translationX(0f).setDuration(360).setInterpolator(android.view.animation.PathInterpolator(0.2f, 0.9f, 0.1f, 1f)).start()
+                v.translationX = if (dir > 0) over else under
+                if (dir < 0) { v.scaleX = depth; v.scaleY = depth }
+                Motion.spring(v, DynamicAnimation.ALPHA, 1f, 0.28f)
+                Motion.spring(v, DynamicAnimation.TRANSLATION_X, 0f, 0.42f)
+                Motion.spring(v, DynamicAnimation.SCALE_X, 1f, 0.42f)
+                Motion.spring(v, DynamicAnimation.SCALE_Y, 1f, 0.42f)
                 if (dir > 0) enter(v, dir)
-                old.animate().alpha(0f).translationX(-dir * 50f * dp).scaleX(0.96f).scaleY(0.96f).setDuration(240).setInterpolator(OneUi.EASE)
-                    .withEndAction { pages.removeView(old) }.start()
+                val s = if (dir > 0) depth else 1f
+                Motion.spring(old, DynamicAnimation.TRANSLATION_X, if (dir > 0) under else over, 0.42f)
+                Motion.spring(old, DynamicAnimation.SCALE_X, s, 0.42f)
+                Motion.spring(old, DynamicAnimation.SCALE_Y, s, 0.42f)
+                Motion.spring(old, DynamicAnimation.ALPHA, 0f, 0.24f) { pages.removeView(old) }
             }
         }
     }
@@ -518,14 +533,11 @@ class SetupActivity : Activity() {
             val open = body.visibility != View.VISIBLE
             if (open) expanded += title else expanded -= title
             body.visibility = if (open) View.VISIBLE else View.GONE
-            arrow.animate().rotation(if (open) 90f else 0f).setDuration(220).start()
+            Motion.spring(arrow, DynamicAnimation.ROTATION, if (open) 90f else 0f, 0.35f, 0.15f)
             if (open) {
                 for (i in 0 until body.childCount) {
                     val v = body.getChildAt(i)
-                    v.alpha = 0f
-                    v.translationY = 14f * dp
-                    v.animate().alpha(1f).translationY(0f).setStartDelay(30L + i * 45L).setDuration(320)
-                        .setInterpolator(android.view.animation.PathInterpolator(0.2f, 0.9f, 0.1f, 1f)).start()
+                    Motion.rise(v, i, 14f * dp)
                 }
             }
         }
@@ -1166,33 +1178,17 @@ class SetupActivity : Activity() {
                 GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = AppTheme.radius * dp },
             )
             setOnClickListener { onClick() }
-            // A small press-in, like glass giving under the finger.
-            stateListAnimator = android.animation.StateListAnimator().apply {
-                val ease = android.view.animation.PathInterpolator(0.2f, 0.9f, 0.1f, 1f)
-                addState(
-                    intArrayOf(android.R.attr.state_pressed),
-                    android.animation.AnimatorSet().apply {
-                        playTogether(
-                            android.animation.ObjectAnimator.ofFloat(this@row, View.SCALE_X, 0.97f),
-                            android.animation.ObjectAnimator.ofFloat(this@row, View.SCALE_Y, 0.97f),
-                        )
-                        duration = 120
-                        interpolator = ease
-                    },
-                )
-                addState(
-                    intArrayOf(),
-                    android.animation.AnimatorSet().apply {
-                        playTogether(
-                            android.animation.ObjectAnimator.ofFloat(this@row, View.SCALE_X, 1f),
-                            android.animation.ObjectAnimator.ofFloat(this@row, View.SCALE_Y, 1f),
-                        )
-                        duration = 260
-                        interpolator = android.view.animation.OvershootInterpolator(2f)
-                    },
-                )
-            }
+            pressIn(this)
         }
+    }
+
+    /**
+     * A small press-in, like glass giving under the finger. It springs, so a tap shorter than the
+     * press-in still dips and comes back in one movement.
+     */
+    private fun pressIn(v: View) {
+        v.stateListAnimator = null
+        v.setOnTouchListener(PressSpring())
     }
 
     private fun titles(title: String, summary: String?): LinearLayout = LinearLayout(this).apply {
@@ -1531,8 +1527,9 @@ class SetupActivity : Activity() {
             box.scaleX = 0.9f
             box.scaleY = 0.9f
             box.alpha = 0f
-            box.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(320)
-                .setInterpolator(android.view.animation.OvershootInterpolator(1.4f)).start()
+            Motion.spring(box, DynamicAnimation.SCALE_X, 1f, 0.38f, 0.2f)
+            Motion.spring(box, DynamicAnimation.SCALE_Y, 1f, 0.38f, 0.2f)
+            Motion.spring(box, DynamicAnimation.ALPHA, 1f, 0.25f)
             vibe(0)
             var left = secs
             val tick = object : Runnable {

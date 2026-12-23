@@ -41,10 +41,9 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
 
     private val dp = host.resources.displayMetrics.density
 
-    // Motion 2.0 (2026-12-06). Two spring sets, like the iOS island: opening is lively (width
-    // overshoots, height lands a touch later so it reads as one liquid shape), closing is tighter
-    // so it snaps home without wobbling around the camera. Values are stiffness / damping ratio;
-    // stiffness = (2 pi / response)^2, so 300 is a ~0.36 s response.
+    // Motion 3.0 (2026-12-23). Tuned in tuneSprings(): opening is lively (the height lands a touch
+    // after the width, so it reads as one liquid shape), closing is tighter so it snaps home
+    // without wobbling around the camera, and only a finger's throw gets a real overshoot.
     private val w = Spring(0f, stiffness = 300f, dampingRatio = 0.62f, epsilon = 0.3f)
     private val h = Spring(0f, stiffness = 340f, dampingRatio = 0.66f, epsilon = 0.3f)
     private val fade = Spring(0f, stiffness = 260f, dampingRatio = 1f, epsilon = 0.01f)
@@ -56,6 +55,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private var speedK = 1f
     private var dampingFn: (Float) -> Float = { it }
     private var opening = true
+    /** The motion under way was thrown by a finger: it may overshoot more. */
+    private var thrown = false
 
     private var live: IslandEvent? = null
     private var musicLive = false
@@ -193,14 +194,18 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
      * Swipe up: put it away. An open card folds; a pop-up goes; a live event (call, timer) hides
      * until it changes; music folds back to the side punches.
      */
-    fun dismiss() {
+    fun dismiss(byFinger: Boolean = false) {
         when {
             expanded -> { expanded = false; flash = null }
             flash != null -> flash = null
             live != null -> dismissedLive = live
-            else -> return
+            // Nothing to put away (music): settle back from wherever the finger left it.
+            else -> {
+                if (byFinger) retarget(byFinger = true)
+                return
+            }
         }
-        retarget()
+        retarget(byFinger)
     }
 
     private fun current(): Content? = flash?.let { Content.Event(it) }
@@ -214,13 +219,19 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     }
 
     private fun tuneSprings() {
+        val extra = if (thrown) 0.08f else 0f
         if (opening) {
-            w.stiffness = 300f * speedK; w.dampingRatio = dampingFn(0.62f)
-            h.stiffness = 250f * speedK; h.dampingRatio = dampingFn(0.72f)
+            tune(w, 0.38f, 0.30f + extra)
+            tune(h, 0.43f, 0.22f + extra)
         } else {
-            w.stiffness = 380f * speedK; w.dampingRatio = dampingFn(0.80f)
-            h.stiffness = 420f * speedK; h.dampingRatio = dampingFn(0.86f)
+            tune(w, 0.33f, 0.10f + extra)
+            tune(h, 0.30f, 0.05f + extra)
         }
+    }
+
+    private fun tune(s: Spring, response: Float, bounce: Float) {
+        s.stiffness = Motion.stiffness(response) * speedK
+        s.dampingRatio = dampingFn(Motion.dampingRatio(bounce))
     }
 
     /**
@@ -238,20 +249,24 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         else -> (a as Content.Event).e.key == (b as Content.Event).e.key
     }
 
-    fun retarget() {
+    fun retarget(byFinger: Boolean = false) {
         val c = current()
         if (c != shown && sameContent(c, shown)) {
             shown = c
         } else if (c != shown) {
             val was = shown
+            // Going back to what was just leaving (on, off, on): turn its fade around from where
+            // it is instead of starting it again from nothing.
+            val back = leaving
+            val resume = if (back != null && sameContent(back, c)) leave.value.coerceIn(0f, 1f) else 0f
             // The old content blurs out while the new one blurs in, instead of a hard cut.
             if (was != null && fade.value > 0.05f) {
                 leaving = was
                 leave.snapTo(fade.value)
                 leave.target = 0f
             }
-            fade.snapTo(0f)
-            pop.snapTo(0f)
+            fade.snapTo(resume)
+            pop.snapTo(resume)
             pop.target = 1f
             shown = c
             if ((was == null) != (c == null) || was is Content.Music != c is Content.Music) {
@@ -269,8 +284,9 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             fade.target = 1f
         }
         val grow = w.target * h.target >= w.value * h.value
-        if (grow != opening) {
+        if (grow != opening || byFinger != thrown) {
             opening = grow
+            thrown = byFinger
             tuneSprings()
         }
         if (w.value == 0f) {
@@ -397,12 +413,24 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private var downY = 0f
     private var velocity: VelocityTracker? = null
 
+    private companion object {
+        /** How long a flick coasts after the finger lifts, for guessing where it was headed. */
+        const val COAST_S = 0.1f
+    }
+
     /** Rubber band: follows 1:1 at first, then gets stiffer, like iOS overscroll. */
     private fun rubber(x: Float): Float {
         if (x == 0f) return 0f
         val lim = if (x > 0f) 90f * dp else compactH * 1.2f
         val a = abs(x)
         return Math.copySign(lim * (1f - 1f / (a * 0.55f / lim + 1f)), x)
+    }
+
+    /** How fast [rubber] moves per unit of finger at [x] (its derivative). */
+    private fun rubberSlope(x: Float): Float {
+        val lim = if (x >= 0f) 90f * dp else compactH * 1.2f
+        val q = abs(x) * 0.55f / lim + 1f
+        return 0.55f / (q * q)
     }
 
     /**
@@ -473,26 +501,32 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     /** Hands the pull to the springs (no jump: the stretch becomes their start) and decides. */
     private fun release(vy: Float) {
         val rp = rubber(pull)
+        // The pill moves at the finger's speed through the rubber band, so that is the speed the
+        // springs take over: no kick and no stall at the moment of letting go.
+        val v = vy.coerceIn(-6000f * dp, 6000f * dp) * rubberSlope(pull)
+        // Where the flick would have coasted to decides, not where the finger happened to lift.
+        val landing = pull + vy * COAST_S
         pull = 0f
         if (rp >= 0f) {
             h.value += rp
+            h.velocity += v
         } else {
             val k = (1f + rp / (compactH * 3f)).coerceAtLeast(0.7f)
+            w.velocity += w.value * v / (compactH * 3f)
+            h.velocity += h.value * v / (compactH * 3f)
             w.value *= k
             h.value *= k
         }
-        // The flick's speed carries into the spring, so a hard flick lands with more bounce.
-        h.velocity += vy * 0.35f
         val c = shown
         when {
-            rp < -10f * dp || vy < -650f * dp -> dismiss()
-            !expanded && c != null && (rp > 36f * dp || vy > 800f * dp) && !isGlance(c) -> {
+            landing < -30f * dp -> dismiss(byFinger = true)
+            !expanded && c != null && landing > 80f * dp && !isGlance(c) -> {
                 expanded = true
                 if (flash != null) flashUntil = SystemClock.uptimeMillis() + flashMs
                 grabPlayerGlass()
-                retarget()
+                retarget(byFinger = true)
             }
-            else -> retarget()
+            else -> retarget(byFinger = true)
         }
         host.kick()
     }
@@ -631,7 +665,20 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             // Content fades in once the pill is close to its size, so it never spills.
             val grown = ((w.value - pr * 2f) / (w.target - pr * 2f).coerceAtLeast(1f)).coerceIn(0f, 1f)
             val alpha = (fade.value * grown * grown).coerceIn(0f, 1f)
-            if (alpha >= 0.02f) withBlur(canvas, alpha, compact) { cv, a -> drawContent(cv, c, compact, a) }
+            // Opening and closing the same content morphs too: the compact row melts away as the
+            // card's content comes in, tied to the pill's height so a drag or a reversal scrubs it.
+            val openness = if (isGlance(c)) 0f else {
+                ((h.value - compactH) / (expandedH(c) - compactH).coerceAtLeast(1f)).coerceIn(0f, 1f)
+            }
+            val small = 1f - CoreUi.seg(openness, 0.04f, 0.30f)
+            val big = CoreUi.seg(openness, 0.22f, 0.62f)
+            val aSmall = alpha * small
+            val aBig = alpha * big
+            if (aSmall >= 0.02f) withBlur(canvas, aSmall, true) { cv, a -> drawContent(cv, c, true, a) }
+            if (aBig >= 0.02f) {
+                targets.clear()
+                withBlur(canvas, aBig, false) { cv, a -> drawContent(cv, c, false, a) }
+            }
         }
         canvas.restore()
     }
@@ -648,9 +695,9 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     }
 
     // ---- blur transitions ---------------------------------------------------------------------
-    // One node per layer drawn in a frame (outgoing and incoming): a node can hold only one
-    // recording, and both are drawn in the same frame.
-    private val blurNodes = arrayOfNulls<RenderNode>(2)
+    // One node per layer drawn in a frame (outgoing, compact and open): a node can hold only one
+    // recording, and all are drawn in the same frame.
+    private val blurNodes = arrayOfNulls<RenderNode>(3)
     private var blurUsed = 0
 
     /**
