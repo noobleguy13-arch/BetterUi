@@ -860,31 +860,81 @@ class SetupActivity : Activity() {
         card(list) {
             switch(it, "Standby", "A dim clock takes over from Always On Display and covers the normal clock. Tap it to close", Prefs.STANDBY_ON, false)
             choice(it, "Show it", Prefs.STANDBY_WHEN, Prefs.STANDBY_WHEN_DEFAULT, standbyWhen)
-        }
-        card(list) {
-            choice(
-                it, "Beside the clock", Prefs.STANDBY_SIDE, Prefs.STANDBY_CALENDAR,
-                listOf(Prefs.STANDBY_CALENDAR to "Calendar", Prefs.STANDBY_WIDGET to "A widget of yours", Prefs.STANDBY_NOTHING to "Nothing, only the clock"),
-            )
-            if (prefs.getString(Prefs.STANDBY_SIDE, Prefs.STANDBY_CALENDAR) == Prefs.STANDBY_WIDGET) {
-                nav(it, "Widget", widgetName() ?: "None yet. Tap to choose one") { pickWidget() }
-            }
-            slider(it, "Brightness", Prefs.STANDBY_BRIGHTNESS, Prefs.STANDBY_BRIGHTNESS_DEFAULT, 1, 100, "%", "Like Always On Display", "Bright")
             if (prefs.getString(Prefs.STANDBY_WHEN, Prefs.STANDBY_WHEN_DEFAULT) == Prefs.STANDBY_TILT) {
                 slider(it, "On battery, turn off after", Prefs.STANDBY_BATTERY_MIN, 10, 1, 120, " min")
             }
         }
+        caption(list, "Drag the parts to move them")
+        list.addView(StandbyPreview(this, prefs), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(12f) })
         card(list) {
-            button(it, "Preview") { startActivity(Intent(this, StandbyActivity::class.java).putExtra(StandbyActivity.EXTRA_PREVIEW, true)) }
+            button(it, "Try it full screen") { startActivity(Intent(this, StandbyActivity::class.java).putExtra(StandbyActivity.EXTRA_PREVIEW, true)) }
+            button(it, "Reset positions") {
+                prefs.edit().remove(Prefs.STANDBY_CLOCK_X).remove(Prefs.STANDBY_CLOCK_Y).remove(Prefs.STANDBY_SIDE_X).remove(Prefs.STANDBY_SIDE_Y).apply()
+            }
+        }
+        caption(list, "Clock")
+        card(list) {
+            choice(it, "Font", Prefs.STANDBY_FONT, "", StandbyLook.FONTS)
+            slider(it, "Thickness", Prefs.STANDBY_WEIGHT, 500, 100, 900, "", "Thin", "Bold")
+            slider(it, "Size", Prefs.STANDBY_CLOCK_SIZE, 100, 40, 100, "%", "Small", "Big")
+            colors(it, Prefs.STANDBY_CLOCK_COLOR, StandbyLook.CLOCK_COLOR, StandbyLook.colors(StandbyLook.CLOCK_COLOR))
+        }
+        caption(list, "Text")
+        card(list) {
+            switch(it, "Date", null, Prefs.STANDBY_DATE, true)
+            switch(it, "Battery", null, Prefs.STANDBY_BATTERY, true)
+            switch(it, "Next alarm", null, Prefs.STANDBY_ALARM, true)
+            nav(it, "Your own text", prefs.getString(Prefs.STANDBY_NOTE, "").orEmpty().ifEmpty { "None" }) { editNote() }
+            slider(it, "Size", Prefs.STANDBY_TEXT_SIZE, 100, 60, 180, "%", "Small", "Big")
+            colors(it, Prefs.STANDBY_TEXT_COLOR, OneUi.SUMMARY, StandbyLook.colors(OneUi.SUMMARY))
+        }
+        caption(list, "Beside the clock")
+        card(list) {
+            val side = prefs.getString(Prefs.STANDBY_SIDE, Prefs.STANDBY_CALENDAR)
+            choice(
+                it, "Show", Prefs.STANDBY_SIDE, Prefs.STANDBY_CALENDAR,
+                listOf(Prefs.STANDBY_CALENDAR to "Calendar", Prefs.STANDBY_WIDGET to "A widget of yours", Prefs.STANDBY_NOTHING to "Nothing, only the clock"),
+            )
+            if (side == Prefs.STANDBY_WIDGET) nav(it, "Widget", widgetName() ?: "None yet. Tap to choose one") { pickWidget() }
+            if (side != Prefs.STANDBY_NOTHING) switch(it, "Clock on the right", null, Prefs.STANDBY_SWAP, false)
+            if (side == Prefs.STANDBY_CALENDAR) slider(it, "Calendar size", Prefs.STANDBY_MONTH_SIZE, 100, 50, 100, "%", "Small", "Big")
+        }
+        if (prefs.getString(Prefs.STANDBY_SIDE, Prefs.STANDBY_CALENDAR) == Prefs.STANDBY_CALENDAR) {
+            caption(list, "Calendar text colour")
+            card(list) { colors(it, Prefs.STANDBY_MONTH_COLOR, Color.WHITE, StandbyLook.colors(Color.WHITE)) }
+            caption(list, "Today's colour")
+            card(list) { colors(it, Prefs.STANDBY_TODAY_COLOR, OneUi.BLUE, StandbyLook.colors(OneUi.BLUE)) }
         }
         tip(
             list,
-            "Stand the phone on its side with the screen off and standby comes up by itself in a few seconds. Pick it up and it goes back to Always On Display. " +
-                "It looks like Always On Display, but the screen is really on, very dim. The real one freezes on one picture, so a clock there would stop. " +
+            "Stand the phone on its side with the screen off and standby comes up by itself in a few seconds. It stays on the lock screen " +
+                "at the lowest brightness, so the clock keeps running, and goes away when you pick the phone up. " +
                 "Watching for the tilt uses some battery; \"When tilted and charging\" uses none off the charger. " +
                 "The power button sends it away until you tilt the phone again.",
         )
         return scroll(list)
+    }
+
+    private fun editNote() {
+        val field = android.widget.EditText(this).apply {
+            setText(prefs.getString(Prefs.STANDBY_NOTE, ""))
+            setSingleLine()
+            filters = arrayOf(android.text.InputFilter.LengthFilter(60))
+            setSelection(text.length)
+        }
+        val box = FrameLayout(this).apply {
+            setPadding(px(22f), px(8f), px(22f), 0)
+            addView(field)
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Your own text")
+            .setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                prefs.edit().putString(Prefs.STANDBY_NOTE, field.text.toString().trim()).apply()
+                show(stack[stack.size - 1], 0)
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private val widgetHost by lazy { android.appwidget.AppWidgetHost(this, StandbyActivity.HOST_ID) }
@@ -1169,7 +1219,7 @@ class SetupActivity : Activity() {
                 "In your control panel (quick settings), use \"Torch (fade)\" instead of the phone's Flashlight button. " +
                     if (Build.VERSION.SDK_INT >= 33) "Tap to add it" else "Open the panel, tap edit and drag it in",
             ) { addTorchTile() }
-            switch(it, "Fade in and out", "On rises from the lowest strength, off falls back to it. Works from BetterUI's torch button, shaking, the card and quick actions. The phone's own button can't fade", Prefs.FLASH_FADE, true)
+            switch(it, "Fade in and out", "On rises from the lowest strength, off falls back to it. Works from BetterUI's torch button, shaking and the card", Prefs.FLASH_FADE, true)
             slider(it, "Time per step", Prefs.FLASH_FADE_MS, 60, 20, 200, " ms", "Quick", "Slow")
         }
         card(list) {

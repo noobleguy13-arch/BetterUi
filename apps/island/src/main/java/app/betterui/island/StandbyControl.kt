@@ -4,7 +4,6 @@
  */
 package app.betterui.island
 
-import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -164,7 +163,7 @@ class StandbyControl(private val service: IslandAccessibilityService) {
     private fun evaluate() = CoreLog.guard(service, "standby") {
         val showing = StandbyActivity.current
         if (showing != null) {
-            if (!showing.preview && !wanted()) showing.leave(toAod = true)
+            if (!showing.preview && !wanted()) showing.leave()
             return@guard
         }
         if (!wanted() || inUse()) return@guard
@@ -208,7 +207,7 @@ class StandbyControl(private val service: IslandAccessibilityService) {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             fitInsetsTypes = 0
             // The screen comes on already dim, not at the lock screen's brightness.
-            screenBrightness = prefs.getInt(Prefs.STANDBY_BRIGHTNESS, Prefs.STANDBY_BRIGHTNESS_DEFAULT).coerceIn(1, 100) / 100f
+            screenBrightness = StandbyActivity.BRIGHTNESS
         }
         if (runCatching { wm.addView(v, lp) }.isFailure) return
         cover = v
@@ -221,10 +220,6 @@ class StandbyControl(private val service: IslandAccessibilityService) {
         cover?.let { v -> runCatching { service.getSystemService(WindowManager::class.java).removeViewImmediate(v) } }
         cover = null
     }
-
-    /** Turns the screen off, back to AOD. Only from the lock screen, so it never locks a phone in use. */
-    fun sleep(): Boolean = power.isInteractive && keyguard.isKeyguardLocked &&
-        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
 
     /** Standby closed itself (battery timeout). */
     fun onTimedOut() {

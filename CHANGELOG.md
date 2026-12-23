@@ -8,7 +8,7 @@ The app shows the same notes once after an update (`apps/island/.../Changelog.kt
 - Shake for flashlight: two quick chops turn the torch on or off. Turn it on in Live events. Sensitivity and screen-off use are settings.
 - Torch button: use BetterUI's own "Torch (fade)" in the control panel (quick settings), not the phone's Flashlight button, which can't fade. Add it from Live events.
 - Battery icon: put a picture of yours over it, and drag it exactly where you want it. It can have another one while charging.
-- Standby: a dim clock with a calendar or your own widget, that comes up by itself when you tilt the phone on its side, and covers the normal clock. It can also follow the charger.
+- Standby: a dim clock with a calendar or your own widget, that comes up by itself when you tilt the phone on its side, and covers the normal clock. It can also follow the charger. Choose the fonts, sizes, colours and text, and drag the parts where you want them.
 - What's new page, shown once after an update and always available from the main page.
 
 **Better**

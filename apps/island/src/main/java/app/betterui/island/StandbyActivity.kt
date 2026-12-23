@@ -19,13 +19,11 @@ import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import androidx.dynamicanimation.animation.DynamicAnimation
 
 /**
@@ -38,11 +36,9 @@ class StandbyActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val dp by lazy { resources.displayMetrics.density }
     private lateinit var root: FrameLayout
-    private lateinit var body: LinearLayout
-    private lateinit var clock: StandbyClock
-    private var month: StandbyMonth? = null
+    private lateinit var body: StandbyBoard
+    private val clock get() = body.clock
     private var host: AppWidgetHost? = null
-    private var side: View? = null
     private var minutes = 0
     /** On its way out already. */
     var leaving = false
@@ -78,7 +74,7 @@ class StandbyActivity : Activity() {
         requestedOrientation = if (mode == Prefs.STANDBY_CHARGING) ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.attributes = window.attributes.apply {
-            screenBrightness = prefs.getInt(Prefs.STANDBY_BRIGHTNESS, Prefs.STANDBY_BRIGHTNESS_DEFAULT).coerceIn(1, 100) / 100f
+            screenBrightness = BRIGHTNESS
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
         AppTheme.load(prefs)
@@ -86,11 +82,9 @@ class StandbyActivity : Activity() {
             setBackgroundColor(Color.BLACK)
             setOnClickListener { leave() }
         }
-        body = LinearLayout(this)
+        body = StandbyBoard(this, sideView())
         root.addView(body, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
-        clock = StandbyClock(this)
-        side = sideView()
         arrange()
         tick()
         registerReceiver(time, IntentFilter().apply {
@@ -107,7 +101,7 @@ class StandbyActivity : Activity() {
         root.viewTreeObserver.registerFrameCommitCallback { handler.post { IslandAccessibilityService.instance?.standby?.uncover() } }
         IslandAccessibilityService.instance?.batteryPicture?.refresh()
         // Comes up out of the dark: the clock first, the side a moment behind it.
-        for ((i, v) in listOfNotNull(clock, side).withIndex()) {
+        for ((i, v) in listOfNotNull(clock, body.side).withIndex()) {
             v.scaleX = 0.94f
             v.scaleY = 0.94f
             v.alpha = 0f
@@ -120,9 +114,9 @@ class StandbyActivity : Activity() {
     }
 
     private fun sideView(): View? = when (prefs.getString(Prefs.STANDBY_SIDE, Prefs.STANDBY_CALENDAR)) {
-        Prefs.STANDBY_WIDGET -> widgetView() ?: StandbyMonth(this).also { month = it }
+        Prefs.STANDBY_WIDGET -> widgetView() ?: StandbyMonth(this)
         Prefs.STANDBY_NOTHING -> null
-        else -> StandbyMonth(this).also { month = it }
+        else -> StandbyMonth(this)
     }
 
     /** The user's widget, live while standby is up. Null when it was uninstalled. */
@@ -134,26 +128,15 @@ class StandbyActivity : Activity() {
         return runCatching { h.createView(this, id, info) }.getOrNull()
     }
 
-    /** Side by side when wide, stacked when tall. */
     private fun arrange() {
         val dm = resources.displayMetrics
         val wide = dm.widthPixels > dm.heightPixels
-        body.removeAllViews()
-        body.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-        body.gravity = Gravity.CENTER
-        val p = (36 * dp).toInt()
-        body.setPadding(p, p, p, p)
-        fun lp(weight: Float) = if (wide) LinearLayout.LayoutParams(0, -1, weight) else LinearLayout.LayoutParams(-1, 0, weight)
-        body.addView(clock, lp(1.15f))
-        side?.let { v ->
-            body.addView(v, lp(1f).apply { if (wide) leftMargin = p else topMargin = p })
-            if (v is android.appwidget.AppWidgetHostView) {
-                val w = ((if (wide) dm.widthPixels * 0.42f else dm.widthPixels.toFloat()) / dp).toInt() - 36
-                val hh = ((if (wide) dm.heightPixels.toFloat() else dm.heightPixels * 0.42f) / dp).toInt() - 72
-                @Suppress("DEPRECATION")
-                runCatching { v.updateAppWidgetSize(null, w, hh, w, hh) }
-            }
-        }
+        body.arrange(wide, StandbyLook(prefs))
+        val v = body.side as? android.appwidget.AppWidgetHostView ?: return
+        val w = ((if (wide) dm.widthPixels * 0.42f else dm.widthPixels.toFloat()) / dp).toInt() - 36
+        val hh = ((if (wide) dm.heightPixels.toFloat() else dm.heightPixels * 0.42f) / dp).toInt() - 72
+        @Suppress("DEPRECATION")
+        runCatching { v.updateAppWidgetSize(null, w, hh, w, hh) }
     }
 
     override fun onConfigurationChanged(c: Configuration) {
@@ -163,15 +146,14 @@ class StandbyActivity : Activity() {
 
     private fun tick() {
         clock.alarm = getSystemService(AlarmManager::class.java)?.nextAlarmClock?.triggerTime ?: 0L
-        clock.update()
-        month?.update()
+        body.update()
         // Burn-in care: everything drifts a few pixels each minute, round and round.
         body.translationX = ((minutes % 7) - 3) * 3f * dp
         body.translationY = (((minutes / 7) % 5) - 2) * 3f * dp
         val limit = prefs.getInt(Prefs.STANDBY_BATTERY_MIN, 10)
         if (!preview && !clock.charging && minutes >= limit) {
             IslandAccessibilityService.instance?.standby?.onTimedOut()
-            leave(toAod = true)
+            leave()
         }
     }
 
@@ -185,19 +167,12 @@ class StandbyActivity : Activity() {
         super.onStop()
     }
 
-    /**
-     * Fades to black, then closes: to the lock screen, or with [toAod] straight back to Always On
-     * Display without lighting the lock screen up. Safe to call more than once.
-     */
-    fun leave(toAod: Boolean = false) {
+    /** Fades to black, then closes. Safe to call more than once. */
+    fun leave() {
         if (leaving) return
         leaving = true
         body.animate().alpha(0f).setDuration(180L).start()
-        handler.postDelayed({
-            // Stays up, black, until the screen is off ([closeNow]); the delay is only a fallback.
-            val sleeping = toAod && IslandAccessibilityService.instance?.standby?.sleep() == true
-            if (sleeping) handler.postDelayed({ finish() }, 1_000L) else finish()
-        }, 190L)
+        handler.postDelayed({ finish() }, 190L)
     }
 
     /**
@@ -225,6 +200,8 @@ class StandbyActivity : Activity() {
     }
 
     companion object {
+        /** The lowest step of the phone's own brightness slider. */
+        const val BRIGHTNESS = 0.01f
         const val EXTRA_PREVIEW = "preview"
         /** Our own id for the widget host, so the ids it hands out stay ours. */
         const val HOST_ID = 3107
