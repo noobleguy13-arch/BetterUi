@@ -38,6 +38,12 @@ class ShakeDetector(var threshold: Float = 18f) {
         return true
     }
 
+    /** Another gesture was just recognised: ignore the tail of that movement. */
+    fun hush(ms: Long) {
+        count = 0
+        quietUntil = ms + QUIET_MS
+    }
+
     fun reset() {
         count = 0
     }

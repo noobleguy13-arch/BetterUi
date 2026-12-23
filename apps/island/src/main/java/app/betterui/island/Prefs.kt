@@ -153,7 +153,12 @@ object Prefs {
     /** Time per strength step while fading (ms). */
     const val FLASH_FADE_MS = "flash_fade_ms"
     /** Two quick chops switch the torch; how light a shake counts (0-100); also with the screen off. */
+    /** Two chops. The name dates from when they could only switch the torch. */
     const val SHAKE_TORCH = "shake_torch"
+    const val SHAKE_CHOP_ACTION = "shake_chop_action"
+    const val SHAKE_FLICK = "shake_flick"
+    const val SHAKE_BUZZ = "shake_buzz"
+    const val SHAKE_FLICK_ACTION = "shake_flick_action"
     const val SHAKE_SENSITIVITY = "shake_sensitivity"
     const val SHAKE_SCREEN_OFF = "shake_screen_off"
     /** A picture over the status bar's battery icon: size, place (dp), what's behind it. */

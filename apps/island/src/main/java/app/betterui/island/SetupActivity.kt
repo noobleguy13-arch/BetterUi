@@ -301,6 +301,8 @@ class SetupActivity : Activity() {
             nav(it, "Motion", "Speed ${prefs.getInt(Prefs.ISLAND_SPEED, 50)} · Bounciness ${prefs.getInt(Prefs.ISLAND_BOUNCE, 50)}", Icons.MOTION) { open(::motionPage) }
             nav(it, "Live events", eventsSummary(), Glyphs.BOLT) { open(::eventsPage) }
             nav(it, "Quick actions", "Double tap: " + Actions.label(prefs.getString(Prefs.ACTION_DOUBLE_TAP, Actions.default(Prefs.ACTION_DOUBLE_TAP))!!), Icons.TOUCH) { open(::actionsPage) }
+            nav(it, "Torch", "Its own button, the fade and the card", Glyphs.TORCH) { open(::torchPage) }
+            nav(it, "Shake actions", shakeLabel(), Icons.SHAKE) { open(::shakePage) }
             nav(it, "Battery icon", if (prefs.getBoolean(Prefs.BATTERY_ON, false)) "Your picture" else "Put a picture of yours over it", Glyphs.BATTERY) { open(::batteryPage) }
             nav(it, "Camera punch", "Three cameras, calibrate, or make it bigger", Icons.PUNCHES) { open(::punchPage) }
         }
@@ -513,7 +515,7 @@ class SetupActivity : Activity() {
                 addView(IslandPreview(this@SetupActivity), FrameLayout.LayoutParams(-1, -2))
             })
             step(c, 1, "Dynamic punch", "Your camera hole comes alive: music grows extra punches and a spinning record.")
-            step(c, 2, "Live events", "Calls, timers, charging, the torch and screen recording show up around the camera.")
+            step(c, 2, "Live events", "Calls, timers, charging and screen recording show up around the camera.")
             step(c, 3, "Super wallpaper and Fullscreen AOD", "Your own live wallpaper, and your picture on Always On Display.")
             step(c, 4, "No root", "Everything works with normal Android permissions. Open source and never sold.")
         }
@@ -1201,31 +1203,73 @@ class SetupActivity : Activity() {
             switch(it, "Timers and stopwatches", "Time left, right next to the camera", Prefs.EV_TIMERS, true)
             switch(it, "Navigation", "Next turn from Maps and other navigation apps", Prefs.EV_NAVIGATION, true)
             switch(it, "Charging", "Battery level when you plug in", Prefs.EV_CHARGING, true)
-            switch(it, "Flashlight", "A card with the beam opens when the torch turns on; slide to change its strength", Prefs.EV_FLASHLIGHT, true)
             switch(it, "Volume", "A level bar while media plays and you change the volume", Prefs.EV_VOLUME, true)
             switch(it, "Live updates and progress", "Downloads, uploads and other progress from apps like Play Store or Telegram", Prefs.EV_PROGRESS, true)
             nav(it, "System events", "Unlock, battery, Wi-Fi, Bluetooth, sound, display, USB and more") { open(::systemEventsPage) }
         }
-        caption(list, "Shake for flashlight")
         card(list) {
-            switch(it, "Shake to switch the torch", "Two quick chops, like chopping with the phone in your hand. Shake again, or use BetterUI's torch button below, to turn it off", Prefs.SHAKE_TORCH, false)
-            slider(it, "Sensitivity", Prefs.SHAKE_SENSITIVITY, 50, 0, 100, "", "Hard shake", "Light shake")
-            switch(it, "Also with the screen off", "Keeps the motion sensor running, so it uses more battery. The torch stays off if the phone is in a pocket", Prefs.SHAKE_SCREEN_OFF, false)
+            slider(it, "Keep notifications open for", Prefs.EV_DURATION, 4, 2, 8, " s")
         }
-        caption(list, "Flashlight button and fade")
+        tip(list, "Tap the small pill to open it, tap again to open the app. Long-press goes straight to the app. Silent notifications and Do not disturb are respected.")
+        return scroll(list)
+    }
+
+    private fun torchPage(): View {
+        val list = pageList()
+        titleBar(list, "Torch")
         card(list) {
             nav(
                 it, "Use BetterUI's own torch button",
                 "In your control panel (quick settings), use \"Torch (fade)\" instead of the phone's Flashlight button. " +
                     if (Build.VERSION.SDK_INT >= 33) "Tap to add it" else "Open the panel, tap edit and drag it in",
             ) { addTorchTile() }
-            switch(it, "Fade in and out", "On rises from the lowest strength, off falls back to it. Works from BetterUI's torch button, shaking and the card", Prefs.FLASH_FADE, true)
-            slider(it, "Time per step", Prefs.FLASH_FADE_MS, 60, 20, 200, " ms", "Quick", "Slow")
+            nav(it, "Shake actions", shakeLabel()) { open(::shakePage) }
         }
         card(list) {
-            slider(it, "Keep notifications open for", Prefs.EV_DURATION, 4, 2, 8, " s")
+            switch(it, "Torch card", "Opens with the beam when the torch turns on. Slide on it to change the strength", Prefs.EV_FLASHLIGHT, true)
         }
-        tip(list, "Tap the small pill to open it, tap again to open the app. Long-press goes straight to the app. Silent notifications and Do not disturb are respected.")
+        card(list) {
+            switch(it, "Fade in and out", "On rises from the lowest strength, off falls back to it", Prefs.FLASH_FADE, true)
+            slider(it, "Time per step", Prefs.FLASH_FADE_MS, 60, 20, 200, " ms", "Quick", "Slow")
+        }
+        tip(list, "The fade works from BetterUI's torch button, shake actions and the card. The phone's own Flashlight button flashes full first and turns off at once; Android doesn't let apps change that.")
+        return scroll(list)
+    }
+
+    private fun shakeLabel(): String {
+        fun action(key: String) = Actions.label(prefs.getString(key, null) ?: Actions.default(key))
+        return listOfNotNull(
+            if (prefs.getBoolean(Prefs.SHAKE_TORCH, false)) "Chop: " + action(Prefs.SHAKE_CHOP_ACTION) else null,
+            if (prefs.getBoolean(Prefs.SHAKE_FLICK, false)) "Flick: " + action(Prefs.SHAKE_FLICK_ACTION) else null,
+        ).joinToString(" · ").ifEmpty { "Chop or flick your phone for the torch and more" }
+    }
+
+    private fun shakePage(): View {
+        val list = pageList()
+        titleBar(list, "Shake actions")
+        if (!isAccessibilityEnabled()) card(list) {
+            nav(it, "Turn on Accessibility first", "You can try the moves here, but they do nothing without it") { open(::permissionsPage) }
+        }
+        fun demo(card: LinearLayout, g: ShakeSense.Gesture) = card.addView(GestureDemo(this, g), LinearLayout.LayoutParams(-1, -2))
+        caption(list, "Chop chop")
+        card(list) {
+            demo(it, ShakeSense.Gesture.CHOP)
+            switch(it, "Chop twice", "Two quick chops, with the phone held like an axe", Prefs.SHAKE_TORCH, false)
+            action(it, "What it does", Prefs.SHAKE_CHOP_ACTION)
+        }
+        caption(list, "Flick")
+        if (ShakeSense.hasGyro(this)) card(list) {
+            demo(it, ShakeSense.Gesture.FLICK)
+            switch(it, "Flick twice", "Twist your wrist out and back, two times quickly", Prefs.SHAKE_FLICK, false)
+            action(it, "What it does", Prefs.SHAKE_FLICK_ACTION)
+        } else tip(list, "This phone has no gyroscope, so it can't feel a flick.")
+        caption(list, "Both")
+        card(list) {
+            switch(it, "Long vibration", "So you feel that it worked", Prefs.SHAKE_BUZZ, true)
+            slider(it, "Sensitivity", Prefs.SHAKE_SENSITIVITY, 50, 0, 100, "", "Hard", "Light")
+            switch(it, "Also with the screen off", "Only for the torch, and not in a pocket. Uses more battery", Prefs.SHAKE_SCREEN_OFF, false)
+        }
+        tip(list, "Do the same move again to turn the torch off, or use BetterUI's own torch button in your control panel. Running or a bumpy ride can set these off; choose a harder sensitivity if that happens.")
         return scroll(list)
     }
 

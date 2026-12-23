@@ -44,6 +44,7 @@ object Actions {
     fun default(key: String): String = when (key) {
         Prefs.ACTION_DOUBLE_TAP -> CAMERA
         Prefs.ACTION_SWIPE_DOWN -> NOTIFICATIONS
+        Prefs.SHAKE_CHOP_ACTION, Prefs.SHAKE_FLICK_ACTION -> TORCH
         else -> NONE
     }
 

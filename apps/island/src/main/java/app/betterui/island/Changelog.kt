@@ -16,8 +16,8 @@ object Changelog {
             id = 2,
             title = "December 2026",
             added = listOf(
-                "Shake for flashlight: two quick chops turn the torch on or off. Turn it on in Live events.",
-                "Torch button: use BetterUI's own \"Torch (fade)\" in your control panel, not the phone's Flashlight button. Add it from Live events.",
+                "Shake actions: chop twice or flick your wrist twice for the torch, or pick another action. The page shows each move, and you can try it there first.",
+                "Torch button: use BetterUI's own \"Torch (fade)\" in your control panel, not the phone's Flashlight button. Add it from the new Torch page.",
                 "Battery icon: put a picture of yours over it, and drag it exactly where you want it. It can have another one while charging.",
                 "Standby: a dim clock with a calendar or your own widget, that comes up by itself when you tilt the phone on its side, and covers the normal clock. It can also follow the charger. Choose the fonts, sizes, colours and text, and drag the parts where you want them.",
                 "This page. It opens once after an update.",

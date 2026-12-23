@@ -205,7 +205,7 @@ class IslandAccessibilityService : AccessibilityService() {
                 it.start()
             }
         }
-        CoreLog.guard(this, "shake") { shake = ShakeTorch(this).also { it.refresh() } }
+        CoreLog.guard(this, "shake") { shake = ShakeActions(this).also { it.refresh() } }
         CoreLog.guard(this, "standby") { standby = StandbyControl(this).also { it.start() } }
         CoreLog.guard(this, "battery picture") { batteryPicture = BatteryOverlay(this).also { it.refresh() } }
         Hub.onPosted(recPosted)
@@ -230,7 +230,11 @@ class IslandAccessibilityService : AccessibilityService() {
         }
     }
 
-    private var shake: ShakeTorch? = null
+    private var shake: ShakeActions? = null
+
+    /** Runs the quick action set for [key]; false when none is set. */
+    fun runAction(key: String): Boolean = Actions.run(this, key, media)
+
 
     var batteryPicture: BatteryOverlay? = null
         private set
