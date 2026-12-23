@@ -132,6 +132,7 @@ class SetupActivity : Activity() {
     override fun onPause() {
         super.onPause()
         setCalibrating(false)
+        IslandAccessibilityService.instance?.pictures?.editing = null
     }
 
     private fun setCalibrating(on: Boolean) {
@@ -205,14 +206,19 @@ class SetupActivity : Activity() {
     /** Set by [punchPage] while it builds, so the island can show its calibration guide. */
     private var buildingPunchPage = false
 
+    /** Set by [picturePage] while it builds, so that picture shows even without a connection. */
+    private var editingPicture: StatusSlot? = null
+
     private fun show(page: () -> View, dir: Int) {
         syncBack()
         // The page on show, not one still on its way out: opening a second page quickly used to
         // pick the leaving one and leave the page in between stuck underneath.
         val old = current?.takeIf { it.parent === pages }
         buildingPunchPage = false
+        editingPicture = null
         val v = page()
         setCalibrating(buildingPunchPage)
+        IslandAccessibilityService.instance?.pictures?.editing = editingPicture
         current = v
         // Going back, the page underneath is uncovered; going forward, the new one lands on top.
         pages.addView(v, if (dir < 0) 0 else -1, FrameLayout.LayoutParams(-1, -1))
@@ -313,7 +319,7 @@ class SetupActivity : Activity() {
             nav(it, "Quick actions", "Double tap: " + Actions.label(prefs.getString(Prefs.ACTION_DOUBLE_TAP, Actions.default(Prefs.ACTION_DOUBLE_TAP))!!), Icons.TOUCH) { open(::actionsPage) }
             nav(it, "Torch", "Its own button, the fade and the card", Glyphs.TORCH) { open(::torchPage) }
             nav(it, "Shake actions", shakeLabel(), Icons.SHAKE) { open(::shakePage) }
-            nav(it, "Battery icon", if (prefs.getBoolean(Prefs.BATTERY_ON, false)) "Your picture" else "Put a picture of yours over it", Glyphs.BATTERY) { open(::batteryPage) }
+            nav(it, "Status icons", picturesLabel(), Glyphs.BATTERY) { open(::picturesPage) }
             nav(it, "Companion", if (prefs.getBoolean(Prefs.BUDDY_ON, false)) "On your screen" else "A little friend, anywhere on your screen", Glyphs.HEART) { open(::buddyPage) }
             nav(it, "Camera punch", "Three cameras, calibrate, or make it bigger", Icons.PUNCHES) { open(::punchPage) }
         }
@@ -370,9 +376,7 @@ class SetupActivity : Activity() {
         caption(list, "Follow SuleTech")
         card(list) {
             nav(it, "TikTok", "@s23plus_hype2323", Glyphs.NOTE, value = true) { openLink(Links.TIKTOK) }
-            if (Links.TELEGRAM.isNotEmpty()) {
-                nav(it, "Telegram", Links.TELEGRAM.removePrefix("https://"), Glyphs.SHARE, value = true) { openLink(Links.TELEGRAM) }
-            }
+            nav(it, "Join Telegram", "t.me/SuleTech23", Icons.SEND, value = true) { openLink(Links.TELEGRAM) }
         }
     }
 
@@ -777,18 +781,52 @@ class SetupActivity : Activity() {
         return scroll(list)
     }
 
-    private fun batteryPage(): View {
+    private fun picturesLabel(): String {
+        val on = StatusSlot.entries.filter { prefs.getBoolean(it.on, false) && StatusOverlay.file(this, it).exists() }
+        return when (on.size) {
+            0 -> "Your own pictures over battery, Wi-Fi, data and more"
+            1 -> "Your picture over " + if (on[0].isOther) "one icon" else on[0].title.replaceFirstChar { c -> if (on[0] == StatusSlot.WIFI) c else c.lowercaseChar() }
+            else -> "${on.size} pictures of yours"
+        }
+    }
+
+    /** One row for each icon; "another one" only offers the next free place. */
+    private fun picturesPage(): View {
         val list = pageList()
-        titleBar(list, "Battery icon")
-        val has = BatteryOverlay.file(this, false).exists()
-        val hasCharging = BatteryOverlay.file(this, true).exists()
+        titleBar(list, "Status icons")
+        fun has(s: StatusSlot) = StatusOverlay.file(this, s).exists()
+        card(list) {
+            for (s in StatusSlot.entries.filter { s -> !s.isOther || has(s) }) {
+                nav(it, s.title, if (!has(s)) "Add a picture" else if (prefs.getBoolean(s.on, false)) "Your picture" else "Off", s.glyph) { open({ picturePage(s) }) }
+            }
+            StatusSlot.entries.firstOrNull { s -> s.isOther && !has(s) }?.let { s ->
+                button(it, "Add one for another icon") { open({ picturePage(s) }) }
+            }
+        }
+        tip(
+            list,
+            "Each picture has its own place, size, rotation and drain. Android moves the icons when one comes or goes (an alarm, Bluetooth, silent mode), " +
+                "and your pictures can't follow. The battery stays in its corner; the others may need the \"Black\" background or a new place.",
+        )
+        return scroll(list)
+    }
+
+    private fun picturePage(slot: StatusSlot): View {
+        editingPicture = slot
+        val battery = slot == StatusSlot.BATTERY
+        val list = pageList()
+        titleBar(list, if (battery) "Battery icon" else if (slot.isOther) slot.title else slot.title + " icon")
+        val has = StatusOverlay.file(this, slot).exists()
+        val hasCharging = battery && StatusOverlay.file(this, slot, true).exists()
+        fun overlay() = IslandAccessibilityService.instance?.pictures?.get(slot)
         card(list) {
             if (!isAccessibilityEnabled()) {
                 nav(it, "Turn on Accessibility first", "Your picture can't show without it") { open(::permissionsPage) }
             }
-            if (has) switch(it, "Show my picture", "Covers the battery icon in the status bar", Prefs.BATTERY_ON, false)
-            nav(it, "Picture", if (has) "Tap to change it" else "Choose one. PNGs with a transparent background work best") { pickPicture(REQUEST_BATTERY) }
-            if (has) {
+            if (has) switch(it, "Show my picture", if (slot.isOther) "Over an icon in the status bar" else "Covers the ${if (battery) "battery" else slot.title} icon in the status bar", slot.on, false)
+            nav(it, "Picture", if (has) "Tap to change it" else "Choose one. PNGs with a transparent background work best") { pickPicture(REQUEST_PICTURE + slot.ordinal) }
+            if (has && slot.isSignal) switch(it, "Only while connected", "Android hides its icon without a connection, so your picture goes too", slot.connected, true)
+            if (battery && has) {
                 nav(it, "While charging", if (hasCharging) "Its own picture. Tap to change it" else "The same picture. Tap to choose another") { pickPicture(REQUEST_BATTERY_CHARGING) }
             }
         }
@@ -797,14 +835,14 @@ class SetupActivity : Activity() {
             card(list) {
                 val pad = MovePad(this, "Drag here to move your picture")
                 it.addView(pad, LinearLayout.LayoutParams(-1, px(150f)).apply { setMargins(px(14f), px(10f), px(14f), px(6f)) })
-                val across = slider(it, "Left and right", Prefs.BATTERY_X, 28, 0, resources.configuration.screenWidthDp, " dp", "Right edge", "Left edge")
-                val down = slider(it, "Up and down", Prefs.BATTERY_Y, 0, -24, 60, " dp", "Up", "Down")
-                slider(it, "Size", Prefs.BATTERY_SIZE, 18, 8, 48, " dp", "Small", "Big")
-                val turn = slider(it, "Rotate", Prefs.BATTERY_TURN, 0, -180, 180, "°", "Left", "Right")
+                val across = slider(it, "Left and right", slot.placeX, slot.x, 0, resources.configuration.screenWidthDp, " dp", "Right edge", "Left edge")
+                val down = slider(it, "Up and down", slot.placeY, 0, -24, 60, " dp", "Up", "Down")
+                slider(it, "Size", slot.size, 18, 8, 48, " dp", "Small", "Big")
+                val turn = slider(it, "Rotate", slot.turn, 0, -180, 180, "°", "Left", "Right")
                 button(it, "Turn a quarter") { turn.set(if (turn.value >= 180) -90 else (turn.value + 90).let { d -> if (d > 180) d - 360 else d }) }
                 button(it, "Reset position and rotation") {
                     turn.set(0)
-                    across.set(28)
+                    across.set(slot.x)
                     down.set(0)
                 }
                 var x = 0f
@@ -817,48 +855,50 @@ class SetupActivity : Activity() {
                     // Kept as distance from the right edge, so moving right makes it smaller.
                     x = (x - dx).coerceIn(across.min.toFloat(), across.max.toFloat())
                     y = (y + dy).coerceIn(down.min.toFloat(), down.max.toFloat())
-                    IslandAccessibilityService.instance?.batteryPicture?.moveTo(x, y)
+                    overlay()?.moveTo(x, y)
                 }
                 pad.onEnd = {
                     across.set(Math.round(x))
                     down.set(Math.round(y))
-                    IslandAccessibilityService.instance?.batteryPicture?.moveEnd()
+                    overlay()?.moveEnd()
                 }
             }
             card(list) {
-                switch(it, "Drain with the battery", "The picture empties as the battery goes down", Prefs.BATTERY_DRAIN, false) { on -> if (on) playDrain() }
-                if (prefs.getBoolean(Prefs.BATTERY_DRAIN, false)) {
+                if (slot.isSignal) switch(it, "Drain with the signal", "The picture empties as the signal gets weaker", slot.drain, false) { on -> if (on) overlay()?.playDrain() }
+                else switch(it, "Drain with the battery", "The picture empties as the battery goes down", slot.drain, false) { on -> if (on) overlay()?.playDrain() }
+                if (prefs.getBoolean(slot.drain, false)) {
                     choice(
-                        it, "Direction", Prefs.BATTERY_FROM, Prefs.BATTERY_FROM_TOP,
+                        it, "Direction", slot.from, Prefs.BATTERY_FROM_TOP,
                         listOf(
                             Prefs.BATTERY_FROM_TOP to "Empties from the top down",
                             Prefs.BATTERY_FROM_BOTTOM to "Empties from the bottom up",
                             Prefs.BATTERY_FROM_RIGHT to "Empties from right to left",
                             Prefs.BATTERY_FROM_LEFT to "Empties from left to right",
                         ),
-                    ) { playDrain() }
-                    button(it, "Show me") { playDrain() }
+                    ) { overlay()?.playDrain() }
+                    button(it, "Show me") { overlay()?.playDrain() }
                 }
                 choice(
-                    it, "Behind the picture", Prefs.BATTERY_BACK, Prefs.BATTERY_BACK_NONE,
+                    it, "Behind the picture", slot.back, Prefs.BATTERY_BACK_NONE,
                     listOf(Prefs.BATTERY_BACK_NONE to "Nothing", Prefs.BATTERY_BACK_BLACK to "Black", Prefs.BATTERY_BACK_WHITE to "White"),
                 )
                 if (hasCharging) button(it, "Remove the charging picture") {
-                    BatteryOverlay.clear(this, true)
-                    show(::batteryPage, 0)
+                    StatusOverlay.clear(this, slot, true)
+                    refreshPage()
+                }
+                button(it, "Remove this picture") {
+                    prefs.edit().putBoolean(slot.on, false).apply()
+                    StatusOverlay.clear(this, slot, false)
+                    refreshPage()
                 }
             }
         }
         tip(
             list,
-            "Android doesn't let an app change the battery icon itself, so your picture sits on top of it. " +
+            "Android doesn't let an app change the status bar icons, so your picture sits on top. " +
                 "Where a picture is see-through, the icon shows behind it. It hides in landscape, but stays in upright full-screen apps: Android doesn't tell it when the status bar goes away.",
         )
         return scroll(list)
-    }
-
-    private fun playDrain() {
-        IslandAccessibilityService.instance?.batteryPicture?.playDrain()
     }
 
     private fun buddyPage(): View {
@@ -1167,12 +1207,13 @@ class SetupActivity : Activity() {
         }
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        if (requestCode == REQUEST_BATTERY || requestCode == REQUEST_BATTERY_CHARGING || requestCode == REQUEST_BUDDY) {
+        val picture = StatusSlot.entries.getOrNull(requestCode - REQUEST_PICTURE)
+        if (picture != null || requestCode == REQUEST_BATTERY_CHARGING || requestCode == REQUEST_BUDDY) {
             Thread {
-                val ok = if (requestCode == REQUEST_BUDDY) Buddy.import(this, uri) else BatteryOverlay.import(this, uri, requestCode == REQUEST_BATTERY_CHARGING)
+                val ok = if (requestCode == REQUEST_BUDDY) Buddy.import(this, uri) else StatusOverlay.import(this, uri, picture ?: StatusSlot.BATTERY, picture == null)
                 runOnUiThread {
                     if (ok) {
-                        if (requestCode == REQUEST_BATTERY) prefs.edit().putBoolean(Prefs.BATTERY_ON, true).apply()
+                        if (picture != null) prefs.edit().putBoolean(picture.on, true).apply()
                         if (requestCode == REQUEST_BUDDY) prefs.edit().putBoolean(Prefs.BUDDY_ON, true).putString(Prefs.BUDDY_WHO, Buddy.PICTURE).apply()
                     } else {
                         android.widget.Toast.makeText(this, "Couldn't use that picture", android.widget.Toast.LENGTH_SHORT).show()
@@ -2069,7 +2110,8 @@ class SetupActivity : Activity() {
         const val REQUEST_APP_BG = 43
         const val REQUEST_VORTEX_BG = 44
         const val REQUEST_WIDGET = 45
-        const val REQUEST_BATTERY = 47
+        /** Plus the place of the icon in StatusSlot. */
+        const val REQUEST_PICTURE = 60
         const val REQUEST_BATTERY_CHARGING = 48
         const val REQUEST_BUDDY = 49
         const val REQUEST_WIDGET_SETUP = 46

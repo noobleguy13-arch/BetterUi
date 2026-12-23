@@ -100,7 +100,7 @@ class StandbyActivity : Activity() {
         }
         // Drawn and in front: the cover over the normal clock has done its job.
         root.viewTreeObserver.registerFrameCommitCallback { handler.post { IslandAccessibilityService.instance?.standby?.uncover() } }
-        IslandAccessibilityService.instance?.batteryPicture?.refresh()
+        IslandAccessibilityService.instance?.pictures?.refresh()
         IslandAccessibilityService.instance?.buddy?.refresh()
         // Comes up out of the dark: the clock first, the side a moment behind it.
         for ((i, v) in listOfNotNull(clock, body.side).withIndex()) {
@@ -208,7 +208,7 @@ class StandbyActivity : Activity() {
         runCatching { unregisterReceiver(time) }
         handler.removeCallbacksAndMessages(null)
         if (current === this) current = null
-        IslandAccessibilityService.instance?.let { s -> CoreLog.guard(s, "battery picture") { s.batteryPicture?.refresh() }; CoreLog.guard(s, "companion") { s.buddy?.refresh() } }
+        IslandAccessibilityService.instance?.let { s -> CoreLog.guard(s, "status pictures") { s.pictures?.refresh() }; CoreLog.guard(s, "companion") { s.buddy?.refresh() } }
         super.onDestroy()
     }
 

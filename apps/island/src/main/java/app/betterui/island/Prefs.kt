@@ -170,21 +170,12 @@ object Prefs {
     const val AGAIN_CLOSE = "close"
     const val AGAIN_BACK = "back"
     const val SHAKE_SCREEN_OFF = "shake_screen_off"
-    /** A picture over the status bar's battery icon: size, place (dp), what's behind it. */
-    const val BATTERY_ON = "battery_on"
-    const val BATTERY_VERSION = "battery_version"
-    const val BATTERY_SIZE = "battery_size"
-    const val BATTERY_X = "battery_x"
-    const val BATTERY_Y = "battery_y"
-    const val BATTERY_DRAIN = "battery_drain"
-    /** Degrees clockwise, and the side of the screen the picture empties from. */
-    const val BATTERY_TURN = "battery_turn"
-    const val BATTERY_FROM = "battery_from"
+    // Pictures over the status bar icons: their settings are named by StatusSlot. These are the values.
+    /** The side of the screen a picture empties from. */
     const val BATTERY_FROM_TOP = "top"
     const val BATTERY_FROM_BOTTOM = "bottom"
     const val BATTERY_FROM_LEFT = "left"
     const val BATTERY_FROM_RIGHT = "right"
-    const val BATTERY_BACK = "battery_back"
     const val BATTERY_BACK_NONE = "none"
     const val BATTERY_BACK_BLACK = "black"
     const val BATTERY_BACK_WHITE = "white"

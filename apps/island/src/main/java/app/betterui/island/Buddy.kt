@@ -62,7 +62,7 @@ object Buddy {
         file(context).takeIf { it.exists() }?.let { f -> runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull() }
 
     fun import(context: Context, uri: Uri): Boolean =
-        BatteryOverlay.importPicture(context, uri, file(context), 640f).also {
+        StatusOverlay.importPicture(context, uri, file(context), 640f).also {
             if (it) Prefs.get(context).edit().putLong(Prefs.BUDDY_VERSION, System.currentTimeMillis()).apply()
         }
 

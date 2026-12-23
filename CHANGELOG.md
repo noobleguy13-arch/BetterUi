@@ -8,10 +8,11 @@ The app shows the same notes once after an update (`apps/island/.../Changelog.kt
 - Shake actions: chop twice or flick your wrist twice for the torch, or pick another action. Each move has its own sensitivity, and the page shows it so you can try it first. A long vibration means on, a short one off.
 - Shake actions can leave the app they opened: do the move again to close it or go back a page. You can turn that off.
 - Torch button: use BetterUI's own "Torch (fade)" in the control panel (quick settings), not the phone's Flashlight button, which can't fade. Add it from the new Torch page.
-- Battery icon: put a picture of yours over it, and drag it exactly where you want it. Rotate it, choose which way it drains, and give it another picture while charging.
+- Status icons: put pictures of yours over the battery, Wi-Fi, mobile data and up to three others, and drag each exactly where you want it. Rotate them, choose which way they drain, and give the battery another picture while charging.
 - Companion: a little blob, cat, ghost or picture of yours, anywhere on your screen. It hops while charging and naps when the battery is low.
 - Standby: a dim clock with a calendar or your own widget, that comes up by itself when you tilt the phone on its side, and covers the normal clock. It can also follow the charger. Choose the fonts, sizes, colours and text, and drag the parts where you want them. Pixel shift protects the screen.
 - The player takes the colours of the album cover. Turn it off in Look.
+- Join Telegram: SuleTech's Telegram and TikTok are at the bottom of the main page.
 - What's new page, shown once after an update and always available from the main page.
 
 **Better**
