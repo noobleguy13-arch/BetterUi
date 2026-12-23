@@ -34,6 +34,7 @@ class GlassPreview(context: Context) : View(context) {
     private val loc = IntArray(2)
     private val lastLoc = IntArray(2) { Int.MIN_VALUE }
     private var scene: Bitmap? = null
+    private val backdrop = ArtBackdrop()
     private val tmp = RectF()
 
     var shape = Shape.OPEN
@@ -152,6 +153,8 @@ class GlassPreview(context: Context) : View(context) {
             Shape.OPEN -> {
                 tmp.set(16f * dp, 12f * dp, w - 16f * dp, 12f * dp + 150f * dp)
                 glass(canvas, tmp, 44f * dp)
+                val themed = prefs.getBoolean(Prefs.ART_THEME, true)
+                if (themed) backdrop.draw(canvas, tmp, 44f * dp, SAMPLE, 1f, glass = true)
                 // A hint of the player: art, title lines, progress.
                 paint.shader = null
                 paint.color = 0xFFE0703A.toInt()
@@ -163,7 +166,7 @@ class GlassPreview(context: Context) : View(context) {
                 canvas.drawRoundRect(RectF(a.right + 14f * dp, a.top + 30f * dp, a.right + 90f * dp, a.top + 38f * dp), 4f * dp, 4f * dp, paint)
                 paint.color = 0x55FFFFFF
                 canvas.drawRoundRect(RectF(tmp.left + 18f * dp, tmp.bottom - 34f * dp, tmp.right - 18f * dp, tmp.bottom - 30f * dp), 2f * dp, 2f * dp, paint)
-                paint.color = Color.WHITE
+                paint.color = if (themed) SAMPLE.vivid else Color.WHITE
                 canvas.drawRoundRect(RectF(tmp.left + 18f * dp, tmp.bottom - 34f * dp, tmp.left + (tmp.width() - 36f * dp) * 0.4f + 18f * dp, tmp.bottom - 30f * dp), 2f * dp, 2f * dp, paint)
             }
             Shape.CARD -> {
@@ -192,5 +195,10 @@ class GlassPreview(context: Context) : View(context) {
             canvas.drawRoundRect(r, radius, radius, paint)
             paint.style = Paint.Style.FILL
         }
+    }
+
+    private companion object {
+        /** The colours of the sample cover drawn above. */
+        val SAMPLE = ArtPalette.of(IntArray(16) { 0xFFE0703A.toInt() })
     }
 }

@@ -13,24 +13,28 @@ object Changelog {
 
     val ALL = listOf(
         Entry(
-            id = 2,
+            id = 3,
             title = "December 2026",
             added = listOf(
                 "Shake actions: chop twice or flick your wrist twice for the torch, or pick another action. The page shows each move, and you can try it there first.",
                 "Torch button: use BetterUI's own \"Torch (fade)\" in your control panel, not the phone's Flashlight button. Add it from the new Torch page.",
                 "Battery icon: put a picture of yours over it, and drag it exactly where you want it. It can have another one while charging.",
                 "Standby: a dim clock with a calendar or your own widget, that comes up by itself when you tilt the phone on its side, and covers the normal clock. It can also follow the charger. Choose the fonts, sizes, colours and text, and drag the parts where you want them.",
+                "The player takes the colours of the album cover. Turn it off in Look.",
                 "This page. It opens once after an update.",
             ),
             better = listOf(
                 "New motion for the island: it follows the speed of your flick, and turns around smoothly if you change your mind.",
                 "Opening the pill melts the small row into the card instead of cutting to it.",
+                "The cover and the meter fly from the pill into the player, songs slide the way you skip, and buttons react.",
                 "Side punches and the record settle quickly. Raise Bounciness in Motion for more wobble.",
                 "Pages, rows and switches in this app spring too.",
                 "A cleaner app: clearer cards and grouping, and a new Silk background in your accent colour.",
             ),
             fixed = listOf(
                 "The torch now fades out as well as in.",
+                "The battery icon picture shows up now. It was invisible before.",
+                "Standby starts when you tilt the phone on Always On Display, and its clock no longer freezes.",
                 "The Liquid glass player switch works right away, and turning it off also ends the screen capture.",
                 "Opening two pages quickly no longer leaves one stuck underneath.",
             ),

@@ -56,7 +56,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     // Look, from the settings.
     private var fillColor = Color.BLACK
     private var accent = Color.WHITE
-    private var accentFromArt = true
+    private var artTheme = true
     private var showArt = true
     private var recordScale = 1f
     private var glass = false
@@ -249,7 +249,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         lensSize = p.getInt(Prefs.LENS_SIZE, 100).coerceIn(50, 100) / 100f
         fillColor = p.getInt(Prefs.ISLAND_COLOR, Color.BLACK)
         accent = p.getInt(Prefs.ISLAND_ACCENT, Color.WHITE)
-        accentFromArt = p.getBoolean(Prefs.ACCENT_FROM_ART, false)
+        artTheme = p.getBoolean(Prefs.ART_THEME, true)
         PanelStyle.apply(p)
         showArt = p.getBoolean(Prefs.SHOW_ART, true)
         recordScale = p.getInt(Prefs.RECORD_SIZE, 100) / 100f
@@ -276,7 +276,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         pill.applySprings(speed, ::d)
         pill.fill = fillColor
         pill.accent = accent
-        pill.accentFromArt = accentFromArt
+        pill.artTheme = artTheme
         pill.showArt = showArt
         // The pill stays pure black so it reads as part of the camera (user request).
         pill.glass = false
@@ -293,7 +293,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     private fun accentColor(): Int {
         val art = media.art
-        return if (accentFromArt && art != null) ArtColor.of(art) else accent
+        return if (artTheme && art != null) ArtColor.of(art) else accent
     }
 
     // ---- state -------------------------------------------------------------------------------

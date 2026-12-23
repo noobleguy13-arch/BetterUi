@@ -9,16 +9,20 @@ The app shows the same notes once after an update (`apps/island/.../Changelog.kt
 - Torch button: use BetterUI's own "Torch (fade)" in the control panel (quick settings), not the phone's Flashlight button, which can't fade. Add it from the new Torch page.
 - Battery icon: put a picture of yours over it, and drag it exactly where you want it. It can have another one while charging.
 - Standby: a dim clock with a calendar or your own widget, that comes up by itself when you tilt the phone on its side, and covers the normal clock. It can also follow the charger. Choose the fonts, sizes, colours and text, and drag the parts where you want them.
+- The player takes the colours of the album cover. Turn it off in Look.
 - What's new page, shown once after an update and always available from the main page.
 
 **Better**
 - New island motion: follows the speed of a flick and can be reversed half way.
 - Opening the pill melts the small row into the card instead of cutting to it.
+- The cover and the meter fly from the pill into the player, songs slide the way you skip, and buttons react.
 - Side punches and the record settle quickly. Raise Bounciness for more wobble.
 - Pages, rows and switches in the app spring.
 - A cleaner app: clearer cards and grouping, and a new Silk background in your accent colour.
 
 **Fixed**
 - The torch fades out as well as in.
+- The battery icon picture shows up now. It was invisible before.
+- Standby starts when you tilt the phone on Always On Display, and its clock no longer freezes.
 - The Liquid glass player switch works right away, and turning it off also ends the screen capture.
 - Opening two pages quickly no longer leaves one stuck underneath.

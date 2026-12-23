@@ -20,7 +20,8 @@ object Prefs {
     const val ISLAND_BOUNCE = "island_bounce"
     const val ISLAND_COLOR = "island_color"
     const val ISLAND_ACCENT = "island_accent"
-    const val ACCENT_FROM_ART = "accent_from_art"
+    /** The player, meters and progress take the cover's colours. */
+    const val ART_THEME = "art_theme"
     const val SHOW_ART = "show_art"
     const val RECORD_SIZE = "record_size"
     const val AUTO_CLOSE = "auto_close"
