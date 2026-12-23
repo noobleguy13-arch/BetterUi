@@ -17,6 +17,7 @@ object Changelog {
             title = "December 2026",
             added = listOf(
                 "Shake for flashlight: two quick chops turn the torch on or off. Turn it on in Live events.",
+                "Battery icon: put a picture of yours over it, with another one while charging.",
                 "Standby: a dim clock with a calendar or your own widget, while charging, standing on its side, or both.",
                 "This page. It opens once after an update.",
             ),
@@ -25,6 +26,7 @@ object Changelog {
                 "Opening the pill melts the small row into the card instead of cutting to it.",
                 "Side punches and the record settle quickly. Raise Bounciness in Motion for more wobble.",
                 "Pages, rows and switches in this app spring too.",
+                "A cleaner app: clearer cards and grouping, and a new Silk background in your accent colour.",
             ),
             fixed = listOf(
                 "The torch now fades out as well as in.",

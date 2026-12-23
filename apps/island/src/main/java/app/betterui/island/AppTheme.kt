@@ -48,6 +48,7 @@ object AppTheme {
         STYLE_OWN to "BetterUI",
     )
 
+    const val BG_SILK = "silk"
     const val BG_NIGHT = "night"
     const val BG_BOKEH = "bokeh"
     const val BG_AURORA = "aurora"
@@ -56,7 +57,7 @@ object AppTheme {
 
     var accent = ACCENTS[0]
         private set
-    var background = BG_BOKEH
+    var background = BG_SILK
         private set
     var style = STYLE_GLASS
         private set
@@ -71,7 +72,7 @@ object AppTheme {
 
     fun load(p: SharedPreferences) {
         accent = ACCENTS.firstOrNull { it.id == p.getString(Prefs.APP_ACCENT, "blue") } ?: ACCENTS[0]
-        background = p.getString(Prefs.APP_BG, BG_BOKEH) ?: BG_BOKEH
+        background = p.getString(Prefs.APP_BG, BG_SILK) ?: BG_SILK
         style = p.getString(Prefs.APP_STYLE, STYLE_GLASS) ?: STYLE_GLASS
         refraction = p.getInt(Prefs.APP_REFRACT, 60) / 100f
         frost = p.getInt(Prefs.APP_FROST, 40) / 100f

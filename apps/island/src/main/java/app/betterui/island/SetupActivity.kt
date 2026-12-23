@@ -245,16 +245,35 @@ class SetupActivity : Activity() {
             gravity = Gravity.CENTER
         }
         header.addView(IslandPreview(this), LinearLayout.LayoutParams(-1, -2))
-        header.addView(text("BetterUI Core", 32f, 400, Color.WHITE).apply { gravity = Gravity.CENTER })
-        header.addView(text("by SuleTech and S23_hype", 12.5f, 400, 0x80FFFFFF.toInt()).apply {
+        header.addView(text("BetterUI Core", 34f, 700, Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = -0.02f
+        })
+        header.addView(text("by SuleTech and S23_hype", 13.5f, 400, 0x99FFFFFF.toInt()).apply {
             gravity = Gravity.CENTER
             setPadding(0, px(2f), 0, 0)
         })
-        header.addView(text(statusLine(), 15f, 400, OneUi.SECONDARY).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, (8 * dp).toInt(), 0, 0)
-        })
-        list.addView(header, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(24f); bottomMargin = px(28f) })
+        // What it is doing right now: a lit dot and a word, or what is still missing.
+        val status = statusLine()
+        header.addView(
+            text(status, 14f, 500, Color.WHITE).apply {
+                gravity = Gravity.CENTER
+                setPadding(px(14f), px(7f), px(16f), px(7f))
+                background = GradientDrawable().apply {
+                    setColor(0x26FFFFFF)
+                    cornerRadius = 100 * dp
+                }
+                val dot = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (status == RUNNING) 0xFF4CD07D.toInt() else 0xFFFFB340.toInt())
+                    setSize(px(8f), px(8f))
+                }
+                setCompoundDrawablesWithIntrinsicBounds(dot, null, null, null)
+                compoundDrawablePadding = px(8f)
+            },
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(14f) },
+        )
+        list.addView(header, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6f); bottomMargin = px(26f) })
 
         // Master switch, first thing on the page.
         card(list) {
@@ -266,6 +285,7 @@ class SetupActivity : Activity() {
                 nav(it, "Finish setting up", "$missing permission${if (missing > 1) "s" else ""} still needed", Icons.SHIELD) { open(::permissionsPage) }
             }
         }
+        caption(list, "Island")
         card(list) {
             switch(it, "Dynamic punch", "The island around your camera", Prefs.ISLAND_ENABLED, true)
             choice(
@@ -281,14 +301,17 @@ class SetupActivity : Activity() {
             nav(it, "Motion", "Speed ${prefs.getInt(Prefs.ISLAND_SPEED, 50)} · Bounciness ${prefs.getInt(Prefs.ISLAND_BOUNCE, 50)}", Icons.MOTION) { open(::motionPage) }
             nav(it, "Live events", eventsSummary(), Glyphs.BOLT) { open(::eventsPage) }
             nav(it, "Quick actions", "Double tap: " + Actions.label(prefs.getString(Prefs.ACTION_DOUBLE_TAP, Actions.default(Prefs.ACTION_DOUBLE_TAP))!!), Icons.TOUCH) { open(::actionsPage) }
+            nav(it, "Battery icon", if (prefs.getBoolean(Prefs.BATTERY_ON, false)) "Your picture" else "Put a picture of yours over it", Glyphs.BATTERY) { open(::batteryPage) }
             nav(it, "Camera punch", "Three cameras, calibrate, or make it bigger", Icons.PUNCHES) { open(::punchPage) }
         }
+        caption(list, "Screen")
         card(list) {
             nav(it, "Super wallpaper", if (SuperWallpaperService.videoFile(this).exists()) "Your video, lock to home" else "A live wallpaper from your own video", Icons.IMAGE) { open(::superPage) }
             nav(it, "Fullscreen AOD (beta)", if (prefs.getBoolean(Prefs.AOD_ENABLED, false)) "On" else "A picture of yours on Always On Display", Glyphs.MOON) { open(::aodPage) }
             nav(it, "Standby", standbyLabel(), Glyphs.TIMER) { open(::standbyPage) }
             nav(it, "Unlock animation", unlockLabel(), Icons.LOCK_OPEN) { open(::unlockPage) }
         }
+        caption(list, "App")
         card(list) {
             nav(it, "Permissions", "${permissions().size - missing} of ${permissions().size} allowed", Icons.SHIELD) { open(::permissionsPage) }
             nav(it, "What's new", Changelog.ALL.first().title, Icons.INFO) { open(::changelogPage) }
@@ -617,8 +640,9 @@ class SetupActivity : Activity() {
         caption(list, "Background")
         card(list) {
             choice(
-                it, "Background", Prefs.APP_BG, AppTheme.BG_BOKEH,
+                it, "Background", Prefs.APP_BG, AppTheme.BG_SILK,
                 listOf(
+                    AppTheme.BG_SILK to "Silk, in your colour",
                     AppTheme.BG_BOKEH to "City bokeh",
                     AppTheme.BG_NIGHT to "Night",
                     AppTheme.BG_AURORA to "Aurora",
@@ -725,6 +749,54 @@ class SetupActivity : Activity() {
                 "A still picture on AOD can burn into an OLED screen over time, so it moves by a few pixels every minute.",
         )
         return scroll(list)
+    }
+
+    private fun batteryPage(): View {
+        val list = pageList()
+        titleBar(list, "Battery icon")
+        val has = BatteryOverlay.file(this, false).exists()
+        val hasCharging = BatteryOverlay.file(this, true).exists()
+        card(list) {
+            if (has) switch(it, "Show my picture", "Covers the battery icon in the status bar", Prefs.BATTERY_ON, false)
+            nav(it, "Picture", if (has) "Tap to change it" else "Choose one. PNGs with a transparent background work best") { pickPicture(REQUEST_BATTERY) }
+            if (has) {
+                nav(it, "While charging", if (hasCharging) "Its own picture. Tap to change it" else "The same picture. Tap to choose another") { pickPicture(REQUEST_BATTERY_CHARGING) }
+            }
+        }
+        if (has) {
+            caption(list, "Place it over the icon")
+            card(list) {
+                slider(it, "Size", Prefs.BATTERY_SIZE, 18, 8, 48, " dp", "Small", "Big")
+                slider(it, "Left and right", Prefs.BATTERY_X, 28, 0, 160, " dp", "Edge of the screen", "Further in")
+                slider(it, "Up and down", Prefs.BATTERY_Y, 0, -16, 24, " dp", "Up", "Down")
+            }
+            card(list) {
+                switch(it, "Drain with the battery", "The picture empties from the top as the battery goes down", Prefs.BATTERY_DRAIN, false)
+                choice(
+                    it, "Behind the picture", Prefs.BATTERY_BACK, Prefs.BATTERY_BACK_NONE,
+                    listOf(Prefs.BATTERY_BACK_NONE to "Nothing", Prefs.BATTERY_BACK_BLACK to "Black", Prefs.BATTERY_BACK_WHITE to "White"),
+                )
+                if (hasCharging) button(it, "Remove the charging picture") {
+                    BatteryOverlay.clear(this, true)
+                    show(::batteryPage, 0)
+                }
+            }
+        }
+        tip(
+            list,
+            "Android doesn't let an app change the battery icon itself, so your picture sits on top of it. " +
+                "Where a picture is see-through, the icon shows behind it. It hides in landscape and full-screen apps.",
+        )
+        return scroll(list)
+    }
+
+    private fun pickPicture(request: Int) {
+        val pick = if (Build.VERSION.SDK_INT >= 33) {
+            Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+        } else {
+            Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
+        }
+        runCatching { startActivityForResult(pick, request) }
     }
 
     private fun standbyLabel() = when {
@@ -901,6 +973,20 @@ class SetupActivity : Activity() {
         }
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        if (requestCode == REQUEST_BATTERY || requestCode == REQUEST_BATTERY_CHARGING) {
+            Thread {
+                val ok = BatteryOverlay.import(this, uri, requestCode == REQUEST_BATTERY_CHARGING)
+                runOnUiThread {
+                    if (ok) {
+                        if (requestCode == REQUEST_BATTERY) prefs.edit().putBoolean(Prefs.BATTERY_ON, true).apply()
+                    } else {
+                        android.widget.Toast.makeText(this, "Couldn't use that picture", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                    if (stack.isNotEmpty()) show(stack[stack.size - 1], 0)
+                }
+            }.start()
+            return
+        }
         if (requestCode == REQUEST_VORTEX_BG) {
             Thread {
                 val ok = UnlockEffect.importBackground(this, uri)
@@ -1197,7 +1283,7 @@ class SetupActivity : Activity() {
         !isAccessibilityEnabled() -> "Turn on Accessibility to start"
         !isListenerEnabled() -> "Allow notification access for music and events"
         !prefs.getBoolean(Prefs.ISLAND_ENABLED, true) -> "The island is off"
-        else -> "Running"
+        else -> RUNNING
     }
 
     private fun eventsSummary(): String {
@@ -1314,11 +1400,12 @@ class SetupActivity : Activity() {
         v.setOnTouchListener(PressSpring())
     }
 
-    private fun titles(title: String, summary: String?): LinearLayout = LinearLayout(this).apply {
+    /** [value]: the second line is the current setting, so it gets the accent; explanations stay grey. */
+    private fun titles(title: String, summary: String?, value: Boolean = false): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         addView(text(title, 17f, 500, Color.WHITE))
         if (!summary.isNullOrEmpty()) {
-            addView(text(summary, 14f, 400, OneUi.SUMMARY).apply {
+            addView(text(summary, 14f, 400, if (value) OneUi.SUMMARY else 0xA6FFFFFF.toInt()).apply {
                 setPadding(0, px(3f), 0, 0)
                 maxLines = 3
                 ellipsize = TextUtils.TruncateAt.END
@@ -1326,10 +1413,10 @@ class SetupActivity : Activity() {
         }
     }
 
-    private fun nav(card: LinearLayout, title: String, summary: String?, icon: String? = null, onClick: () -> Unit) {
+    private fun nav(card: LinearLayout, title: String, summary: String?, icon: String? = null, value: Boolean = false, onClick: () -> Unit) {
         val row = rowBox(onClick)
         if (icon != null) row.addView(IconTile(this, icon), LinearLayout.LayoutParams(px(36f), px(36f)).apply { rightMargin = px(16f) })
-        row.addView(titles(title, summary), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(titles(title, summary, value), LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(row)
     }
 
@@ -1347,7 +1434,7 @@ class SetupActivity : Activity() {
     private fun choice(card: LinearLayout, title: String, key: String, def: String, options: List<Pair<String, String>>) {
         val current = prefs.getString(key, def) ?: def
         val label = options.firstOrNull { it.first == current }?.second ?: options.first().second
-        nav(card, title, label) {
+        nav(card, title, label, value = true) {
             val idx = options.indexOfFirst { it.first == current }.coerceAtLeast(0)
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(title)
@@ -1693,11 +1780,14 @@ class SetupActivity : Activity() {
     }
 
     private companion object {
+        const val RUNNING = "Running"
         const val REQUEST_AOD_IMAGE = 41
         const val REQUEST_SUPER_VIDEO = 42
         const val REQUEST_APP_BG = 43
         const val REQUEST_VORTEX_BG = 44
         const val REQUEST_WIDGET = 45
+        const val REQUEST_BATTERY = 47
+        const val REQUEST_BATTERY_CHARGING = 48
         const val REQUEST_WIDGET_SETUP = 46
     }
 }

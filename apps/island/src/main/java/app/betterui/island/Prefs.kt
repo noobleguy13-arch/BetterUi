@@ -156,6 +156,17 @@ object Prefs {
     const val SHAKE_TORCH = "shake_torch"
     const val SHAKE_SENSITIVITY = "shake_sensitivity"
     const val SHAKE_SCREEN_OFF = "shake_screen_off"
+    /** A picture over the status bar's battery icon: size, place (dp), what's behind it. */
+    const val BATTERY_ON = "battery_on"
+    const val BATTERY_VERSION = "battery_version"
+    const val BATTERY_SIZE = "battery_size"
+    const val BATTERY_X = "battery_x"
+    const val BATTERY_Y = "battery_y"
+    const val BATTERY_DRAIN = "battery_drain"
+    const val BATTERY_BACK = "battery_back"
+    const val BATTERY_BACK_NONE = "none"
+    const val BATTERY_BACK_BLACK = "black"
+    const val BATTERY_BACK_WHITE = "white"
     /** The standby screen: when it shows, what sits beside the clock, brightness %, minutes on battery. */
     const val STANDBY_ON = "standby_on"
     const val STANDBY_WHEN = "standby_when"

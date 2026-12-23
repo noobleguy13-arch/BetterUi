@@ -39,14 +39,14 @@ class IconTile(context: Context, private val glyph: String) : View(context) {
         val w = width.toFloat()
         val h = height.toFloat()
         val accent = AppTheme.accent.color
-        paint.color = AppTheme.withAlpha(accent, 52)
+        paint.color = accent
         rect.set(0f, 0f, w, h)
         val r = when (AppTheme.style) {
-            AppTheme.STYLE_ONEUI, AppTheme.STYLE_OWN -> w * 0.3f
-            else -> w / 2f
+            AppTheme.STYLE_MATERIAL -> w / 2f
+            else -> w * 0.34f
         }
         canvas.drawRoundRect(rect, r, r, paint)
-        paint.color = AppTheme.lighten(accent, 0.35f)
-        Glyphs.draw(canvas, glyph, w / 2f, h / 2f, w * 0.56f, paint)
+        paint.color = android.graphics.Color.WHITE
+        Glyphs.draw(canvas, glyph, w / 2f, h / 2f, w * 0.54f, paint)
     }
 }

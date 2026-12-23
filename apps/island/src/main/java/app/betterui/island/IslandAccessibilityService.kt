@@ -59,6 +59,7 @@ class IslandAccessibilityService : AccessibilityService() {
         override fun onReceive(c: Context, i: Intent) {
             val svc = this@IslandAccessibilityService
             CoreLog.guard(svc, "shake") { shake?.refresh() }
+            CoreLog.guard(svc, "battery picture") { batteryPicture?.onScreen(i.action != Intent.ACTION_SCREEN_OFF) }
             if (i.action == Intent.ACTION_SCREEN_OFF) {
                 CoreLog.guard(svc, "unlock disarm") { UnlockEffect.disarm() }
                 CoreLog.guard(svc, "aod arm") { aodOverlay?.arm() }
@@ -126,6 +127,9 @@ class IslandAccessibilityService : AccessibilityService() {
         }
         if (keys.isEmpty() || keys.any { it.startsWith("standby_") || it == Prefs.MASTER }) {
             CoreLog.guard(this, "standby") { standby?.refresh() }
+        }
+        if (keys.isEmpty() || keys.any { it.startsWith("battery_") || it == Prefs.MASTER }) {
+            CoreLog.guard(this, "battery picture") { batteryPicture?.refresh() }
         }
         CoreLog.guard(this, "settings") {
             island?.applyConfig(prefs)
@@ -203,6 +207,7 @@ class IslandAccessibilityService : AccessibilityService() {
         }
         CoreLog.guard(this, "shake") { shake = ShakeTorch(this).also { it.refresh() } }
         CoreLog.guard(this, "standby") { standby = StandbyControl(this).also { it.start() } }
+        CoreLog.guard(this, "battery picture") { batteryPicture = BatteryOverlay(this).also { it.refresh() } }
         Hub.onPosted(recPosted)
         Hub.onRemoved(recRemoved)
     }
@@ -226,6 +231,7 @@ class IslandAccessibilityService : AccessibilityService() {
     }
 
     private var shake: ShakeTorch? = null
+    private var batteryPicture: BatteryOverlay? = null
 
     /** Shows and hides the standby screen. */
     var standby: StandbyControl? = null
@@ -298,6 +304,8 @@ class IslandAccessibilityService : AccessibilityService() {
         aodOverlay = null
         runCatching { standby?.stop() }
         standby = null
+        runCatching { batteryPicture?.stop() }
+        batteryPicture = null
         runCatching { shake?.stop() }
         shake = null
         runCatching { flashlight?.stop() }
@@ -339,6 +347,7 @@ class IslandAccessibilityService : AccessibilityService() {
             // island was and swallow taps meant for the app (landscape games, video players).
             updateTouchWindow()
         }
+        CoreLog.guard(this, "battery picture") { batteryPicture?.refresh() }
     }
 
     // ---- windows -----------------------------------------------------------------------------
