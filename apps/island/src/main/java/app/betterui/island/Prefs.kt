@@ -152,6 +152,10 @@ object Prefs {
     const val FLASH_FADE = "flash_fade"
     /** Time per strength step while fading (ms). */
     const val FLASH_FADE_MS = "flash_fade_ms"
+    /** Two quick chops switch the torch; how light a shake counts (0-100); also with the screen off. */
+    const val SHAKE_TORCH = "shake_torch"
+    const val SHAKE_SENSITIVITY = "shake_sensitivity"
+    const val SHAKE_SCREEN_OFF = "shake_screen_off"
     /** The open island's liquid glass ([ISLAND_GLASS]): its blur, refraction, darkness. */
     const val ISLAND_BLUR = "island_blur"
     const val ISLAND_REFRACT = "island_refract"
@@ -192,6 +196,8 @@ object Prefs {
     const val LENS_COLOR = "lens_color"
     /** Set once the first-start welcome has been finished. */
     const val WELCOME_DONE = "welcome_done"
+    /** The newest [Changelog] entry this user has been shown. */
+    const val CHANGELOG_SEEN = "changelog_seen"
     // Pill style: always-on pill, its size and position.
     const val PILL_ALWAYS = "pill_always"
     const val PILL_WIDTH = "pill_width"

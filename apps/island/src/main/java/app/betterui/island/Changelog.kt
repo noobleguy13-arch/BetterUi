@@ -1,0 +1,36 @@
+/*
+ * Copyright 2026, BetterUi contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package app.betterui.island
+
+/**
+ * What's new, shown once after an update and any time from the main page. Newest first. Add an
+ * entry (with the next [Entry.id]) for each release people get, and mirror it in CHANGELOG.md.
+ */
+object Changelog {
+    class Entry(val id: Int, val title: String, val added: List<String>, val better: List<String>, val fixed: List<String>)
+
+    val ALL = listOf(
+        Entry(
+            id = 1,
+            title = "December 2026",
+            added = listOf(
+                "Shake for flashlight: two quick chops turn the torch on or off. Turn it on in Live events.",
+                "This page. It opens once after an update.",
+            ),
+            better = listOf(
+                "New motion for the island: it follows the speed of your flick, and turns around smoothly if you change your mind.",
+                "Opening the pill melts the small row into the card instead of cutting to it.",
+                "Side punches and the record settle quickly. Raise Bounciness in Motion for more wobble.",
+                "Pages, rows and switches in this app spring too.",
+            ),
+            fixed = listOf(
+                "The torch now fades out as well as in.",
+                "Opening two pages quickly no longer leaves one stuck underneath.",
+            ),
+        ),
+    )
+
+    val LATEST = ALL.first().id
+}

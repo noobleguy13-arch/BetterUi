@@ -58,6 +58,7 @@ class IslandAccessibilityService : AccessibilityService() {
     private val screenReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             val svc = this@IslandAccessibilityService
+            CoreLog.guard(svc, "shake") { shake?.refresh() }
             if (i.action == Intent.ACTION_SCREEN_OFF) {
                 CoreLog.guard(svc, "unlock disarm") { UnlockEffect.disarm() }
                 CoreLog.guard(svc, "aod arm") { aodOverlay?.arm() }
@@ -120,6 +121,9 @@ class IslandAccessibilityService : AccessibilityService() {
         if ("" in keys) keys.clear()
         val aod = keys.isEmpty() || keys.any { it.startsWith("aod_") || it.startsWith("super_") || it == Prefs.MASTER }
         if (aod) CoreLog.guard(this, "aod refresh") { aodOverlay?.refresh() }
+        if (keys.isEmpty() || keys.any { it.startsWith("shake_") || it == Prefs.MASTER }) {
+            CoreLog.guard(this, "shake") { shake?.refresh() }
+        }
         CoreLog.guard(this, "settings") {
             island?.applyConfig(prefs)
             if (keys.isEmpty() || Prefs.ISLAND_STYLE in keys) routeLive()
@@ -194,6 +198,7 @@ class IslandAccessibilityService : AccessibilityService() {
                 it.start()
             }
         }
+        CoreLog.guard(this, "shake") { shake = ShakeTorch(this).also { it.refresh() } }
         Hub.onPosted(recPosted)
         Hub.onRemoved(recRemoved)
     }
@@ -215,6 +220,8 @@ class IslandAccessibilityService : AccessibilityService() {
             updateIsland()
         }
     }
+
+    private var shake: ShakeTorch? = null
 
     var flashlight: FlashlightIsland? = null
         private set
@@ -281,6 +288,8 @@ class IslandAccessibilityService : AccessibilityService() {
         // Each step on its own: one failing must not leave the rest (windows, receivers) behind.
         runCatching { aodOverlay?.stop() }
         aodOverlay = null
+        runCatching { shake?.stop() }
+        shake = null
         runCatching { flashlight?.stop() }
         flashlight = null
         runCatching { unregisterReceiver(screenReceiver) }

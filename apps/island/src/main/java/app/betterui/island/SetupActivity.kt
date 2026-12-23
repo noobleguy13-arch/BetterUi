@@ -74,7 +74,12 @@ class SetupActivity : Activity() {
             splash = SplashView(this) {
                 host.removeView(splash)
                 pages.alpha = 1f
-                current?.let { enter(it, 1) }
+                // After an update, what's new opens once, on top of the main page.
+                if (prefs.getBoolean(Prefs.WELCOME_DONE, false) && prefs.getInt(Prefs.CHANGELOG_SEEN, 0) < Changelog.LATEST) {
+                    open(::changelogPage)
+                } else {
+                    current?.let { enter(it, 1) }
+                }
             }
             host.addView(splash, FrameLayout.LayoutParams(-1, -1))
         }
@@ -285,6 +290,7 @@ class SetupActivity : Activity() {
         }
         card(list) {
             nav(it, "Permissions", "${permissions().size - missing} of ${permissions().size} allowed", Icons.SHIELD) { open(::permissionsPage) }
+            nav(it, "What's new", Changelog.ALL.first().title, Icons.INFO) { open(::changelogPage) }
             nav(it, "Credits", "The people behind BetterUI Core", Glyphs.HEART) { open(::creditsPage) }
             nav(it, "Customize app", AppTheme.STYLES.first { s -> s.first == AppTheme.style }.second + " · " + AppTheme.accent.name, Icons.BRUSH) { open(::customizePage) }
         }
@@ -296,6 +302,27 @@ class SetupActivity : Activity() {
                 openLink("https://github.com/noobleguy13-arch/BetterUi/issues/new")
             }
         }
+        return scroll(list)
+    }
+
+    /** What's new. Seen once it has been opened, so it only comes up by itself after an update. */
+    private fun changelogPage(): View {
+        prefs.edit().putInt(Prefs.CHANGELOG_SEEN, Changelog.LATEST).apply()
+        val list = pageList()
+        titleBar(list, "What's new")
+        for (e in Changelog.ALL) {
+            tip(list, e.title)
+            for ((name, items) in listOf("New" to e.added, "Better" to e.better, "Fixed" to e.fixed)) {
+                if (items.isEmpty()) continue
+                caption(list, name)
+                card(list) { c ->
+                    for (t in items) {
+                        c.addView(text(t, 15.5f, 400, Color.WHITE).apply { setPadding(px(22f), px(13f), px(22f), px(13f)) })
+                    }
+                }
+            }
+        }
+        card(list) { button(it, "Continue") { onBackPressed() } }
         return scroll(list)
     }
 
@@ -496,7 +523,7 @@ class SetupActivity : Activity() {
             setPadding(0, px(18f), 0, px(18f))
             isClickable = true
             setOnClickListener {
-                prefs.edit().putBoolean(Prefs.WELCOME_DONE, true).apply()
+                prefs.edit().putBoolean(Prefs.WELCOME_DONE, true).putInt(Prefs.CHANGELOG_SEEN, Changelog.LATEST).apply()
                 vibe(2)
                 stack.clear()
                 open(::mainPage)
@@ -911,6 +938,12 @@ class SetupActivity : Activity() {
             switch(it, "Volume", "A level bar while media plays and you change the volume", Prefs.EV_VOLUME, true)
             switch(it, "Live updates and progress", "Downloads, uploads and other progress from apps like Play Store or Telegram", Prefs.EV_PROGRESS, true)
             nav(it, "System events", "Unlock, battery, Wi-Fi, Bluetooth, sound, display, USB and more") { open(::systemEventsPage) }
+        }
+        caption(list, "Shake for flashlight")
+        card(list) {
+            switch(it, "Shake to switch the torch", "Two quick chops, like chopping with the phone in your hand. Shake again to turn it off", Prefs.SHAKE_TORCH, false)
+            slider(it, "Sensitivity", Prefs.SHAKE_SENSITIVITY, 50, 0, 100, "", "Hard shake", "Light shake")
+            switch(it, "Also with the screen off", "Keeps the motion sensor running, so it uses more battery. The torch stays off if the phone is in a pocket", Prefs.SHAKE_SCREEN_OFF, false)
         }
         caption(list, "Flashlight fade")
         card(list) {
