@@ -40,6 +40,7 @@ class StandbyActivity : Activity() {
     private val clock get() = body.clock
     private var host: AppWidgetHost? = null
     private var minutes = 0
+    private var shifted = false
     /** On its way out already. */
     var leaving = false
         private set
@@ -100,6 +101,7 @@ class StandbyActivity : Activity() {
         // Drawn and in front: the cover over the normal clock has done its job.
         root.viewTreeObserver.registerFrameCommitCallback { handler.post { IslandAccessibilityService.instance?.standby?.uncover() } }
         IslandAccessibilityService.instance?.batteryPicture?.refresh()
+        IslandAccessibilityService.instance?.buddy?.refresh()
         // Comes up out of the dark: the clock first, the side a moment behind it.
         for ((i, v) in listOfNotNull(clock, body.side).withIndex()) {
             v.scaleX = 0.94f
@@ -144,12 +146,23 @@ class StandbyActivity : Activity() {
         arrange()
     }
 
+    /** Burn-in care: everything glides a few pixels each minute. */
+    private fun shift() {
+        val range = if (prefs.getBoolean(Prefs.STANDBY_SHIFT, true)) prefs.getInt(Prefs.STANDBY_SHIFT_RANGE, PixelShift.RANGE) else 0
+        val (x, y) = PixelShift.at(System.currentTimeMillis() / 60_000L, range)
+        if (!shifted) {
+            shifted = true
+            body.translationX = x * dp
+            body.translationY = y * dp
+        } else {
+            body.animate().translationX(x * dp).translationY(y * dp).setDuration(1500L).start()
+        }
+    }
+
     private fun tick() {
         clock.alarm = getSystemService(AlarmManager::class.java)?.nextAlarmClock?.triggerTime ?: 0L
         body.update()
-        // Burn-in care: everything drifts a few pixels each minute, round and round.
-        body.translationX = ((minutes % 7) - 3) * 3f * dp
-        body.translationY = (((minutes / 7) % 5) - 2) * 3f * dp
+        shift()
         val limit = prefs.getInt(Prefs.STANDBY_BATTERY_MIN, 10)
         if (!preview && !clock.charging && minutes >= limit) {
             IslandAccessibilityService.instance?.standby?.onTimedOut()
@@ -195,7 +208,7 @@ class StandbyActivity : Activity() {
         runCatching { unregisterReceiver(time) }
         handler.removeCallbacksAndMessages(null)
         if (current === this) current = null
-        IslandAccessibilityService.instance?.let { s -> CoreLog.guard(s, "battery picture") { s.batteryPicture?.refresh() } }
+        IslandAccessibilityService.instance?.let { s -> CoreLog.guard(s, "battery picture") { s.batteryPicture?.refresh() }; CoreLog.guard(s, "companion") { s.buddy?.refresh() } }
         super.onDestroy()
     }
 

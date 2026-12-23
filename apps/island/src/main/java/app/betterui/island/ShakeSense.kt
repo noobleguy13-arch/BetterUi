@@ -5,6 +5,7 @@
 package app.betterui.island
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -60,14 +61,21 @@ class ShakeSense(private val context: Context, private val onHit: (Gesture) -> U
         }
     }
 
+    // The sliders sit on the same page as the moves, so they count while you try them.
+    private val tuner = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> tune() }
+
+    private fun tune() {
+        chop.threshold = ShakeDetector.thresholdFor(sensitivity(prefs, Prefs.SHAKE_CHOP_SENSITIVITY))
+        flick.threshold = FlickDetector.thresholdFor(sensitivity(prefs, Prefs.SHAKE_FLICK_SENSITIVITY))
+    }
+
     /**
      * Starts, stops or retunes. With [asleep] it uses sensors that wake the processor; returns
      * false when one of them doesn't exist, and the caller has to keep the phone awake itself.
      */
     fun listen(chops: Boolean, flicks: Boolean, asleep: Boolean = false): Boolean {
-        val s = prefs.getInt(Prefs.SHAKE_SENSITIVITY, 50)
-        chop.threshold = ShakeDetector.thresholdFor(s)
-        flick.threshold = FlickDetector.thresholdFor(s)
+        tune()
+        prefs.registerOnSharedPreferenceChangeListener(tuner)
         var wakes = true
         val want = buildList {
             if (chops) {
@@ -92,6 +100,7 @@ class ShakeSense(private val context: Context, private val onHit: (Gesture) -> U
     }
 
     fun stop() {
+        prefs.unregisterOnSharedPreferenceChangeListener(tuner)
         sensors.unregisterListener(listener)
         active = emptyList()
     }
@@ -99,16 +108,20 @@ class ShakeSense(private val context: Context, private val onHit: (Gesture) -> U
     companion object {
         /** 50 samples a second: a chop's peaks last about 60 ms. */
         private const val SAMPLE_US = 20_000
-        private const val BUZZ_MS = 400L
+        private const val LONG_MS = 400L
+        private const val SHORT_MS = 110L
+
+        /** Each move has its own; until it is set, the one they shared before. */
+        fun sensitivity(p: SharedPreferences, key: String) = p.getInt(key, p.getInt(Prefs.SHAKE_SENSITIVITY, 50))
 
         fun hasGyro(context: Context) =
             context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null
 
-        /** One long buzz, clearly not a notification or a key press: the gesture worked. */
-        fun buzz(context: Context) {
+        /** One long buzz when something turned on or opened, a short one when it turned off or closed. */
+        fun buzz(context: Context, on: Boolean = true) {
             if (!Prefs.get(context).getBoolean(Prefs.SHAKE_BUZZ, true)) return
             val v = context.getSystemService(Vibrator::class.java) ?: return
-            val e = VibrationEffect.createOneShot(BUZZ_MS, VibrationEffect.DEFAULT_AMPLITUDE)
+            val e = VibrationEffect.createOneShot(if (on) LONG_MS else SHORT_MS, VibrationEffect.DEFAULT_AMPLITUDE)
             runCatching {
                 if (Build.VERSION.SDK_INT >= 33) {
                     v.vibrate(e, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ACCESSIBILITY))

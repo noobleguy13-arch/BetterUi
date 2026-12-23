@@ -160,7 +160,15 @@ object Prefs {
     const val SHAKE_FLICK = "shake_flick"
     const val SHAKE_BUZZ = "shake_buzz"
     const val SHAKE_FLICK_ACTION = "shake_flick_action"
+    /** The one sensitivity both moves used to share; the start value for their own. */
     const val SHAKE_SENSITIVITY = "shake_sensitivity"
+    const val SHAKE_CHOP_SENSITIVITY = "shake_chop_sensitivity"
+    const val SHAKE_FLICK_SENSITIVITY = "shake_flick_sensitivity"
+    /** Added to an action's key: doing it again leaves the app it opened, and how. */
+    const val AGAIN_SUFFIX = "_again"
+    const val AGAIN_HOW_SUFFIX = "_again_how"
+    const val AGAIN_CLOSE = "close"
+    const val AGAIN_BACK = "back"
     const val SHAKE_SCREEN_OFF = "shake_screen_off"
     /** A picture over the status bar's battery icon: size, place (dp), what's behind it. */
     const val BATTERY_ON = "battery_on"
@@ -169,10 +177,27 @@ object Prefs {
     const val BATTERY_X = "battery_x"
     const val BATTERY_Y = "battery_y"
     const val BATTERY_DRAIN = "battery_drain"
+    /** Degrees clockwise, and the side of the screen the picture empties from. */
+    const val BATTERY_TURN = "battery_turn"
+    const val BATTERY_FROM = "battery_from"
+    const val BATTERY_FROM_TOP = "top"
+    const val BATTERY_FROM_BOTTOM = "bottom"
+    const val BATTERY_FROM_LEFT = "left"
+    const val BATTERY_FROM_RIGHT = "right"
     const val BATTERY_BACK = "battery_back"
     const val BATTERY_BACK_NONE = "none"
     const val BATTERY_BACK_BLACK = "black"
     const val BATTERY_BACK_WHITE = "white"
+    /** The little companion: who, size and middle (dp from the top left), tilt, colour. */
+    const val BUDDY_ON = "buddy_on"
+    const val BUDDY_WHO = "buddy_who"
+    const val BUDDY_VERSION = "buddy_version"
+    const val BUDDY_SIZE = "buddy_size"
+    const val BUDDY_X = "buddy_x"
+    const val BUDDY_Y = "buddy_y"
+    const val BUDDY_TURN = "buddy_turn"
+    const val BUDDY_COLOR = "buddy_color"
+    const val BUDDY_MOVES = "buddy_moves"
     /** The standby screen: when it shows, what sits beside the clock, brightness %, minutes on battery. */
     const val STANDBY_ON = "standby_on"
     const val STANDBY_WHEN = "standby_when"
@@ -204,6 +229,9 @@ object Prefs {
     const val STANDBY_SIDE_X = "standby_side_x"
     const val STANDBY_SIDE_Y = "standby_side_y"
     const val STANDBY_SWAP = "standby_swap"
+    /** Pixel shift (burn-in care), on by default, and how far it goes at most (dp). */
+    const val STANDBY_SHIFT = "standby_shift"
+    const val STANDBY_SHIFT_RANGE = "standby_shift_range"
     const val STANDBY_BATTERY_MIN = "standby_battery_min"
     /** The open island's liquid glass ([ISLAND_GLASS]): its blur, refraction, darkness. */
     const val ISLAND_BLUR = "island_blur"

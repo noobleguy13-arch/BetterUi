@@ -314,6 +314,7 @@ class SetupActivity : Activity() {
             nav(it, "Torch", "Its own button, the fade and the card", Glyphs.TORCH) { open(::torchPage) }
             nav(it, "Shake actions", shakeLabel(), Icons.SHAKE) { open(::shakePage) }
             nav(it, "Battery icon", if (prefs.getBoolean(Prefs.BATTERY_ON, false)) "Your picture" else "Put a picture of yours over it", Glyphs.BATTERY) { open(::batteryPage) }
+            nav(it, "Companion", if (prefs.getBoolean(Prefs.BUDDY_ON, false)) "On your screen" else "A little friend, anywhere on your screen", Glyphs.HEART) { open(::buddyPage) }
             nav(it, "Camera punch", "Three cameras, calibrate, or make it bigger", Icons.PUNCHES) { open(::punchPage) }
         }
         caption(list, "Screen")
@@ -799,7 +800,10 @@ class SetupActivity : Activity() {
                 val across = slider(it, "Left and right", Prefs.BATTERY_X, 28, 0, resources.configuration.screenWidthDp, " dp", "Right edge", "Left edge")
                 val down = slider(it, "Up and down", Prefs.BATTERY_Y, 0, -24, 60, " dp", "Up", "Down")
                 slider(it, "Size", Prefs.BATTERY_SIZE, 18, 8, 48, " dp", "Small", "Big")
-                button(it, "Reset position") {
+                val turn = slider(it, "Rotate", Prefs.BATTERY_TURN, 0, -180, 180, "°", "Left", "Right")
+                button(it, "Turn a quarter") { turn.set(if (turn.value >= 180) -90 else (turn.value + 90).let { d -> if (d > 180) d - 360 else d }) }
+                button(it, "Reset position and rotation") {
+                    turn.set(0)
                     across.set(28)
                     down.set(0)
                 }
@@ -822,7 +826,19 @@ class SetupActivity : Activity() {
                 }
             }
             card(list) {
-                switch(it, "Drain with the battery", "The picture empties from the top as the battery goes down", Prefs.BATTERY_DRAIN, false)
+                switch(it, "Drain with the battery", "The picture empties as the battery goes down", Prefs.BATTERY_DRAIN, false) { on -> if (on) playDrain() }
+                if (prefs.getBoolean(Prefs.BATTERY_DRAIN, false)) {
+                    choice(
+                        it, "Direction", Prefs.BATTERY_FROM, Prefs.BATTERY_FROM_TOP,
+                        listOf(
+                            Prefs.BATTERY_FROM_TOP to "Empties from the top down",
+                            Prefs.BATTERY_FROM_BOTTOM to "Empties from the bottom up",
+                            Prefs.BATTERY_FROM_RIGHT to "Empties from right to left",
+                            Prefs.BATTERY_FROM_LEFT to "Empties from left to right",
+                        ),
+                    ) { playDrain() }
+                    button(it, "Show me") { playDrain() }
+                }
                 choice(
                     it, "Behind the picture", Prefs.BATTERY_BACK, Prefs.BATTERY_BACK_NONE,
                     listOf(Prefs.BATTERY_BACK_NONE to "Nothing", Prefs.BATTERY_BACK_BLACK to "Black", Prefs.BATTERY_BACK_WHITE to "White"),
@@ -837,6 +853,76 @@ class SetupActivity : Activity() {
             list,
             "Android doesn't let an app change the battery icon itself, so your picture sits on top of it. " +
                 "Where a picture is see-through, the icon shows behind it. It hides in landscape, but stays in upright full-screen apps: Android doesn't tell it when the status bar goes away.",
+        )
+        return scroll(list)
+    }
+
+    private fun playDrain() {
+        IslandAccessibilityService.instance?.batteryPicture?.playDrain()
+    }
+
+    private fun buddyPage(): View {
+        val list = pageList()
+        titleBar(list, "Companion")
+        val on = prefs.getBoolean(Prefs.BUDDY_ON, false)
+        val who = Buddy.who(prefs)
+        card(list) {
+            if (!isAccessibilityEnabled()) {
+                nav(it, "Turn on Accessibility first", "Your companion can't show without it") { open(::permissionsPage) }
+            }
+            switch(it, "Companion", "A little friend on your screen. It hops while the phone charges and naps when the battery is low", Prefs.BUDDY_ON, false) { }
+        }
+        caption(list, "Who")
+        card(list) {
+            it.addView(
+                BuddyPicker(this, prefs) { pick ->
+                    prefs.edit().putString(Prefs.BUDDY_WHO, pick).putBoolean(Prefs.BUDDY_ON, true).apply()
+                    refreshPage()
+                },
+                LinearLayout.LayoutParams(-1, px(128f)),
+            )
+            nav(it, "Your own picture", if (who == Buddy.PICTURE) "In use. Tap to change it" else "Use a sticker, a pet or a character of yours") { pickPicture(REQUEST_BUDDY) }
+            if (who != Buddy.PICTURE) colors(it, Prefs.BUDDY_COLOR, Buddy.COLORS[0], Buddy.COLORS)
+        }
+        if (on) {
+            caption(list, "Position")
+            card(list) {
+                val pad = MovePad(this, "Drag here to move your companion", 1.6f)
+                it.addView(pad, LinearLayout.LayoutParams(-1, px(190f)).apply { setMargins(px(14f), px(10f), px(14f), px(6f)) })
+                val screen = Buddy.screenDp(this)
+                val across = slider(it, "Left and right", Prefs.BUDDY_X, Buddy.X, 0, screen.first, " dp", "Left edge", "Right edge")
+                val down = slider(it, "Up and down", Prefs.BUDDY_Y, Buddy.Y, 0, screen.second, " dp", "Top", "Bottom")
+                slider(it, "Size", Prefs.BUDDY_SIZE, Buddy.SIZE, 16, 160, " dp", "Small", "Big")
+                val turn = slider(it, "Rotate", Prefs.BUDDY_TURN, 0, -180, 180, "°", "Left", "Right")
+                button(it, "Reset position and rotation") {
+                    across.set(Buddy.X)
+                    down.set(Buddy.Y)
+                    turn.set(0)
+                }
+                var x = 0f
+                var y = 0f
+                pad.onStart = {
+                    x = across.value.toFloat()
+                    y = down.value.toFloat()
+                }
+                pad.onMove = { dx, dy ->
+                    x = (x + dx).coerceIn(across.min.toFloat(), across.max.toFloat())
+                    y = (y + dy).coerceIn(down.min.toFloat(), down.max.toFloat())
+                    IslandAccessibilityService.instance?.buddy?.moveTo(x, y)
+                }
+                pad.onEnd = {
+                    across.set(Math.round(x))
+                    down.set(Math.round(y))
+                    IslandAccessibilityService.instance?.buddy?.moveEnd()
+                }
+            }
+            card(list) {
+                switch(it, "Moves", "Blinks, looks around and hops now and then. Off keeps it still", Prefs.BUDDY_MOVES, true)
+            }
+        }
+        tip(
+            list,
+            "Touches go straight through your companion, so it never blocks a button. It hides in landscape, on Always On Display and in standby, but stays in upright full-screen apps.",
         )
         return scroll(list)
     }
@@ -916,6 +1002,11 @@ class SetupActivity : Activity() {
             card(list) { colors(it, Prefs.STANDBY_MONTH_COLOR, Color.WHITE, StandbyLook.colors(Color.WHITE)) }
             caption(list, "Today's colour")
             card(list) { colors(it, Prefs.STANDBY_TODAY_COLOR, OneUi.BLUE, StandbyLook.colors(OneUi.BLUE)) }
+        }
+        caption(list, "Screen care")
+        card(list) {
+            switch(it, "Pixel shift", "Moves everything a few pixels each minute, so the clock doesn't burn into the screen", Prefs.STANDBY_SHIFT, true) { }
+            if (prefs.getBoolean(Prefs.STANDBY_SHIFT, true)) slider(it, "How far", Prefs.STANDBY_SHIFT_RANGE, PixelShift.RANGE, 2, PixelShift.MAX, " dp", "Barely", "More")
         }
         tip(
             list,
@@ -1076,12 +1167,13 @@ class SetupActivity : Activity() {
         }
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        if (requestCode == REQUEST_BATTERY || requestCode == REQUEST_BATTERY_CHARGING) {
+        if (requestCode == REQUEST_BATTERY || requestCode == REQUEST_BATTERY_CHARGING || requestCode == REQUEST_BUDDY) {
             Thread {
-                val ok = BatteryOverlay.import(this, uri, requestCode == REQUEST_BATTERY_CHARGING)
+                val ok = if (requestCode == REQUEST_BUDDY) Buddy.import(this, uri) else BatteryOverlay.import(this, uri, requestCode == REQUEST_BATTERY_CHARGING)
                 runOnUiThread {
                     if (ok) {
                         if (requestCode == REQUEST_BATTERY) prefs.edit().putBoolean(Prefs.BATTERY_ON, true).apply()
+                        if (requestCode == REQUEST_BUDDY) prefs.edit().putBoolean(Prefs.BUDDY_ON, true).putString(Prefs.BUDDY_WHO, Buddy.PICTURE).apply()
                     } else {
                         android.widget.Toast.makeText(this, "Couldn't use that picture", android.widget.Toast.LENGTH_SHORT).show()
                     }
@@ -1270,21 +1362,34 @@ class SetupActivity : Activity() {
             demo(it, ShakeSense.Gesture.CHOP)
             switch(it, "Chop twice", "Two quick chops, with the phone held like an axe", Prefs.SHAKE_TORCH, false)
             action(it, "What it does", Prefs.SHAKE_CHOP_ACTION)
+            again(it, Prefs.SHAKE_CHOP_ACTION)
+            slider(it, "Sensitivity", Prefs.SHAKE_CHOP_SENSITIVITY, ShakeSense.sensitivity(prefs, Prefs.SHAKE_CHOP_SENSITIVITY), 0, 100, "", "Hard chops", "Light chops")
         }
         caption(list, "Flick")
         if (ShakeSense.hasGyro(this)) card(list) {
             demo(it, ShakeSense.Gesture.FLICK)
             switch(it, "Flick twice", "Twist your wrist out and back, two times quickly", Prefs.SHAKE_FLICK, false)
             action(it, "What it does", Prefs.SHAKE_FLICK_ACTION)
+            again(it, Prefs.SHAKE_FLICK_ACTION)
+            slider(it, "Sensitivity", Prefs.SHAKE_FLICK_SENSITIVITY, ShakeSense.sensitivity(prefs, Prefs.SHAKE_FLICK_SENSITIVITY), 0, 100, "", "Hard flicks", "Light flicks")
         } else tip(list, "This phone has no gyroscope, so it can't feel a flick.")
         caption(list, "Both")
         card(list) {
-            switch(it, "Long vibration", "So you feel that it worked", Prefs.SHAKE_BUZZ, true)
-            slider(it, "Sensitivity", Prefs.SHAKE_SENSITIVITY, 50, 0, 100, "", "Hard", "Light")
+            switch(it, "Vibration", "Long when something turns on or opens, short when it turns off or closes", Prefs.SHAKE_BUZZ, true)
             switch(it, "Also with the screen off", "Only for the torch, and not in a pocket. Uses more battery", Prefs.SHAKE_SCREEN_OFF, false)
         }
-        tip(list, "Do the same move again to turn the torch off, or use BetterUI's own torch button in your control panel. Running or a bumpy ride can set these off; choose a harder sensitivity if that happens.")
+        tip(list, "Do the same move again to turn the torch off, or use BetterUI's own torch button in your control panel. Running or a bumpy ride can set these off; choose a harder sensitivity if that happens. Android doesn't let an app fully close another one, so \"Close the app\" goes to the home screen.")
         return scroll(list)
+    }
+
+    /** For actions that open an app: whether the same move leaves it again, and how. */
+    private fun again(card: LinearLayout, key: String) {
+        if (!Actions.opensApp(prefs.getString(key, null) ?: Actions.default(key))) return
+        switch(card, "Again to leave", "Do the same move while the app is open to close it or go back", key + Prefs.AGAIN_SUFFIX, true) { }
+        if (prefs.getBoolean(key + Prefs.AGAIN_SUFFIX, true)) choice(
+            card, "The second time", key + Prefs.AGAIN_HOW_SUFFIX, Prefs.AGAIN_CLOSE,
+            listOf(Prefs.AGAIN_CLOSE to "Close the app", Prefs.AGAIN_BACK to "Go back a page"),
+        )
     }
 
     /** Asks Android to put BetterUI's torch button in the control panel (Android 13 and up). */
@@ -1604,7 +1709,7 @@ class SetupActivity : Activity() {
         card.addView(row)
     }
 
-    private fun choice(card: LinearLayout, title: String, key: String, def: String, options: List<Pair<String, String>>) {
+    private fun choice(card: LinearLayout, title: String, key: String, def: String, options: List<Pair<String, String>>, then: (() -> Unit)? = null) {
         val current = prefs.getString(key, def) ?: def
         val label = options.firstOrNull { it.first == current }?.second ?: options.first().second
         nav(card, title, label, value = true) {
@@ -1615,6 +1720,7 @@ class SetupActivity : Activity() {
                     prefs.edit().putString(key, options[which].first).apply()
                     d.dismiss()
                     show(stack[stack.size - 1], 0)
+                    then?.invoke()
                 }
                 .setNegativeButton("Cancel", null)
                 .show()
@@ -1965,6 +2071,7 @@ class SetupActivity : Activity() {
         const val REQUEST_WIDGET = 45
         const val REQUEST_BATTERY = 47
         const val REQUEST_BATTERY_CHARGING = 48
+        const val REQUEST_BUDDY = 49
         const val REQUEST_WIDGET_SETUP = 46
     }
 }

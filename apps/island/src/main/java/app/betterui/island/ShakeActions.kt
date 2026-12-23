@@ -63,6 +63,10 @@ class ShakeActions(private val service: IslandAccessibilityService) {
     }
 
     private fun fire(key: String) = CoreLog.guard(service, "shake action") {
-        if (service.runAction(key)) ShakeSense.buzz(service)
+        when (Actions.run(service, key, service.media, again = true)) {
+            Actions.Result.ON -> ShakeSense.buzz(service, on = true)
+            Actions.Result.OFF -> ShakeSense.buzz(service, on = false)
+            else -> Unit
+        }
     }
 }

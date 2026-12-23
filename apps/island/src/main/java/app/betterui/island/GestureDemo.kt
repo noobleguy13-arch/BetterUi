@@ -50,7 +50,10 @@ class GestureDemo(context: Context, private val gesture: ShakeSense.Gesture) : V
 
     private fun hit() {
         hitAt = clock
-        ShakeSense.buzz(context)
+        // With the move turned on, the service is feeling it too and gives the right buzz itself.
+        val key = if (gesture == ShakeSense.Gesture.CHOP) Prefs.SHAKE_TORCH else Prefs.SHAKE_FLICK
+        val p = Prefs.get(context)
+        if (IslandAccessibilityService.instance == null || !Prefs.master(p) || !p.getBoolean(key, false)) ShakeSense.buzz(context)
         invalidate()
     }
 

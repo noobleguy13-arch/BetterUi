@@ -42,7 +42,8 @@ class IslandAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private val dp get() = resources.displayMetrics.density
 
-    private lateinit var media: MediaWatcher
+    lateinit var media: MediaWatcher
+        private set
     private var island: IslandView? = null
     private var touchView: View? = null
     private val touchRect = Rect()
@@ -60,7 +61,9 @@ class IslandAccessibilityService : AccessibilityService() {
             val svc = this@IslandAccessibilityService
             CoreLog.guard(svc, "shake") { shake?.refresh() }
             CoreLog.guard(svc, "battery picture") { batteryPicture?.onScreen(i.action != Intent.ACTION_SCREEN_OFF) }
+            CoreLog.guard(svc, "companion") { buddy?.onScreen(i.action != Intent.ACTION_SCREEN_OFF) }
             if (i.action == Intent.ACTION_SCREEN_OFF) {
+                FrontApp.screenOff()
                 CoreLog.guard(svc, "unlock disarm") { UnlockEffect.disarm() }
                 CoreLog.guard(svc, "aod arm") { aodOverlay?.arm() }
                 return
@@ -130,6 +133,7 @@ class IslandAccessibilityService : AccessibilityService() {
         }
         if (keys.isEmpty() || keys.any { it.startsWith("battery_") || it == Prefs.MASTER }) {
             CoreLog.guard(this, "battery picture") { batteryPicture?.refresh() }
+            CoreLog.guard(this, "companion") { buddy?.refresh() }
         }
         CoreLog.guard(this, "settings") {
             island?.applyConfig(prefs)
@@ -208,6 +212,7 @@ class IslandAccessibilityService : AccessibilityService() {
         CoreLog.guard(this, "shake") { shake = ShakeActions(this).also { it.refresh() } }
         CoreLog.guard(this, "standby") { standby = StandbyControl(this).also { it.start() } }
         CoreLog.guard(this, "battery picture") { batteryPicture = BatteryOverlay(this).also { it.refresh() } }
+        CoreLog.guard(this, "companion") { buddy = BuddyOverlay(this).also { it.refresh() } }
         Hub.onPosted(recPosted)
         Hub.onRemoved(recRemoved)
     }
@@ -232,11 +237,12 @@ class IslandAccessibilityService : AccessibilityService() {
 
     private var shake: ShakeActions? = null
 
-    /** Runs the quick action set for [key]; false when none is set. */
-    fun runAction(key: String): Boolean = Actions.run(this, key, media)
-
 
     var batteryPicture: BatteryOverlay? = null
+        private set
+
+    /** The little companion on the screen. */
+    var buddy: BuddyOverlay? = null
         private set
 
     /** Shows and hides the standby screen. */
@@ -312,6 +318,8 @@ class IslandAccessibilityService : AccessibilityService() {
         standby = null
         runCatching { batteryPicture?.stop() }
         batteryPicture = null
+        runCatching { buddy?.stop() }
+        buddy = null
         runCatching { shake?.stop() }
         shake = null
         runCatching { flashlight?.stop() }
@@ -336,6 +344,10 @@ class IslandAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             CoreLog.guard(this, "unlock window event") {
+                // Our own pages count as an app here, our overlays don't.
+                if (event.packageName == packageName && event.className == SetupActivity::class.java.name) {
+                    FrontApp.seen(packageName, false, android.os.SystemClock.uptimeMillis())
+                }
                 UnlockEffect.onForeground(this, event.packageName?.toString())
                 UnlockEffect.onWindowEvent()
             }
@@ -354,6 +366,7 @@ class IslandAccessibilityService : AccessibilityService() {
             updateTouchWindow()
         }
         CoreLog.guard(this, "battery picture") { batteryPicture?.refresh() }
+        CoreLog.guard(this, "companion") { buddy?.refresh() }
     }
 
     // ---- windows -----------------------------------------------------------------------------

@@ -4,6 +4,9 @@
  */
 package app.betterui.island
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -26,6 +29,10 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * The user's own picture over the status bar's battery icon. No app can change that icon or ask
@@ -50,13 +57,46 @@ class BatteryOverlay(private val service: IslandAccessibilityService) {
         override fun onReceive(c: Context, i: Intent) = CoreLog.guard(service, "battery picture") {
             val was = plugged
             read(i)
-            if (was != plugged) refresh() else view?.set(picture(), level, prefs.getBoolean(Prefs.BATTERY_DRAIN, false))
+            if (was != plugged) refresh() else draw()
         }
     }
 
     private fun read(i: Intent) {
         level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) * 100 / i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
         plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+    }
+
+    /** Hands the view everything it draws. */
+    private fun draw() {
+        view?.set(
+            picture(), demo ?: level, prefs.getBoolean(Prefs.BATTERY_DRAIN, false),
+            prefs.getString(Prefs.BATTERY_FROM, null) ?: Prefs.BATTERY_FROM_TOP,
+            prefs.getInt(Prefs.BATTERY_TURN, 0).toFloat(),
+        )
+    }
+
+    /** The level shown while [playDrain] runs. */
+    private var demo: Int? = null
+    private var demoAnim: ValueAnimator? = null
+
+    /** Runs the picture from full to empty once and back to the real level, to show the direction. */
+    fun playDrain() {
+        demoAnim?.cancel()
+        if (view == null || !ValueAnimator.areAnimatorsEnabled()) return
+        demoAnim = ValueAnimator.ofInt(100, 0, level).apply {
+            duration = 2200L
+            addUpdateListener {
+                demo = it.animatedValue as Int
+                draw()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    demo = null
+                    draw()
+                }
+            })
+            start()
+        }
     }
 
     private fun picture() = if (plugged) charging ?: normal else normal
@@ -86,9 +126,11 @@ class BatteryOverlay(private val service: IslandAccessibilityService) {
         }
         val h = (prefs.getInt(Prefs.BATTERY_SIZE, 18) * dp).toInt().coerceAtLeast(1)
         val w = (h * pic.width / pic.height.toFloat()).toInt().coerceIn(1, (120 * dp).toInt())
+        // Turned, the picture needs a window as big as the box around it.
+        val (boxW, boxH) = BatteryPicture.box(w, h, prefs.getInt(Prefs.BATTERY_TURN, 0).toFloat())
         val (_, punchY, _) = service.punchInfo()
         val lp = (view?.layoutParams as? WindowManager.LayoutParams) ?: WindowManager.LayoutParams(
-            w, h,
+            boxW, boxH,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -100,13 +142,13 @@ class BatteryOverlay(private val service: IslandAccessibilityService) {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             fitInsetsTypes = 0
         }
-        lp.width = w
-        lp.height = h
+        lp.width = boxW
+        lp.height = boxH
         // Measured from the picture's middle, so changing the size keeps it on the icon.
         val x = moving?.x ?: prefs.getInt(Prefs.BATTERY_X, 28).toFloat()
         val y = moving?.y ?: prefs.getInt(Prefs.BATTERY_Y, 0).toFloat()
-        lp.x = (x * dp - w / 2f).toInt()
-        lp.y = (punchY + y * dp - h / 2f).toInt()
+        lp.x = (x * dp - boxW / 2f).toInt()
+        lp.y = (punchY + y * dp - boxH / 2f).toInt()
         val cur = view
         if (cur == null) {
             val nv = BatteryPicture(service)
@@ -124,7 +166,8 @@ class BatteryOverlay(private val service: IslandAccessibilityService) {
             Prefs.BATTERY_BACK_WHITE -> Color.WHITE
             else -> Color.TRANSPARENT
         }
-        view?.set(pic, level, prefs.getBoolean(Prefs.BATTERY_DRAIN, false))
+        view?.size(w, h)
+        draw()
     }
 
     /** Follows a finger on the settings page, without writing settings on every step. */
@@ -144,6 +187,7 @@ class BatteryOverlay(private val service: IslandAccessibilityService) {
     }
 
     private fun remove() {
+        demoAnim?.cancel()
         view?.let { runCatching { wm.removeViewImmediate(it) } }
         view = null
     }
@@ -161,15 +205,16 @@ class BatteryOverlay(private val service: IslandAccessibilityService) {
             file(context, charging).takeIf { it.exists() }?.let { f -> runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull() }
 
         /** Copies a picked picture in, small (it is shown at icon size) and with its transparency. */
-        fun import(context: Context, uri: Uri, charging: Boolean): Boolean = runCatching {
+        fun import(context: Context, uri: Uri, charging: Boolean): Boolean =
+            importPicture(context, uri, file(context, charging), 320f).also { if (it) touch(context) }
+
+        fun importPicture(context: Context, uri: Uri, to: File, longest: Float): Boolean = runCatching {
             val src = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { d, info, _ ->
                 d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val s = 320f / maxOf(info.size.width, info.size.height)
+                val s = longest / maxOf(info.size.width, info.size.height)
                 if (s < 1f) d.setTargetSize((info.size.width * s).toInt().coerceAtLeast(1), (info.size.height * s).toInt().coerceAtLeast(1))
             }
-            val ok = SafeImport.write(file(context, charging)) { src.compress(Bitmap.CompressFormat.PNG, 100, it) } == SafeImport.Result.OK
-            if (ok) touch(context)
-            ok
+            SafeImport.write(to) { src.compress(Bitmap.CompressFormat.PNG, 100, it) } == SafeImport.Result.OK
         }.getOrDefault(false)
 
         fun clear(context: Context, charging: Boolean) {
@@ -182,25 +227,46 @@ class BatteryOverlay(private val service: IslandAccessibilityService) {
     }
 }
 
-/** Draws the picture; with [drain], the part above the battery level is grey and faint. */
+/**
+ * Draws the picture, turned; with [drain], the part the battery has used is grey and faint. The
+ * edge between the two stays straight on the screen however the picture is turned, so "from the
+ * right" always means the right of the screen.
+ */
 class BatteryPicture(context: Context) : View(context) {
     private var bitmap: Bitmap? = null
     private var level = 100
     private var drain = false
+    private var from = Prefs.BATTERY_FROM_TOP
+    private var turn = 0f
+    private var picW = 0
+    private var picH = 0
     var backing = Color.TRANSPARENT
         set(v) { field = v; invalidate() }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val back = Paint(Paint.ANTI_ALIAS_FLAG)
     private val empty = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
         alpha = 90
     }
     private val dst = RectF()
+    private val full = RectF()
+    private val used = RectF()
 
-    fun set(b: Bitmap?, level: Int, drain: Boolean) {
-        if (b === bitmap && level == this.level && drain == this.drain) return
+    fun set(b: Bitmap?, level: Int, drain: Boolean, from: String = Prefs.BATTERY_FROM_TOP, turn: Float = 0f) {
+        if (b === bitmap && level == this.level && drain == this.drain && from == this.from && turn == this.turn) return
         bitmap = b
         this.level = level
         this.drain = drain
+        this.from = from
+        this.turn = turn
+        invalidate()
+    }
+
+    /** The picture's own size before it is turned, in pixels. */
+    fun size(w: Int, h: Int) {
+        if (w == picW && h == picH) return
+        picW = w
+        picH = h
         invalidate()
     }
 
@@ -210,20 +276,52 @@ class BatteryPicture(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val b = bitmap ?: return
-        dst.set(0f, 0f, width.toFloat(), height.toFloat())
-        if (backing != Color.TRANSPARENT) canvas.drawColor(backing)
+        val w = if (picW > 0) picW else width
+        val h = if (picH > 0) picH else height
+        val cx = width / 2f
+        val cy = height / 2f
+        dst.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+        if (backing != Color.TRANSPARENT) {
+            back.color = backing
+            canvas.save()
+            canvas.rotate(turn, cx, cy)
+            canvas.drawRect(dst, back)
+            canvas.restore()
+        }
+        full.set(0f, 0f, width.toFloat(), height.toFloat())
         if (!drain) {
-            canvas.drawBitmap(b, null, dst, paint)
+            part(canvas, b, full, paint)
             return
         }
-        val cut = height * (1f - level.coerceIn(0, 100) / 100f)
+        val gone = 1f - level.coerceIn(0, 100) / 100f
+        used.set(full)
+        when (from) {
+            Prefs.BATTERY_FROM_BOTTOM -> { used.top = full.bottom * (1f - gone); full.bottom = used.top }
+            Prefs.BATTERY_FROM_LEFT -> { used.right = full.right * gone; full.left = used.right }
+            Prefs.BATTERY_FROM_RIGHT -> { used.left = full.right * (1f - gone); full.right = used.left }
+            else -> { used.bottom = full.bottom * gone; full.top = used.bottom }
+        }
+        part(canvas, b, used, empty)
+        part(canvas, b, full, paint)
+    }
+
+    private fun part(canvas: Canvas, b: Bitmap, clip: RectF, p: Paint) {
+        if (clip.isEmpty) return
         canvas.save()
-        canvas.clipRect(0f, 0f, dst.right, cut)
-        canvas.drawBitmap(b, null, dst, empty)
+        canvas.clipRect(clip)
+        canvas.rotate(turn, width / 2f, height / 2f)
+        canvas.drawBitmap(b, null, dst, p)
         canvas.restore()
-        canvas.save()
-        canvas.clipRect(0f, cut, dst.right, dst.bottom)
-        canvas.drawBitmap(b, null, dst, paint)
-        canvas.restore()
+    }
+
+    companion object {
+        /** Width and height of the upright box around a [w] by [h] picture turned by [turn] degrees. */
+        fun box(w: Int, h: Int, turn: Float): Pair<Int, Int> {
+            val a = Math.toRadians(turn.toDouble())
+            val c = abs(cos(a))
+            val s = abs(sin(a))
+            // A hair off, so a quarter turn doesn't round up to an extra pixel.
+            return ceil(w * c + h * s - 0.01).toInt().coerceAtLeast(1) to ceil(w * s + h * c - 0.01).toInt().coerceAtLeast(1)
+        }
     }
 }

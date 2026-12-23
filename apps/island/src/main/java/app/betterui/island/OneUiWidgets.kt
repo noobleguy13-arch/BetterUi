@@ -195,7 +195,7 @@ class OneUiSlider(context: Context, val min: Int, val max: Int) : View(context) 
 
 /** A pad to drag on, for moving something small elsewhere on screen that a finger would cover. */
 @SuppressLint("ViewConstructor")
-class MovePad(context: Context, private val hint: String) : View(context) {
+class MovePad(context: Context, private val hint: String, private val speed: Float = 0.6f) : View(context) {
     private val dp = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -208,7 +208,7 @@ class MovePad(context: Context, private val hint: String) : View(context) {
     private var tx = 0f
     private var ty = 0f
     var onStart: (() -> Unit)? = null
-    /** Movement since the last call, in dp. Slower than the finger, to place things exactly. */
+    /** Movement since the last call, in dp. Slower than the finger by default, to place things exactly. */
     var onMove: ((Float, Float) -> Unit)? = null
     var onEnd: (() -> Unit)? = null
 
@@ -223,7 +223,7 @@ class MovePad(context: Context, private val hint: String) : View(context) {
                 performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 onStart?.invoke()
             }
-            MotionEvent.ACTION_MOVE -> onMove?.invoke((event.x - tx) / dp * SPEED, (event.y - ty) / dp * SPEED)
+            MotionEvent.ACTION_MOVE -> onMove?.invoke((event.x - tx) / dp * speed, (event.y - ty) / dp * speed)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 down = false
                 onEnd?.invoke()
@@ -258,8 +258,6 @@ class MovePad(context: Context, private val hint: String) : View(context) {
             canvas.drawText(hint, width / 2f, height / 2f - (label.ascent() + label.descent()) / 2f, label)
         }
     }
-
-    private companion object { const val SPEED = 0.6f }
 }
 
 /** A row of colour dots; the chosen one gets a ring. */
