@@ -286,6 +286,9 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             }
             rampStep += if (rampTo > rampStep) 1 else -1
             runCatching { camera.turnOnTorchWithStrengthLevel(id, rampStep) }
+            // The strength callback is ignored during a ramp, so [level] has to follow here. Left at
+            // the lowest step after a fade-in, it made the next fade-out start (and end) there.
+            level = rampStep / maxLevel.toFloat()
             handler.postDelayed(this, prefs.getInt(Prefs.FLASH_FADE_MS, 60).coerceIn(20, 200).toLong())
         }
     }
@@ -309,11 +312,15 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
     /** Fades the torch down through its steps to the lowest, then turns it off. */
     private fun fadeOff() {
         val id = torchId ?: return
-        val now = (level * maxLevel).toInt().coerceIn(1, maxLevel)
         if (!fade()) {
             runCatching { camera.setTorchMode(id, false) }
             return
         }
+        // Start from what the torch is really at, not from what the card last drew.
+        val drawn = (level * maxLevel).toInt()
+        val now = (if (maxLevel > 1 && Build.VERSION.SDK_INT >= 33) {
+            runCatching { camera.getTorchStrengthLevel(id) }.getOrDefault(drawn)
+        } else drawn).coerceIn(1, maxLevel)
         ramp(now, 1) {
             level = 1f / maxLevel
             runCatching { camera.setTorchMode(id, false) }
