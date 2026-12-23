@@ -231,7 +231,9 @@ class IslandAccessibilityService : AccessibilityService() {
     }
 
     private var shake: ShakeTorch? = null
-    private var batteryPicture: BatteryOverlay? = null
+
+    var batteryPicture: BatteryOverlay? = null
+        private set
 
     /** Shows and hides the standby screen. */
     var standby: StandbyControl? = null

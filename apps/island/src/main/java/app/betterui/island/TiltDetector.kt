@@ -29,7 +29,7 @@ class TiltDetector {
         val side = abs(x) / g
         val flat = abs(z) / g
         if (!propped) {
-            yes = if (still && side > 0.64f && flat < 0.77f && abs(y) / g < 0.35f) yes + 1 else 0
+            yes = if (still && side > 0.64f && flat < 0.77f && abs(y) / g < 0.5f) yes + 1 else 0
             if (yes >= 8) {
                 propped = true
                 no = 0

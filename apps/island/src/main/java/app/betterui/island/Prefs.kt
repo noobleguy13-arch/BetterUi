@@ -173,12 +173,16 @@ object Prefs {
     const val STANDBY_CHARGING = "charging"
     const val STANDBY_TILT = "tilt"
     const val STANDBY_BOTH = "both"
+    /** Standing the phone on its side is enough, on the charger or off it. */
+    const val STANDBY_WHEN_DEFAULT = STANDBY_TILT
     const val STANDBY_SIDE = "standby_side"
     const val STANDBY_CALENDAR = "calendar"
     const val STANDBY_WIDGET = "widget"
     const val STANDBY_NOTHING = "nothing"
     const val STANDBY_WIDGET_ID = "standby_widget_id"
     const val STANDBY_BRIGHTNESS = "standby_brightness"
+    /** About as dim as Always On Display. */
+    const val STANDBY_BRIGHTNESS_DEFAULT = 4
     const val STANDBY_BATTERY_MIN = "standby_battery_min"
     /** The open island's liquid glass ([ISLAND_GLASS]): its blur, refraction, darkness. */
     const val ISLAND_BLUR = "island_blur"

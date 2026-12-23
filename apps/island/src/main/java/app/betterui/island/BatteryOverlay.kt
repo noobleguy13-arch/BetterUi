@@ -18,19 +18,19 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.PointF
 import android.graphics.RectF
 import android.net.Uri
 import android.os.BatteryManager
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
 import android.view.WindowManager
 import java.io.File
 
 /**
  * The user's own picture over the status bar's battery icon. No app can change that icon or ask
  * where it is, so the picture sits in a small window on top of it, placed with sliders. It never
- * takes touches, and goes away with the status bar (full-screen apps, landscape, screen off).
+ * takes touches, and goes away in landscape and with the screen off.
  */
 class BatteryOverlay(private val service: IslandAccessibilityService) {
     private val wm = service.getSystemService(WindowManager::class.java)
@@ -43,6 +43,8 @@ class BatteryOverlay(private val service: IslandAccessibilityService) {
     private var level = 100
     private var plugged = false
     private var listening = false
+    /** Where a finger is moving it right now (dp, as in the settings), before that is saved. */
+    private var moving: PointF? = null
 
     private val battery = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) = CoreLog.guard(service, "battery picture") {
@@ -78,7 +80,7 @@ class BatteryOverlay(private val service: IslandAccessibilityService) {
         }
         val pic = picture()
         val portrait = service.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
-        if (pic == null || !portrait) {
+        if (pic == null || !portrait || StandbyActivity.current != null) {
             remove()
             return
         }
@@ -101,12 +103,18 @@ class BatteryOverlay(private val service: IslandAccessibilityService) {
         lp.width = w
         lp.height = h
         // Measured from the picture's middle, so changing the size keeps it on the icon.
-        lp.x = (prefs.getInt(Prefs.BATTERY_X, 28) * dp - w / 2f).toInt()
-        lp.y = (punchY + prefs.getInt(Prefs.BATTERY_Y, 0) * dp - h / 2f).toInt()
+        val x = moving?.x ?: prefs.getInt(Prefs.BATTERY_X, 28).toFloat()
+        val y = moving?.y ?: prefs.getInt(Prefs.BATTERY_Y, 0).toFloat()
+        lp.x = (x * dp - w / 2f).toInt()
+        lp.y = (punchY + y * dp - h / 2f).toInt()
         val cur = view
         if (cur == null) {
             val nv = BatteryPicture(service)
-            if (runCatching { wm.addView(nv, lp) }.isFailure) return
+            val added = runCatching { wm.addView(nv, lp) }
+            if (added.isFailure) {
+                CoreLog.guard(service, "battery picture window") { added.getOrThrow() }
+                return
+            }
             view = nv
         } else {
             runCatching { wm.updateViewLayout(cur, lp) }
@@ -117,6 +125,17 @@ class BatteryOverlay(private val service: IslandAccessibilityService) {
             else -> Color.TRANSPARENT
         }
         view?.set(pic, level, prefs.getBoolean(Prefs.BATTERY_DRAIN, false))
+    }
+
+    /** Follows a finger on the settings page, without writing settings on every step. */
+    fun moveTo(x: Float, y: Float) {
+        moving = PointF(x, y)
+        refresh()
+    }
+
+    /** The finger let go; the settings hold the place from here. */
+    fun moveEnd() {
+        moving = null
     }
 
     /** The screen went off or on: nothing of ours stays over AOD. */
@@ -185,16 +204,9 @@ class BatteryPicture(context: Context) : View(context) {
         invalidate()
     }
 
-    // The status bar is hidden (video, games): so is the picture.
-    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
-        alpha = if (insets.isVisible(WindowInsets.Type.statusBars())) 1f else 0f
-        return insets
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        requestApplyInsets()
-    }
+    // Don't hide this by the status bar's insets: Android only tells a window about bars that are
+    // above it. This one is above the status bar, so the bar always reads as hidden here, and
+    // hiding with it kept the picture invisible for good.
 
     override fun onDraw(canvas: Canvas) {
         val b = bitmap ?: return

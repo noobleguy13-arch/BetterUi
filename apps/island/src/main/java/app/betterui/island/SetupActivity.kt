@@ -326,6 +326,7 @@ class SetupActivity : Activity() {
                 openLink("https://github.com/noobleguy13-arch/BetterUi/issues/new")
             }
         }
+        followCard(list)
         return scroll(list)
     }
 
@@ -347,7 +348,19 @@ class SetupActivity : Activity() {
             }
         }
         card(list) { button(it, "Continue") { onBackPressed() } }
+        followCard(list)
         return scroll(list)
+    }
+
+    /** Where to find SuleTech, at the bottom of the main page, What's new and Credits. */
+    private fun followCard(list: LinearLayout) {
+        caption(list, "Follow SuleTech")
+        card(list) {
+            nav(it, "TikTok", "@s23plus_hype2323", Glyphs.NOTE, value = true) { openLink(Links.TIKTOK) }
+            if (Links.TELEGRAM.isNotEmpty()) {
+                nav(it, "Telegram", Links.TELEGRAM.removePrefix("https://"), Glyphs.SHARE, value = true) { openLink(Links.TELEGRAM) }
+            }
+        }
     }
 
     private fun openLink(url: String) {
@@ -519,7 +532,7 @@ class SetupActivity : Activity() {
         expander(list, "How to use", "Taps and swipes on the island") { c ->
             step(c, 1, "Tap the camera", "With music playing, a record drops out. Tap it to play or pause, tap the camera again to put it back.")
             step(c, 2, "Swipe across the island", "Right for the next song, left for the previous one.")
-            step(c, 3, "Torch and recording", "When something runs, the right punch shows it. Tap it to open it again.")
+            step(c, 3, "Torch and recording", "When something runs, the right punch shows it. For the torch, use BetterUI's own button in the control panel: Torch (fade).")
             step(c, 4, "Make it yours", "Look, Motion, Live events and Quick actions are on the main page. The big switch at the top turns everything off and back on.")
         }
         expander(list, "Make it yours", "Style, colour and liquid glass for this app") { c ->
@@ -757,6 +770,9 @@ class SetupActivity : Activity() {
         val has = BatteryOverlay.file(this, false).exists()
         val hasCharging = BatteryOverlay.file(this, true).exists()
         card(list) {
+            if (!isAccessibilityEnabled()) {
+                nav(it, "Turn on Accessibility first", "Your picture can't show without it") { open(::permissionsPage) }
+            }
             if (has) switch(it, "Show my picture", "Covers the battery icon in the status bar", Prefs.BATTERY_ON, false)
             nav(it, "Picture", if (has) "Tap to change it" else "Choose one. PNGs with a transparent background work best") { pickPicture(REQUEST_BATTERY) }
             if (has) {
@@ -764,11 +780,34 @@ class SetupActivity : Activity() {
             }
         }
         if (has) {
-            caption(list, "Place it over the icon")
+            caption(list, "Position")
             card(list) {
+                val pad = MovePad(this, "Drag here to move your picture")
+                it.addView(pad, LinearLayout.LayoutParams(-1, px(150f)).apply { setMargins(px(14f), px(10f), px(14f), px(6f)) })
+                val across = slider(it, "Left and right", Prefs.BATTERY_X, 28, 0, resources.configuration.screenWidthDp, " dp", "Right edge", "Left edge")
+                val down = slider(it, "Up and down", Prefs.BATTERY_Y, 0, -24, 60, " dp", "Up", "Down")
                 slider(it, "Size", Prefs.BATTERY_SIZE, 18, 8, 48, " dp", "Small", "Big")
-                slider(it, "Left and right", Prefs.BATTERY_X, 28, 0, 160, " dp", "Edge of the screen", "Further in")
-                slider(it, "Up and down", Prefs.BATTERY_Y, 0, -16, 24, " dp", "Up", "Down")
+                button(it, "Reset position") {
+                    across.set(28)
+                    down.set(0)
+                }
+                var x = 0f
+                var y = 0f
+                pad.onStart = {
+                    x = across.value.toFloat()
+                    y = down.value.toFloat()
+                }
+                pad.onMove = { dx, dy ->
+                    // Kept as distance from the right edge, so moving right makes it smaller.
+                    x = (x - dx).coerceIn(across.min.toFloat(), across.max.toFloat())
+                    y = (y + dy).coerceIn(down.min.toFloat(), down.max.toFloat())
+                    IslandAccessibilityService.instance?.batteryPicture?.moveTo(x, y)
+                }
+                pad.onEnd = {
+                    across.set(Math.round(x))
+                    down.set(Math.round(y))
+                    IslandAccessibilityService.instance?.batteryPicture?.moveEnd()
+                }
             }
             card(list) {
                 switch(it, "Drain with the battery", "The picture empties from the top as the battery goes down", Prefs.BATTERY_DRAIN, false)
@@ -785,7 +824,7 @@ class SetupActivity : Activity() {
         tip(
             list,
             "Android doesn't let an app change the battery icon itself, so your picture sits on top of it. " +
-                "Where a picture is see-through, the icon shows behind it. It hides in landscape and full-screen apps.",
+                "Where a picture is see-through, the icon shows behind it. It hides in landscape, but stays in upright full-screen apps: Android doesn't tell it when the status bar goes away.",
         )
         return scroll(list)
     }
@@ -801,13 +840,13 @@ class SetupActivity : Activity() {
 
     private fun standbyLabel() = when {
         !prefs.getBoolean(Prefs.STANDBY_ON, false) -> "A clock with a calendar or widget, for the bedside or desk"
-        else -> standbyWhen.first { it.first == (prefs.getString(Prefs.STANDBY_WHEN, null) ?: Prefs.STANDBY_BOTH) }.second
+        else -> standbyWhen.first { it.first == (prefs.getString(Prefs.STANDBY_WHEN, null) ?: Prefs.STANDBY_WHEN_DEFAULT) }.second
     }
 
     private val standbyWhen get() = listOf(
-        Prefs.STANDBY_BOTH to "Charging and standing on its side",
+        Prefs.STANDBY_TILT to "When tilted on its side",
+        Prefs.STANDBY_BOTH to "When tilted and charging",
         Prefs.STANDBY_CHARGING to "Whenever it charges",
-        Prefs.STANDBY_TILT to "Whenever it stands on its side",
     )
 
     private fun widgetName(): String? {
@@ -819,8 +858,8 @@ class SetupActivity : Activity() {
         val list = pageList()
         titleBar(list, "Standby")
         card(list) {
-            switch(it, "Standby", "When the screen goes off, a dim clock takes over. Tap it to close", Prefs.STANDBY_ON, false)
-            choice(it, "Show it", Prefs.STANDBY_WHEN, Prefs.STANDBY_BOTH, standbyWhen)
+            switch(it, "Standby", "A dim clock takes over from Always On Display and covers the normal clock. Tap it to close", Prefs.STANDBY_ON, false)
+            choice(it, "Show it", Prefs.STANDBY_WHEN, Prefs.STANDBY_WHEN_DEFAULT, standbyWhen)
         }
         card(list) {
             choice(
@@ -830,8 +869,8 @@ class SetupActivity : Activity() {
             if (prefs.getString(Prefs.STANDBY_SIDE, Prefs.STANDBY_CALENDAR) == Prefs.STANDBY_WIDGET) {
                 nav(it, "Widget", widgetName() ?: "None yet. Tap to choose one") { pickWidget() }
             }
-            slider(it, "Brightness", Prefs.STANDBY_BRIGHTNESS, 20, 1, 100, "%", "Night", "Bright")
-            if (prefs.getString(Prefs.STANDBY_WHEN, Prefs.STANDBY_BOTH) == Prefs.STANDBY_TILT) {
+            slider(it, "Brightness", Prefs.STANDBY_BRIGHTNESS, Prefs.STANDBY_BRIGHTNESS_DEFAULT, 1, 100, "%", "Like Always On Display", "Bright")
+            if (prefs.getString(Prefs.STANDBY_WHEN, Prefs.STANDBY_WHEN_DEFAULT) == Prefs.STANDBY_TILT) {
                 slider(it, "On battery, turn off after", Prefs.STANDBY_BATTERY_MIN, 10, 1, 120, " min")
             }
         }
@@ -840,8 +879,10 @@ class SetupActivity : Activity() {
         }
         tip(
             list,
-            "Standby keeps the screen on, very dim. It isn't part of Always On Display: that freezes on one picture, so a clock there would stop. " +
-                "Everything moves a few pixels each minute against burn-in. The power button sends it away until you unlock the phone or plug it in again.",
+            "Stand the phone on its side with the screen off and standby comes up by itself in a few seconds. Pick it up and it goes back to Always On Display. " +
+                "It looks like Always On Display, but the screen is really on, very dim. The real one freezes on one picture, so a clock there would stop. " +
+                "Watching for the tilt uses some battery; \"When tilted and charging\" uses none off the charger. " +
+                "The power button sends it away until you tilt the phone again.",
         )
         return scroll(list)
     }
@@ -1117,25 +1158,18 @@ class SetupActivity : Activity() {
         }
         caption(list, "Shake for flashlight")
         card(list) {
-            switch(it, "Shake to switch the torch", "Two quick chops, like chopping with the phone in your hand. Shake again to turn it off", Prefs.SHAKE_TORCH, false)
+            switch(it, "Shake to switch the torch", "Two quick chops, like chopping with the phone in your hand. Shake again, or use BetterUI's torch button below, to turn it off", Prefs.SHAKE_TORCH, false)
             slider(it, "Sensitivity", Prefs.SHAKE_SENSITIVITY, 50, 0, 100, "", "Hard shake", "Light shake")
             switch(it, "Also with the screen off", "Keeps the motion sensor running, so it uses more battery. The torch stays off if the phone is in a pocket", Prefs.SHAKE_SCREEN_OFF, false)
         }
-        caption(list, "Flashlight fade")
+        caption(list, "Flashlight button and fade")
         card(list) {
-            switch(it, "Fade in and out", "On rises from the lowest strength, off falls back to it. Smooth from the Torch (fade) tile, the card and quick actions. The phone's own torch tile flashes full first and turns off at once: Android doesn't let apps change that", Prefs.FLASH_FADE, true)
-            if (Build.VERSION.SDK_INT >= 33) {
-                button(it, "Add the Torch (fade) tile") {
-                    val sbm = getSystemService(android.app.StatusBarManager::class.java)
-                    runCatching {
-                        sbm.requestAddTileService(
-                            ComponentName(this, TorchTileService::class.java), "Torch (fade)",
-                            android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_torch),
-                            mainExecutor,
-                        ) { }
-                    }
-                }
-            }
+            nav(
+                it, "Use BetterUI's own torch button",
+                "In your control panel (quick settings), use \"Torch (fade)\" instead of the phone's Flashlight button. " +
+                    if (Build.VERSION.SDK_INT >= 33) "Tap to add it" else "Open the panel, tap edit and drag it in",
+            ) { addTorchTile() }
+            switch(it, "Fade in and out", "On rises from the lowest strength, off falls back to it. Works from BetterUI's torch button, shaking, the card and quick actions. The phone's own button can't fade", Prefs.FLASH_FADE, true)
             slider(it, "Time per step", Prefs.FLASH_FADE_MS, 60, 20, 200, " ms", "Quick", "Slow")
         }
         card(list) {
@@ -1144,6 +1178,28 @@ class SetupActivity : Activity() {
         tip(list, "Tap the small pill to open it, tap again to open the app. Long-press goes straight to the app. Silent notifications and Do not disturb are respected.")
         return scroll(list)
     }
+
+    /** Asks Android to put BetterUI's torch button in the control panel (Android 13 and up). */
+    private fun addTorchTile() {
+        val how = { toast("Open the control panel, tap edit and drag \"Torch (fade)\" in") }
+        if (Build.VERSION.SDK_INT < 33) return how()
+        runCatching {
+            getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
+                ComponentName(this, TorchTileService::class.java), "Torch (fade)",
+                android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_torch),
+                mainExecutor,
+            ) { r ->
+                when (r) {
+                    android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> toast("Added to your control panel")
+                    android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> toast("It's already in your control panel")
+                    android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> Unit
+                    else -> how()
+                }
+            }
+        }.onFailure { how() }
+    }
+
+    private fun toast(t: String) = android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_LONG).show()
 
     private fun systemEventsPage(): View {
         val list = pageList()
@@ -1498,7 +1554,7 @@ class SetupActivity : Activity() {
         unit: String,
         lowLabel: String? = null,
         highLabel: String? = null,
-    ) {
+    ): OneUiSlider {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(22f), px(14f), px(18f), px(10f))
@@ -1526,6 +1582,7 @@ class SetupActivity : Activity() {
             box.addView(ends)
         }
         card.addView(box)
+        return s
     }
 
     private fun colors(card: LinearLayout, key: String, def: Int, options: IntArray) {
@@ -1642,7 +1699,7 @@ class SetupActivity : Activity() {
         caption(list, "Developers")
         card(list) {
             nav(it, "SuleTech", "The whole app, animations and system integrations, with the help of Claude · TikTok @s23plus_hype2323") {
-                openLink("https://www.tiktok.com/@s23plus_hype2323")
+                openLink(Links.TIKTOK)
             }
             nav(it, "S23_hype", "The liquid glass framework, and beta tester · TikTok @s23_hype55") {
                 openLink("https://www.tiktok.com/@s23_hype55")
@@ -1661,6 +1718,7 @@ class SetupActivity : Activity() {
             }
         }
         tip(list, CoreUi.VERSION_LABEL + " · Open source under GPL-3.0 · No root · Never sold. Everything you see is drawn by the app; no artwork from any phone maker is included.")
+        followCard(list)
         return scroll(list)
     }
 

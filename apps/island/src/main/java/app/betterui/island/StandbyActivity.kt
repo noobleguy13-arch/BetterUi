@@ -44,7 +44,9 @@ class StandbyActivity : Activity() {
     private var host: AppWidgetHost? = null
     private var side: View? = null
     private var minutes = 0
-    private var leaving = false
+    /** On its way out already. */
+    var leaving = false
+        private set
 
     /** Opened from the settings: stays whatever the charger and the tilt say. */
     var preview = false
@@ -72,11 +74,11 @@ class StandbyActivity : Activity() {
         current = this
         setShowWhenLocked(true)
         setTurnScreenOn(true)
-        val mode = prefs.getString(Prefs.STANDBY_WHEN, Prefs.STANDBY_BOTH)
+        val mode = prefs.getString(Prefs.STANDBY_WHEN, Prefs.STANDBY_WHEN_DEFAULT)
         requestedOrientation = if (mode == Prefs.STANDBY_CHARGING) ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.attributes = window.attributes.apply {
-            screenBrightness = prefs.getInt(Prefs.STANDBY_BRIGHTNESS, 20).coerceIn(1, 100) / 100f
+            screenBrightness = prefs.getInt(Prefs.STANDBY_BRIGHTNESS, Prefs.STANDBY_BRIGHTNESS_DEFAULT).coerceIn(1, 100) / 100f
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
         AppTheme.load(prefs)
@@ -101,6 +103,9 @@ class StandbyActivity : Activity() {
             systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsets.Type.systemBars())
         }
+        // Drawn and in front: the cover over the normal clock has done its job.
+        root.viewTreeObserver.registerFrameCommitCallback { handler.post { IslandAccessibilityService.instance?.standby?.uncover() } }
+        IslandAccessibilityService.instance?.batteryPicture?.refresh()
         // Comes up out of the dark: the clock first, the side a moment behind it.
         for ((i, v) in listOfNotNull(clock, side).withIndex()) {
             v.scaleX = 0.94f
@@ -166,7 +171,7 @@ class StandbyActivity : Activity() {
         val limit = prefs.getInt(Prefs.STANDBY_BATTERY_MIN, 10)
         if (!preview && !clock.charging && minutes >= limit) {
             IslandAccessibilityService.instance?.standby?.onTimedOut()
-            leave()
+            leave(toAod = true)
         }
     }
 
@@ -180,12 +185,29 @@ class StandbyActivity : Activity() {
         super.onStop()
     }
 
-    /** Fades to black, then closes. Safe to call more than once. */
-    fun leave() {
+    /**
+     * Fades to black, then closes: to the lock screen, or with [toAod] straight back to Always On
+     * Display without lighting the lock screen up. Safe to call more than once.
+     */
+    fun leave(toAod: Boolean = false) {
         if (leaving) return
         leaving = true
         body.animate().alpha(0f).setDuration(180L).start()
-        handler.postDelayed({ finish() }, 190L)
+        handler.postDelayed({
+            // Stays up, black, until the screen is off ([closeNow]); the delay is only a fallback.
+            val sleeping = toAod && IslandAccessibilityService.instance?.standby?.sleep() == true
+            if (sleeping) handler.postDelayed({ finish() }, 1_000L) else finish()
+        }, 190L)
+    }
+
+    /**
+     * The screen is off: gone in this very call. A fade would need the processor for longer than
+     * it may stay awake, and the last frame would then stay behind in AOD with a stopped clock.
+     */
+    fun closeNow() {
+        leaving = true
+        body.visibility = View.INVISIBLE
+        finish()
     }
 
     override fun finish() {
@@ -198,6 +220,7 @@ class StandbyActivity : Activity() {
         runCatching { unregisterReceiver(time) }
         handler.removeCallbacksAndMessages(null)
         if (current === this) current = null
+        IslandAccessibilityService.instance?.let { s -> CoreLog.guard(s, "battery picture") { s.batteryPicture?.refresh() } }
         super.onDestroy()
     }
 

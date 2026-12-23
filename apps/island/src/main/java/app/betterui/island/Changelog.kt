@@ -13,12 +13,13 @@ object Changelog {
 
     val ALL = listOf(
         Entry(
-            id = 1,
+            id = 2,
             title = "December 2026",
             added = listOf(
                 "Shake for flashlight: two quick chops turn the torch on or off. Turn it on in Live events.",
-                "Battery icon: put a picture of yours over it, with another one while charging.",
-                "Standby: a dim clock with a calendar or your own widget, while charging, standing on its side, or both.",
+                "Torch button: use BetterUI's own \"Torch (fade)\" in your control panel, not the phone's Flashlight button. Add it from Live events.",
+                "Battery icon: put a picture of yours over it, and drag it exactly where you want it. It can have another one while charging.",
+                "Standby: a dim clock with a calendar or your own widget, that comes up by itself when you tilt the phone on its side, and covers the normal clock. It can also follow the charger.",
                 "This page. It opens once after an update.",
             ),
             better = listOf(
