@@ -275,6 +275,8 @@ object Prefs {
     // The app's own look (Customize).
     const val APP_ACCENT = "app_accent"
     const val APP_BG = "app_bg"
+    /** The one-time move to the Smoke background has happened. */
+    const val APP_BG_SMOKED = "app_bg_smoked"
     const val APP_GLASS = "app_glass"
     const val APP_STYLE = "app_style"
     const val APP_REFRACT = "app_refract"

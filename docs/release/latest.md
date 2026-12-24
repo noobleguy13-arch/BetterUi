@@ -6,6 +6,19 @@
 
 Both are below under *Assets*. No account or sign-in needed.
 
+### New in this release
+- **Shake actions:** chop twice or flick your wrist twice for the torch or any app, with vibration and sensitivity per move.
+- **Standby:** a dim clock with a calendar or widget when the phone lies on its side, with your own fonts, colours and layout.
+- **Status icon pictures:** your own pictures over the battery, Wi-Fi, mobile data and more, dragged into place.
+- **Companion:** a small character or picture of yours anywhere on the screen.
+- **Player** in the colours of the album cover, and new island animations throughout.
+- **Redesigned app** with the new Smoke background. The torch fades out as well as in.
+
+The full list is in [CHANGELOG.md](https://github.com/noobleguy13-arch/BetterUi/blob/claude/project-thread-euov57/CHANGELOG.md).
+
+### Coming from a test build?
+Uninstall BetterUI Core once before you install this release. The test builds were signed with a different key, so Android won't update over them, and your settings start fresh. Later releases update normally.
+
 ### First start
 1. Open BetterUI Core and follow *Finish setting up*. It needs the accessibility permission (the island and AOD windows) and notification access (music and live events).
 2. One UI may stop BetterUI Core in the background. Set its battery use to *Unrestricted*.

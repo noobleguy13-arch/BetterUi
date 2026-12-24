@@ -71,6 +71,17 @@ object AppTheme {
     var frost = 0.4f
         private set
 
+    /**
+     * Smoke became the default on 2026-12-24. Phones that had picked an older background move to it
+     * once; a picture of the user's own stays, and so does anything picked afterwards.
+     */
+    fun moveToSmoke(p: SharedPreferences) {
+        if (p.getBoolean(Prefs.APP_BG_SMOKED, false)) return
+        val e = p.edit().putBoolean(Prefs.APP_BG_SMOKED, true)
+        if (p.getString(Prefs.APP_BG, null) != BG_PICTURE) e.remove(Prefs.APP_BG)
+        e.apply()
+    }
+
     fun load(p: SharedPreferences) {
         accent = ACCENTS.firstOrNull { it.id == p.getString(Prefs.APP_ACCENT, "blue") } ?: ACCENTS[0]
         background = p.getString(Prefs.APP_BG, BG_SMOKE) ?: BG_SMOKE

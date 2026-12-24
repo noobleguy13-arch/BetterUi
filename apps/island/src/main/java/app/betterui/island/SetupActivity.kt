@@ -48,6 +48,7 @@ class SetupActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs.get(this)
+        AppTheme.moveToSmoke(prefs)
         AppTheme.load(prefs)
         prefs.registerOnSharedPreferenceChangeListener(themeListener)
         window.statusBarColor = OneUi.BG
