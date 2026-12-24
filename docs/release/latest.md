@@ -1,8 +1,8 @@
-**BetterUI 1.0.0 Beta** — a One UI 9 style home screen plus BetterUI Core (Dynamic punch, Fullscreen AOD, super wallpaper, unlock animations). Rootless, open source (GPL-3.0), never sold.
+**BetterUI 1.1.0 Beta** — a One UI 9 style home screen plus BetterUI Core (Dynamic punch, Fullscreen AOD, super wallpaper, unlock animations). Rootless, open source (GPL-3.0), never sold.
 
 ### Download
-- **BetterUI-Core-1.0.0-beta.apk**: the companion app (island, AOD, unlock effects).
-- **BetterUI-Home-1.0.0-beta.apk**: the launcher. Set it as your default Home app after installing.
+- **BetterUI-Core-1.1.0-beta.apk**: the companion app (island, AOD, unlock effects).
+- **BetterUI-Home-1.1.0-beta.apk**: the launcher. Set it as your default Home app after installing.
 
 Both are below under *Assets*. No account or sign-in needed.
 
@@ -16,8 +16,8 @@ Both are below under *Assets*. No account or sign-in needed.
 
 The full list is in [CHANGELOG.md](https://github.com/noobleguy13-arch/BetterUi/blob/claude/project-thread-euov57/CHANGELOG.md).
 
-### Coming from a test build?
-Uninstall BetterUI Core once before you install this release. The test builds were signed with a different key, so Android won't update over them, and your settings start fresh. Later releases update normally.
+### Updating
+Install it over the version you have. Your settings stay. This beta is signed with the project's public test key, so Play Protect may warn about it.
 
 ### First start
 1. Open BetterUI Core and follow *Finish setting up*. It needs the accessibility permission (the island and AOD windows) and notification access (music and live events).

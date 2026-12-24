@@ -31,7 +31,7 @@ import kotlin.math.sin
  * island's player card. Everything here is drawn at runtime; no outside artwork.
  */
 object CoreUi {
-    const val VERSION_LABEL = "BetterUI Core v1.0.0 BETA"
+    const val VERSION_LABEL = "BetterUI Core v1.1.0 BETA"
 
     /** The three lights drifting behind the glass. */
     val BLOBS = intArrayOf(0xFF2F5BFF.toInt(), 0xFF8A3BFF.toInt(), 0xFF00B3A4.toInt())
