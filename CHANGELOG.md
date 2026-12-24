@@ -28,4 +28,7 @@ The app shows the same notes once after an update (`apps/island/.../Changelog.kt
 - The battery icon picture shows up now. It was invisible before.
 - Standby starts when you tilt the phone on Always On Display, and its clock no longer freezes.
 - The Liquid glass player switch works right away, and turning it off also ends the screen capture.
+- Changes to the companion and to the Wi-Fi, data and other pictures show right away, not only after you move them.
+- The long vibration of a shake is no longer cut off when the torch or an app comes on.
+- Pressing volume down three times no longer turns Fullscreen AOD off. Use Stop in its notification or on its page.
 - Opening two pages quickly no longer leaves one stuck underneath.

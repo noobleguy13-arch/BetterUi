@@ -10,9 +10,11 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.AudioAttributes
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -117,15 +119,28 @@ class ShakeSense(private val context: Context, private val onHit: (Gesture) -> U
         fun hasGyro(context: Context) =
             context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null
 
+        private var buzzUntil = 0L
+
+        /** A shake's vibration is playing: small ticks of our own would cut it off. */
+        val buzzing get() = SystemClock.uptimeMillis() < buzzUntil
+
         /** One long buzz when something turned on or opened, a short one when it turned off or closed. */
         fun buzz(context: Context, on: Boolean = true) {
             if (!Prefs.get(context).getBoolean(Prefs.SHAKE_BUZZ, true)) return
             val v = context.getSystemService(Vibrator::class.java) ?: return
-            val e = VibrationEffect.createOneShot(if (on) LONG_MS else SHORT_MS, VibrationEffect.DEFAULT_AMPLITUDE)
+            val ms = if (on) LONG_MS else SHORT_MS
+            val e = VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE)
+            buzzUntil = SystemClock.uptimeMillis() + ms
+            // As an alarm: the only kind that also plays with the screen off, in battery saver and
+            // from the background, and that a tick from another app doesn't replace. The user asked
+            // for this one and has a switch for it.
             runCatching {
                 if (Build.VERSION.SDK_INT >= 33) {
-                    v.vibrate(e, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ACCESSIBILITY))
-                } else v.vibrate(e)
+                    v.vibrate(e, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+                } else {
+                    @Suppress("DEPRECATION")
+                    v.vibrate(e, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+                }
             }
         }
     }

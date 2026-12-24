@@ -26,7 +26,6 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.view.Display
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.FrameLayout
 import java.io.File
@@ -42,8 +41,8 @@ import kotlin.math.max
  * - The window never takes touches, so even if it were stuck on screen the phone stays usable.
  * - It's removed the moment the display turns on, the phone becomes interactive or is unlocked, and
  *   a check every second while it's shown removes it if any of that was missed.
- * - Emergency stop: press volume down three times quickly; it turns the feature off. A notification
- *   with a Stop button stays while the feature is on, and the settings page has a Stop button.
+ * - Emergency stop: a notification with a Stop button stays while the feature is on, and the
+ *   settings page has one too. (Volume down three times was removed: people hit it by accident.)
  */
 class AodOverlay(private val service: IslandAccessibilityService) {
     private val wm = service.getSystemService(WindowManager::class.java)
@@ -58,7 +57,6 @@ class AodOverlay(private val service: IslandAccessibilityService) {
     private var image: AodImageView? = null
     private var loadedVersion = -1L
     private var shownAt = 0L
-    private val volumePresses = LongArray(3)
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = Unit
@@ -259,7 +257,6 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         ensureImage()
         root?.let { it.animate().cancel(); it.alpha = Prefs.aodAlpha(prefs) }
         notify(enabled)
-        service.setKeyFilter(prefs.getBoolean(Prefs.AOD_ENABLED, false))
         update()
         if (!pm.isInteractive) arm()
     }
@@ -502,20 +499,6 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         iv.invalidate()
     }
 
-    /** Emergency stop: volume down three times within 1.5 s. Never eats the key. */
-    fun onKey(e: KeyEvent): Boolean {
-        if (e.keyCode != KeyEvent.KEYCODE_VOLUME_DOWN || e.action != KeyEvent.ACTION_DOWN || e.repeatCount != 0) return false
-        val now = SystemClock.uptimeMillis()
-        volumePresses[0] = volumePresses[1]
-        volumePresses[1] = volumePresses[2]
-        volumePresses[2] = now
-        if (volumePresses[0] != 0L && now - volumePresses[0] < 1500L && prefs.getBoolean(Prefs.AOD_ENABLED, false)) {
-            emergencyStop(service)
-            volumePresses.fill(0L)
-        }
-        return false
-    }
-
     private fun notify(on: Boolean) {
         val nm = service.getSystemService(NotificationManager::class.java)
         if (!on) {
@@ -530,7 +513,7 @@ class AodOverlay(private val service: IslandAccessibilityService) {
         val n = Notification.Builder(service, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_gallery)
             .setContentTitle("Fullscreen AOD is on (beta)")
-            .setContentText("Emergency stop: press volume down 3 times, or tap Stop")
+            .setContentText("Tap Stop to turn it off")
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .build()

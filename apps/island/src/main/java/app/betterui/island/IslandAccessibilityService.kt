@@ -117,37 +117,31 @@ class IslandAccessibilityService : AccessibilityService() {
      * settings screen (the jank testers felt while dragging). Now one pass runs per burst, and the
      * AOD part only when an AOD setting changed.
      */
-    private val changedKeys = HashSet<String>()
+    private val changed = HashSet<SettingsPart>()
+    private var styleChanged = false
     private val applyPrefs = Runnable {
-        val keys = HashSet(changedKeys)
-        changedKeys.clear()
+        val parts = HashSet(changed)
+        val style = styleChanged
+        changed.clear()
+        styleChanged = false
         if (!connected) return@Runnable
-        if ("" in keys) keys.clear()
-        val aod = keys.isEmpty() || keys.any { it.startsWith("aod_") || it.startsWith("super_") || it == Prefs.MASTER }
-        if (aod) CoreLog.guard(this, "aod refresh") { aodOverlay?.refresh() }
-        if (keys.isEmpty() || keys.any { it.startsWith("shake_") || it == Prefs.MASTER }) {
-            CoreLog.guard(this, "shake") { shake?.refresh() }
-        }
-        if (keys.isEmpty() || keys.any { it.startsWith("standby_") || it == Prefs.MASTER }) {
-            CoreLog.guard(this, "standby") { standby?.refresh() }
-        }
-        if (keys.isEmpty() || keys.any { it.startsWith("battery_") || it == Prefs.MASTER }) {
-            CoreLog.guard(this, "status pictures") { pictures?.refresh() }
-            CoreLog.guard(this, "companion") { buddy?.refresh() }
-        }
+        if (SettingsPart.AOD in parts) CoreLog.guard(this, "aod refresh") { aodOverlay?.refresh() }
+        if (SettingsPart.SHAKE in parts) CoreLog.guard(this, "shake") { shake?.refresh() }
+        if (SettingsPart.STANDBY in parts) CoreLog.guard(this, "standby") { standby?.refresh() }
+        if (SettingsPart.PICTURES in parts) CoreLog.guard(this, "status pictures") { pictures?.refresh() }
+        if (SettingsPart.COMPANION in parts) CoreLog.guard(this, "companion") { buddy?.refresh() }
         CoreLog.guard(this, "settings") {
             island?.applyConfig(prefs)
-            if (keys.isEmpty() || Prefs.ISLAND_STYLE in keys) routeLive()
-            if (keys.isEmpty() || keys.any { it.startsWith("ev_") || it == Prefs.MASTER }) live?.refresh()
+            if (style) routeLive()
+            if (SettingsPart.EVENTS in parts) live?.refresh()
             updateGeometry()
             updateIsland()
             updateTouchWindow()
         }
     }
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        // A null key means the file was cleared: treat it as "everything changed".
-        if (key != null) changedKeys.add(key) else changedKeys.clear()
-        if (key == null) changedKeys.add("")
+        changed += SettingsPart.of(key)
+        if (key == null || key == Prefs.ISLAND_STYLE) styleChanged = true
         handler.removeCallbacks(applyPrefs)
         handler.postDelayed(applyPrefs, PREFS_DEBOUNCE_MS)
     }
@@ -178,14 +172,14 @@ class IslandAccessibilityService : AccessibilityService() {
                 onLive = { lastLive = it; routeLive() },
                 onFlash = { e ->
                     flashEvent(e)
-                    island?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                    if (!ShakeSense.buzzing) island?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                 },
             ).also { it.start() }
         }
         CoreLog.guard(this, "system events") {
             system = SystemEvents(this) { e ->
                 flashEvent(e)
-                island?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                if (!ShakeSense.buzzing) island?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             }.also { it.start() }
         }
         updateGeometry()
@@ -277,20 +271,6 @@ class IslandAccessibilityService : AccessibilityService() {
     var aodOverlay: AodOverlay? = null
         private set
 
-    /** Key events are only watched while the AOD picture is on (its emergency stop). */
-    fun setKeyFilter(on: Boolean) {
-        val info = serviceInfo ?: return
-        val flag = android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
-        val want = if (on) info.flags or flag else info.flags and flag.inv()
-        if (want != info.flags) {
-            info.flags = want
-            serviceInfo = info
-        }
-    }
-
-    override fun onKeyEvent(event: android.view.KeyEvent): Boolean =
-        runCatching { aodOverlay?.onKey(event) ?: false }.getOrDefault(false)
-
     /** True between onServiceConnected and teardown. */
     private var connected = false
 
@@ -310,7 +290,7 @@ class IslandAccessibilityService : AccessibilityService() {
     private fun teardown() {
         if (!connected) return
         connected = false
-        changedKeys.clear()
+        changed.clear()
         // Each step on its own: one failing must not leave the rest (windows, receivers) behind.
         runCatching { aodOverlay?.stop() }
         aodOverlay = null

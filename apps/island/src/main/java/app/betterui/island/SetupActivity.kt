@@ -774,8 +774,8 @@ class SetupActivity : Activity() {
         }
         tip(
             list,
-            "If the picture ever stays on top of your screen, press volume down three times quickly. " +
-                "It turns this off at once. The picture never takes your touches, and it goes away as soon as the screen turns on. " +
+            "If the picture ever stays on top of your screen, tap Stop in its notification or Stop now on this page. " +
+                "The picture never takes your touches, and it goes away as soon as the screen turns on. " +
                 "Want motion? Use a super wallpaper: AOD shows its frame and the lock screen plays on from there. " +
                 "A still picture on AOD can burn into an OLED screen over time, so it moves by a few pixels every minute.",
         )
@@ -2014,7 +2014,7 @@ class SetupActivity : Activity() {
             Triple(
                 "Beta feature",
                 "The picture is drawn over Always On Display by an accessibility window. If it ever stays on top of your screen, " +
-                    "press volume down three times quickly, or tap Stop in its notification. It never takes your touches.",
+                    "tap Stop in its notification. It never takes your touches.",
                 3,
             ),
         )

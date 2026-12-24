@@ -418,7 +418,9 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
-            performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            // A phone plays one vibration at a time: this tick used to cut off the long one of a
+            // shake that turned the torch on.
+            if (!ShakeSense.buzzing) performHapticFeedback(HapticFeedbackConstants.CONFIRM)
             grabGlass()
             Choreographer.getInstance().postFrameCallback(this)
         }

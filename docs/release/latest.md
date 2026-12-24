@@ -11,7 +11,7 @@ Both are below under *Assets*. No account or sign-in needed.
 2. One UI may stop BetterUI Core in the background. Set its battery use to *Unrestricted*.
 
 ### Good to know
-- **Fullscreen AOD (beta):** a still picture on an OLED screen can burn in. Pixel shift is on by default; keep brightness low and use the timeout. Emergency stop: press **volume down three times**, or tap *Stop* in its notification.
+- **Fullscreen AOD (beta):** a still picture on an OLED screen can burn in. Pixel shift is on by default; keep brightness low and use the timeout. Emergency stop: tap *Stop* in its notification or on its page.
 - During AOD the S23-series panel keeps the first frame it gets, so AOD shows a still picture. Motion resumes when the phone wakes.
 - Unlock effects play on top of the phone's own unlock animation. They can't replace it without root.
 - Tested on a Galaxy S23+ (One UI 8). Other phones may need the punch calibration and the fingerprint sensor height adjusted.
