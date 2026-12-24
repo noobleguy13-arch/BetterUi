@@ -23,6 +23,12 @@ class Spring(
 
     val isAtRest: Boolean get() = value == target && velocity == 0f
 
+    /** Sets the feel as [Motion] describes it; keeps the current value and speed. */
+    fun tune(response: Float, bounce: Float) {
+        stiffness = Motion.stiffness(response)
+        dampingRatio = Motion.dampingRatio(bounce)
+    }
+
     fun snapTo(v: Float) {
         value = v
         target = v

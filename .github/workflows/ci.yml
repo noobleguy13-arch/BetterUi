@@ -75,14 +75,25 @@ jobs:
           name: betterui-core-lint
           path: apps/island/build/reports/lint-results-release.*
           if-no-files-found: ignore
+      # The version in every file name comes from apps/island/build.gradle, so a new version there
+      # renames the downloads. The app's own label has to say the same.
+      - name: Read version
+        run: |
+          VERSION="$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' apps/island/build.gradle)"
+          test -n "$VERSION"
+          if ! grep -qiF "BetterUI Core v${VERSION%-beta} BETA" apps/island/src/main/java/app/betterui/island/CoreUi.kt; then
+            echo "::error::VERSION_LABEL in CoreUi.kt doesn't match versionName $VERSION"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       # The download is the BetterUI Core app on its own: one .apk, nothing to unzip.
       - name: Collect APKs
         run: |
           mkdir -p dist launcher
-          cp "$(find apps/island/build/outputs/apk/release -name '*.apk' | head -1)" dist/BetterUI-Core-1.0.0-beta.apk
+          cp "$(find apps/island/build/outputs/apk/release -name '*.apk' | head -1)" dist/BetterUI-Core-${VERSION}.apk
           find build/outputs/apk -name '*.apk' -exec cp {} launcher/ \;
           # The home app under a name people recognise, next to Core, for the releases below.
-          cp "$(find build/outputs/apk -name '*.apk' | head -1)" dist/BetterUI-Home-1.0.0-beta.apk
+          cp "$(find build/outputs/apk -name '*.apk' | head -1)" dist/BetterUI-Home-${VERSION}.apk
           ls -la dist launcher
       # Which key signed Core: the release key's SHA-256 starts 30:58:10:CA; the public debug key
       # means the secrets are missing or wrong. Shown in the log so a release is never debug-signed
@@ -91,20 +102,20 @@ jobs:
         continue-on-error: true
         run: |
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          "$APKSIGNER" verify --print-certs dist/BetterUI-Core-1.0.0-beta.apk | grep -E "DN|SHA-256" | sed 's/^/  /'
+          "$APKSIGNER" verify --print-certs dist/BetterUI-Core-${VERSION}.apk | grep -E "DN|SHA-256" | sed 's/^/  /'
       - name: Upload BetterUI Core APK (no zip)
         id: core_apk
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          path: dist/BetterUI-Core-1.0.0-beta.apk
+          path: dist/BetterUI-Core-${{ env.VERSION }}.apk
           archive: false
       - name: Upload BetterUI Core APK (zipped fallback)
         if: steps.core_apk.outcome != 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: BetterUI-Core-1.0.0-beta
-          path: dist/BetterUI-Core-1.0.0-beta.apk
+          name: BetterUI-Core-${{ env.VERSION }}
+          path: dist/BetterUI-Core-${{ env.VERSION }}.apk
       - name: Upload launcher APK
         uses: actions/upload-artifact@v4
         with:
@@ -122,15 +133,15 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           if [ -n "$PR" ]; then
-            TAG="core-pr-$PR"; TITLE="BetterUI Core beta (PR #$PR)"
+            TAG="core-pr-$PR"; TITLE="BetterUI Core $VERSION (PR #$PR)"
           else
             TAG="core-${GITHUB_REF_NAME//\//-}"; TITLE="BetterUI Core beta ($GITHUB_REF_NAME)"
           fi
           gh release delete "$TAG" --cleanup-tag --yes -R "$GITHUB_REPOSITORY" || true
-          gh release create "$TAG" dist/BetterUI-Core-1.0.0-beta.apk dist/BetterUI-Home-1.0.0-beta.apk \
+          gh release create "$TAG" dist/BetterUI-Core-${VERSION}.apk dist/BetterUI-Home-${VERSION}.apk \
             -R "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$SHA" --title "$TITLE" \
             --notes "Test build of BetterUI Core from commit $SHA. Replaced by every new green build of this PR."
-          echo "Direct download: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/BetterUI-Core-1.0.0-beta.apk"
+          echo "Direct download: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/BetterUI-Core-${VERSION}.apk"
       # The public release: a version tag publishes both APKs as the repository's latest release,
       # so https://github.com/<repo>/releases/latest/download/<file>.apk always points at it.
       - name: Publish public release
@@ -142,14 +153,14 @@ jobs:
           # A public release is never debug-signed: Play Protect flags those, and a later switch
           # to the release key would force everyone to uninstall first.
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          if ! "$APKSIGNER" verify --print-certs dist/BetterUI-Core-1.0.0-beta.apk | grep -q "CN=BetterUI Core"; then
+          if ! "$APKSIGNER" verify --print-certs dist/BetterUI-Core-${VERSION}.apk | grep -q "CN=BetterUI Core"; then
             echo "::error::BetterUI Core is not signed with the release key. Add the CORE_* secrets (docs/signing.md)."
             exit 1
           fi
           NOTES="docs/release/$TAG.md"
           [ -f "$NOTES" ] || NOTES="docs/release/latest.md"
           gh release delete "$TAG" --yes -R "$GITHUB_REPOSITORY" || true
-          gh release create "$TAG" dist/BetterUI-Core-1.0.0-beta.apk dist/BetterUI-Home-1.0.0-beta.apk \
-            -R "$GITHUB_REPOSITORY" --latest --verify-tag --title "BetterUI 1.0.0 Beta ($TAG)" --notes-file "$NOTES"
-          echo "Core: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/BetterUI-Core-1.0.0-beta.apk"
-          echo "Home: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/BetterUI-Home-1.0.0-beta.apk"
+          gh release create "$TAG" dist/BetterUI-Core-${VERSION}.apk dist/BetterUI-Home-${VERSION}.apk \
+            -R "$GITHUB_REPOSITORY" --latest --verify-tag --title "BetterUI ${VERSION%-beta} Beta ($TAG)" --notes-file "$NOTES"
+          echo "Core: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/BetterUI-Core-${VERSION}.apk"
+          echo "Home: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/BetterUI-Home-${VERSION}.apk"

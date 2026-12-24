@@ -412,6 +412,7 @@ object UnlockEffect {
         // Overlays without a launcher entry (AOD, fingerprint UI, keyboards) don't count.
         if (!home && !isApp(svc, pkg)) return
         foreground = pkg
+        FrontApp.seen(pkg, home, SystemClock.uptimeMillis())
         removeTouch()
         if (home) homeSeenAt = SystemClock.uptimeMillis() else appSeenAt = SystemClock.uptimeMillis()
         handler.removeCallbacks(homeRefresh)

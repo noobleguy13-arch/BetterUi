@@ -286,6 +286,9 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             }
             rampStep += if (rampTo > rampStep) 1 else -1
             runCatching { camera.turnOnTorchWithStrengthLevel(id, rampStep) }
+            // The strength callback is ignored during a ramp, so [level] has to follow here. Left at
+            // the lowest step after a fade-in, it made the next fade-out start (and end) there.
+            level = rampStep / maxLevel.toFloat()
             handler.postDelayed(this, prefs.getInt(Prefs.FLASH_FADE_MS, 60).coerceIn(20, 200).toLong())
         }
     }
@@ -309,11 +312,15 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
     /** Fades the torch down through its steps to the lowest, then turns it off. */
     private fun fadeOff() {
         val id = torchId ?: return
-        val now = (level * maxLevel).toInt().coerceIn(1, maxLevel)
         if (!fade()) {
             runCatching { camera.setTorchMode(id, false) }
             return
         }
+        // Start from what the torch is really at, not from what the card last drew.
+        val drawn = (level * maxLevel).toInt()
+        val now = (if (maxLevel > 1 && Build.VERSION.SDK_INT >= 33) {
+            runCatching { camera.getTorchStrengthLevel(id) }.getOrDefault(drawn)
+        } else drawn).coerceIn(1, maxLevel)
         ramp(now, 1) {
             level = 1f / maxLevel
             runCatching { camera.setTorchMode(id, false) }
@@ -329,7 +336,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         var dragging = false
         /** Drawn strength (0 = off), easing towards the torch's. */
         private var disp = 0f
-        private val open = Spring(0f, stiffness = 380f, dampingRatio = 0.72f, epsilon = 0.002f)
+        private val open = Spring(0f, epsilon = 0.002f).apply { tune(0.42f, 0.22f) }
         private var closing = false
         private var last = 0L
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -411,7 +418,9 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
-            performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            // A phone plays one vibration at a time: this tick used to cut off the long one of a
+            // shake that turned the torch on.
+            if (!ShakeSense.buzzing) performHapticFeedback(HapticFeedbackConstants.CONFIRM)
             grabGlass()
             Choreographer.getInstance().postFrameCallback(this)
         }
@@ -424,6 +433,8 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
 
         fun reopen() {
             closing = false
+            // Caught while folding away: it turns around from where it is.
+            open.tune(0.42f, 0.22f)
             open.target = 1f
             handler.removeCallbacks(autoClose)
             if (!dragging) handler.postDelayed(autoClose, CLOSE_MS)
@@ -433,6 +444,8 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         fun close() {
             if (closing) return
             closing = true
+            // Folds straight into the camera, no wobble around it.
+            open.tune(0.32f, 0f)
             open.target = 0f
             handler.removeCallbacks(autoClose)
             kick()
@@ -445,7 +458,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             last = now
             // The drawn strength glides to the torch's, so on, off and every step fade.
             val want = if (torchOn) level else 0f
-            disp += (want - disp) * (dt * 9f).coerceAtMost(1f)
+            disp += (want - disp) * (dt * 14f).coerceAtMost(1f)
             if (kotlin.math.abs(want - disp) < 0.003f) disp = want
             val moving = open.step(dt) or (disp != want)
             invalidate()

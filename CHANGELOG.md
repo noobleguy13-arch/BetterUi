@@ -1,0 +1,34 @@
+# BetterUI Core changelog
+
+The app shows the same notes once after an update (`apps/island/.../Changelog.kt`). Keep the two in step.
+
+## December 2026
+
+**New**
+- Shake actions: chop twice or flick your wrist twice for the torch, or pick another action. Each move has its own sensitivity, and the page shows it so you can try it first. A long vibration means on, a short one off.
+- Shake actions can leave the app they opened: do the move again to close it or go back a page. You can turn that off.
+- Torch button: use BetterUI's own "Torch (fade)" in the control panel (quick settings), not the phone's Flashlight button, which can't fade. Add it from the new Torch page.
+- Status icons: put pictures of yours over the battery, Wi-Fi, mobile data and up to three others, and drag each exactly where you want it. Rotate them, choose which way they drain, and give the battery another picture while charging.
+- Companion: a little blob, cat, ghost or picture of yours, anywhere on your screen. It hops while charging and naps when the battery is low.
+- Standby: a dim clock with a calendar or your own widget, that comes up by itself when you tilt the phone on its side, and covers the normal clock. It can also follow the charger. Choose the fonts, sizes, colours and text, and drag the parts where you want them. Pixel shift protects the screen.
+- The player takes the colours of the album cover. Turn it off in Look.
+- Join Telegram: SuleTech's Telegram and TikTok are at the bottom of the main page.
+- What's new page, shown once after an update and always available from the main page.
+
+**Better**
+- New island motion: follows the speed of a flick and can be reversed half way.
+- Opening the pill melts the small row into the card instead of cutting to it.
+- The cover and the meter fly from the pill into the player, songs slide the way you skip, and buttons react.
+- Side punches and the record settle quickly. Raise Bounciness for more wobble.
+- Pages, rows and switches in the app spring.
+- A cleaner app: clearer cards and grouping, and two new backgrounds: Smoke, the new default, and Silk in your accent colour.
+
+**Fixed**
+- The torch fades out as well as in.
+- The battery icon picture shows up now. It was invisible before.
+- Standby starts when you tilt the phone on Always On Display, and its clock no longer freezes.
+- The Liquid glass player switch works right away, and turning it off also ends the screen capture.
+- Changes to the companion and to the Wi-Fi, data and other pictures show right away, not only after you move them.
+- The long vibration of a shake is no longer cut off when the torch or an app comes on.
+- Pressing volume down three times no longer turns Fullscreen AOD off. Use Stop in its notification or on its page.
+- Opening two pages quickly no longer leaves one stuck underneath.

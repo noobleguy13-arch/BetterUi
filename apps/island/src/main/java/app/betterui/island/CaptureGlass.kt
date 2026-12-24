@@ -88,6 +88,14 @@ object CaptureHub {
     private val held = ArrayDeque<android.media.Image>()
     var onStopped: (() -> Unit)? = null
 
+    /** Told, on the main thread, when the capture has really started or stopped. */
+    private val stateListeners = mutableSetOf<() -> Unit>()
+    fun addStateListener(l: () -> Unit) = stateListeners.add(l)
+    fun removeStateListener(l: () -> Unit) = stateListeners.remove(l)
+    private fun stateChanged() {
+        main.post { stateListeners.toList().forEach { it() } }
+    }
+
     fun addListener(l: () -> Unit) = listeners.add(l)
     fun removeListener(l: () -> Unit) = listeners.remove(l)
 
@@ -153,6 +161,7 @@ object CaptureHub {
         runCatching { dm.registerDisplayListener(l, handler) }
         displayManager = dm
         displayListener = l
+        stateChanged()
     }
 
     private fun newReader(w: Int, h: Int, handler: Handler): ImageReader {
@@ -240,6 +249,7 @@ object CaptureHub {
         if (was && notify) {
             onStopped?.invoke()
             listeners.toList().forEach { it() }
+            stateChanged()
         }
     }
 

@@ -43,25 +43,44 @@ class OneUiSwitch(context: Context) : View(context) {
     private var pos = 0f
     var onChange: ((Boolean) -> Unit)? = null
 
+    // One spring for the thumb: a quick on-off-on turns it around mid-way. Each flip used to start
+    // its own animation, and two of them fought over the thumb.
+    private val thumb = androidx.dynamicanimation.animation.SpringAnimation(
+        androidx.dynamicanimation.animation.FloatValueHolder(),
+    ).apply {
+        spring = androidx.dynamicanimation.animation.SpringForce().apply {
+            stiffness = Motion.stiffness(0.3f)
+            dampingRatio = Motion.dampingRatio(0.12f)
+        }
+        minimumVisibleChange = 0.002f
+        addUpdateListener { _, value, _ ->
+            pos = value.coerceIn(0f, 1f)
+            invalidate()
+        }
+    }
+
     var checked = false
         set(v) {
             if (field == v) return
             field = v
-            ValueAnimator.ofFloat(pos, if (v) 1f else 0f).apply {
-                duration = 220
-                interpolator = OneUi.EASE
-                addUpdateListener {
-                    pos = it.animatedValue as Float
-                    invalidate()
-                }
-                start()
+            val to = if (v) 1f else 0f
+            if (settled || !ValueAnimator.areAnimatorsEnabled()) {
+                thumb.cancel()
+                pos = to
+                invalidate()
+            } else {
+                if (!thumb.isRunning) thumb.setStartValue(pos)
+                thumb.animateToFinalPosition(to)
             }
         }
 
+    /** While set, [checked] moves the thumb at once (a page opening isn't the user flipping it). */
+    private var settled = false
+
     fun setInitial(v: Boolean) {
+        settled = true
         checked = v
-        pos = if (v) 1f else 0f
-        invalidate()
+        settled = false
     }
 
     init {
@@ -119,6 +138,12 @@ class OneUiSlider(context: Context, val min: Int, val max: Int) : View(context) 
             invalidate()
         }
 
+    /** Moves to [v] and saves it, as if dragged there. */
+    fun set(v: Int) {
+        value = v
+        onChange?.invoke(value)
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), (40 * dp).toInt())
     }
@@ -165,6 +190,73 @@ class OneUiSlider(context: Context, val min: Int, val max: Int) : View(context) 
         paint.color = if (isEnabled) OneUi.BLUE else OneUi.SWITCH_OFF
         canvas.drawCircle(x, cy, thumbR - 1.25f * dp, paint)
         paint.style = Paint.Style.FILL
+    }
+}
+
+/** A pad to drag on, for moving something small elsewhere on screen that a finger would cover. */
+@SuppressLint("ViewConstructor")
+class MovePad(context: Context, private val hint: String, private val speed: Float = 0.6f) : View(context) {
+    private val dp = resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 14f * resources.displayMetrics.scaledDensity
+        textAlign = Paint.Align.CENTER
+        color = OneUi.SUMMARY
+    }
+    private val rect = RectF()
+    private var down = false
+    private var tx = 0f
+    private var ty = 0f
+    var onStart: (() -> Unit)? = null
+    /** Movement since the last call, in dp. Slower than the finger by default, to place things exactly. */
+    var onMove: ((Float, Float) -> Unit)? = null
+    var onEnd: (() -> Unit)? = null
+
+    init { contentDescription = hint }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                parent.requestDisallowInterceptTouchEvent(true)
+                down = true
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onStart?.invoke()
+            }
+            MotionEvent.ACTION_MOVE -> onMove?.invoke((event.x - tx) / dp * speed, (event.y - ty) / dp * speed)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                down = false
+                onEnd?.invoke()
+            }
+            else -> return true
+        }
+        tx = event.x
+        ty = event.y
+        invalidate()
+        return true
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        rect.set(0f, 0f, width.toFloat(), height.toFloat())
+        paint.color = 0x14FFFFFF
+        canvas.drawRoundRect(rect, 18f * dp, 18f * dp, paint)
+        val gap = 24f * dp
+        paint.color = 0x26FFFFFF
+        var y = (height % gap) / 2f
+        while (y < height) {
+            var x = (width % gap) / 2f
+            while (x < width) {
+                canvas.drawCircle(x, y, 1.2f * dp, paint)
+                x += gap
+            }
+            y += gap
+        }
+        if (down) {
+            paint.color = OneUi.BLUE
+            canvas.drawCircle(tx.coerceIn(0f, rect.right), ty.coerceIn(0f, rect.bottom), 14f * dp, paint)
+        } else {
+            canvas.drawText(hint, width / 2f, height / 2f - (label.ascent() + label.descent()) / 2f, label)
+        }
     }
 }
 

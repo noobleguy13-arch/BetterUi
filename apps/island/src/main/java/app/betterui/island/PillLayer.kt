@@ -41,10 +41,9 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
 
     private val dp = host.resources.displayMetrics.density
 
-    // Motion 2.0 (2026-12-06). Two spring sets, like the iOS island: opening is lively (width
-    // overshoots, height lands a touch later so it reads as one liquid shape), closing is tighter
-    // so it snaps home without wobbling around the camera. Values are stiffness / damping ratio;
-    // stiffness = (2 pi / response)^2, so 300 is a ~0.36 s response.
+    // Motion 3.0 (2026-12-23). Tuned in tuneSprings(): opening is lively (the height lands a touch
+    // after the width, so it reads as one liquid shape), closing is tighter so it snaps home
+    // without wobbling around the camera, and only a finger's throw gets a real overshoot.
     private val w = Spring(0f, stiffness = 300f, dampingRatio = 0.62f, epsilon = 0.3f)
     private val h = Spring(0f, stiffness = 340f, dampingRatio = 0.66f, epsilon = 0.3f)
     private val fade = Spring(0f, stiffness = 260f, dampingRatio = 1f, epsilon = 0.01f)
@@ -56,6 +55,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private var speedK = 1f
     private var dampingFn: (Float) -> Float = { it }
     private var opening = true
+    /** The motion under way was thrown by a finger: it may overshoot more. */
+    private var thrown = false
 
     private var live: IslandEvent? = null
     private var musicLive = false
@@ -70,7 +71,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     // Look, set by the island from the settings.
     var fill = Color.BLACK
     var accent = Color.WHITE
-    var accentFromArt = true
+    /** The player takes the cover's colours. */
+    var artTheme = true
     var showArt = true
     var glass = false
     var refraction = 0.5f
@@ -87,6 +89,11 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     var heightScale = 1f
     var offX = 0f
     var offY = 0f
+
+    private val motion = PlayerMotion()
+    private val backdrop = ArtBackdrop()
+    /** How open the card being drawn is; its rows come in one after another with it. */
+    private var openNow = 1f
 
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -193,14 +200,18 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
      * Swipe up: put it away. An open card folds; a pop-up goes; a live event (call, timer) hides
      * until it changes; music folds back to the side punches.
      */
-    fun dismiss() {
+    fun dismiss(byFinger: Boolean = false) {
         when {
             expanded -> { expanded = false; flash = null }
             flash != null -> flash = null
             live != null -> dismissedLive = live
-            else -> return
+            // Nothing to put away (music): settle back from wherever the finger left it.
+            else -> {
+                if (byFinger) retarget(byFinger = true)
+                return
+            }
         }
-        retarget()
+        retarget(byFinger)
     }
 
     private fun current(): Content? = flash?.let { Content.Event(it) }
@@ -214,13 +225,19 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     }
 
     private fun tuneSprings() {
+        val extra = if (thrown) 0.08f else 0f
         if (opening) {
-            w.stiffness = 300f * speedK; w.dampingRatio = dampingFn(0.62f)
-            h.stiffness = 250f * speedK; h.dampingRatio = dampingFn(0.72f)
+            tune(w, 0.38f, 0.30f + extra)
+            tune(h, 0.43f, 0.22f + extra)
         } else {
-            w.stiffness = 380f * speedK; w.dampingRatio = dampingFn(0.80f)
-            h.stiffness = 420f * speedK; h.dampingRatio = dampingFn(0.86f)
+            tune(w, 0.33f, 0.10f + extra)
+            tune(h, 0.30f, 0.05f + extra)
         }
+    }
+
+    private fun tune(s: Spring, response: Float, bounce: Float) {
+        s.stiffness = Motion.stiffness(response) * speedK
+        s.dampingRatio = dampingFn(Motion.dampingRatio(bounce))
     }
 
     /**
@@ -238,20 +255,24 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         else -> (a as Content.Event).e.key == (b as Content.Event).e.key
     }
 
-    fun retarget() {
+    fun retarget(byFinger: Boolean = false) {
         val c = current()
         if (c != shown && sameContent(c, shown)) {
             shown = c
         } else if (c != shown) {
             val was = shown
+            // Going back to what was just leaving (on, off, on): turn its fade around from where
+            // it is instead of starting it again from nothing.
+            val back = leaving
+            val resume = if (back != null && sameContent(back, c)) leave.value.coerceIn(0f, 1f) else 0f
             // The old content blurs out while the new one blurs in, instead of a hard cut.
             if (was != null && fade.value > 0.05f) {
                 leaving = was
                 leave.snapTo(fade.value)
                 leave.target = 0f
             }
-            fade.snapTo(0f)
-            pop.snapTo(0f)
+            fade.snapTo(resume)
+            pop.snapTo(resume)
             pop.target = 1f
             shown = c
             if ((was == null) != (c == null) || was is Content.Music != c is Content.Music) {
@@ -269,8 +290,9 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             fade.target = 1f
         }
         val grow = w.target * h.target >= w.value * h.value
-        if (grow != opening) {
+        if (grow != opening || byFinger != thrown) {
             opening = grow
+            thrown = byFinger
             tuneSprings()
         }
         if (w.value == 0f) {
@@ -286,13 +308,14 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     /** Advances the springs; true while anything moves. */
     fun step(dt: Float): Boolean {
         clock += dt
+        val inside = motion.step(dt, media.art, media.title, media.artist, media.isPlaying, artTheme, animate = shown is Content.Music)
         val moving = w.step(dt) or h.step(dt) or fade.step(dt) or leave.step(dt) or pop.step(dt)
         if (leave.value <= 0.01f) leaving = null
         // Once it has settled, shrink the touch window to the pill again: while it collapses the
         // window still covers the open size, and leaving it there blocked taps under it.
         if (wasMoving && !moving) host.onTargetsChanged?.invoke()
         wasMoving = moving
-        return moving || dragging
+        return moving || dragging || (inside && shown is Content.Music)
     }
 
     /**
@@ -397,12 +420,24 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private var downY = 0f
     private var velocity: VelocityTracker? = null
 
+    private companion object {
+        /** How long a flick coasts after the finger lifts, for guessing where it was headed. */
+        const val COAST_S = 0.1f
+    }
+
     /** Rubber band: follows 1:1 at first, then gets stiffer, like iOS overscroll. */
     private fun rubber(x: Float): Float {
         if (x == 0f) return 0f
         val lim = if (x > 0f) 90f * dp else compactH * 1.2f
         val a = abs(x)
         return Math.copySign(lim * (1f - 1f / (a * 0.55f / lim + 1f)), x)
+    }
+
+    /** How fast [rubber] moves per unit of finger at [x] (its derivative). */
+    private fun rubberSlope(x: Float): Float {
+        val lim = if (x >= 0f) 90f * dp else compactH * 1.2f
+        val q = abs(x) * 0.55f / lim + 1f
+        return 0.55f / (q * q)
     }
 
     /**
@@ -473,26 +508,32 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     /** Hands the pull to the springs (no jump: the stretch becomes their start) and decides. */
     private fun release(vy: Float) {
         val rp = rubber(pull)
+        // The pill moves at the finger's speed through the rubber band, so that is the speed the
+        // springs take over: no kick and no stall at the moment of letting go.
+        val v = vy.coerceIn(-6000f * dp, 6000f * dp) * rubberSlope(pull)
+        // Where the flick would have coasted to decides, not where the finger happened to lift.
+        val landing = pull + vy * COAST_S
         pull = 0f
         if (rp >= 0f) {
             h.value += rp
+            h.velocity += v
         } else {
             val k = (1f + rp / (compactH * 3f)).coerceAtLeast(0.7f)
+            w.velocity += w.value * v / (compactH * 3f)
+            h.velocity += h.value * v / (compactH * 3f)
             w.value *= k
             h.value *= k
         }
-        // The flick's speed carries into the spring, so a hard flick lands with more bounce.
-        h.velocity += vy * 0.35f
         val c = shown
         when {
-            rp < -10f * dp || vy < -650f * dp -> dismiss()
-            !expanded && c != null && (rp > 36f * dp || vy > 800f * dp) && !isGlance(c) -> {
+            landing < -30f * dp -> dismiss(byFinger = true)
+            !expanded && c != null && landing > 80f * dp && !isGlance(c) -> {
                 expanded = true
                 if (flash != null) flashUntil = SystemClock.uptimeMillis() + flashMs
                 grabPlayerGlass()
-                retarget()
+                retarget(byFinger = true)
             }
-            else -> retarget()
+            else -> retarget(byFinger = true)
         }
         host.kick()
     }
@@ -573,6 +614,9 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         }
         bg.color = if (glassDrawn) alphaOf(fill, 1f - glassAmt) else fill
         canvas.drawRoundRect(rect, radius, radius, bg)
+        // The open player wears the cover's colours; the small pill stays black, part of the camera.
+        val music = if (shown is Content.Music) fade.value else if (leaving is Content.Music) leave.value else 0f
+        if (motion.colors !== ArtPalette.NONE) backdrop.draw(canvas, rect, radius, motion.colors, music.coerceIn(0f, 1f) * open, glassDrawn)
         val rimAmt = if (glassDrawn) glassAmt else open
         if (rimAmt > 0f) {
             canvas.saveLayerAlpha(rect, (255 * rimAmt).toInt())
@@ -622,7 +666,11 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             val la = leave.value.coerceIn(0f, 1f)
             // Its icon is already settled; only the new content pops.
             popNow = 1f
-            if (la > 0.02f) withBlur(canvas, la, compact) { cv, a -> drawContent(cv, old, compact, a) }
+            if (la > 0.02f) withBlur(canvas, la, compact) { cv, a ->
+                openNow = 1f
+                drawContent(cv, old, compact, a)
+                if (old is Content.Music) drawMusicShared(cv, if (compact) 0f else 1f, a)
+            }
             popNow = -1f
             targets.clear()
         }
@@ -631,7 +679,24 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             // Content fades in once the pill is close to its size, so it never spills.
             val grown = ((w.value - pr * 2f) / (w.target - pr * 2f).coerceAtLeast(1f)).coerceIn(0f, 1f)
             val alpha = (fade.value * grown * grown).coerceIn(0f, 1f)
-            if (alpha >= 0.02f) withBlur(canvas, alpha, compact) { cv, a -> drawContent(cv, c, compact, a) }
+            // Opening and closing the same content morphs too: the compact row melts away as the
+            // card's content comes in, tied to the pill's height so a drag or a reversal scrubs it.
+            val openness = if (isGlance(c)) 0f else {
+                ((h.value - compactH) / (expandedH(c) - compactH).coerceAtLeast(1f)).coerceIn(0f, 1f)
+            }
+            val small = 1f - CoreUi.seg(openness, 0.04f, 0.30f)
+            val big = CoreUi.seg(openness, 0.22f, 0.62f)
+            val aSmall = alpha * small
+            val aBig = alpha * big
+            openNow = openness
+            if (aSmall >= 0.02f) withBlur(canvas, aSmall, true) { cv, a -> drawContent(cv, c, true, a) }
+            if (aBig >= 0.02f) {
+                targets.clear()
+                withBlur(canvas, aBig, false) { cv, a -> drawContent(cv, c, false, a) }
+            }
+            // The cover and the meter are the same objects in the pill and in the card, so they
+            // travel between the two instead of fading out in one place and in at another.
+            if (c is Content.Music && alpha >= 0.02f) withBlur(canvas, alpha, true) { cv, a -> drawMusicShared(cv, openness, a) }
         }
         canvas.restore()
     }
@@ -648,9 +713,9 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     }
 
     // ---- blur transitions ---------------------------------------------------------------------
-    // One node per layer drawn in a frame (outgoing and incoming): a node can hold only one
-    // recording, and both are drawn in the same frame.
-    private val blurNodes = arrayOfNulls<RenderNode>(2)
+    // One node per layer drawn in a frame (outgoing, compact, open and shared): a node can hold only one
+    // recording, and all are drawn in the same frame.
+    private val blurNodes = arrayOfNulls<RenderNode>(4)
     private var blurUsed = 0
 
     /**
@@ -809,7 +874,10 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         playerSnap = null
     }
 
-    private fun accentFor(art: Bitmap?): Int = if (accentFromArt && art != null) ArtColor.of(art) else accent
+    /** The bright colour of the player: the cover's, or the accent the user picked. */
+    private fun playerColor(): Int = if (artTheme && motion.art != null) motion.colors.vivid else accent
+
+    private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
 
     private fun alphaOf(color: Int, a: Float) = Color.argb((Color.alpha(color) * a).toInt(), Color.red(color), Color.green(color), Color.blue(color))
 
@@ -834,33 +902,62 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         canvas.restore()
     }
 
-    private fun bars(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int, playing: Boolean) {
+    /** [energy]: 1 dancing, 0 at rest; in between it settles instead of dropping flat. */
+    private fun bars(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int, energy: Float) {
         paint.color = color
         val barW = size * 0.16f
         for (i in 0..3) {
-            val hh = if (playing) size * (0.3f + 0.6f * abs(sin(clock * (4.5f + i * 1.6f) + i * 1.1f))) else size * 0.2f
+            val hh = size * lerp(0.2f, 0.3f + 0.6f * abs(sin(clock * (4.5f + i * 1.6f) + i * 1.1f)), energy.coerceIn(0f, 1.15f))
             val x = cx + (i - 1.5f) * barW * 1.8f
             tmp.set(x - barW / 2f, cy - hh / 2f, x + barW / 2f, cy + hh / 2f)
             canvas.drawRoundRect(tmp, barW / 2f, barW / 2f, paint)
         }
     }
 
-    private fun drawMusicCompact(canvas: Canvas, a: Float) {
-        val cy = host.punchY
+    /** Compact, the music is only its cover and its meter: see [drawMusicShared]. */
+    private fun drawMusicCompact(canvas: Canvas, a: Float) = Unit
+
+    private val coverRect = RectF()
+
+    /** Cover and meter at [t] of the way from their place in the pill to their place in the card. */
+    private fun drawMusicShared(canvas: Canvas, t: Float, a: Float) {
         val ir = (compactH - 10f * dp) / 2f
-        val art = media.art
-        val lx = rect.left + 5f * dp + ir
-        tmp.set(lx - ir, cy - ir, lx + ir, cy + ir)
-        // Small rounded-square cover at the left, the waveform at the right.
+        val pad = 20f * dp
+        val big = 66f * dp
+        val top = host.punchY + compactH / 2f + 6f * dp
+        val size = lerp(ir * 2f, big, t)
+        val left = rect.left + lerp(5f * dp, pad, t)
+        val y = lerp(host.punchY - ir, top, t)
+        // Paused, the cover sits back a little; it comes forward again when the music does.
+        val k = lerp(1f, 0.88f + 0.12f * motion.playing, t)
+        val corner = lerp(ir * 0.45f, 14f * dp, t)
+        val c = motion.coverT
+        val shift = size * 0.42f * motion.way
+        if (c < 1f || motion.oldArt != null) {
+            val out = (1f - c).coerceIn(0f, 1f)
+            cover(canvas, motion.oldArt, left - shift * (1f - out), y, size, k * (0.8f + 0.2f * out), corner, a * out * out)
+        }
+        cover(canvas, motion.art, left + shift * (1f - c), y, size, k * (0.8f + 0.2f * c), corner, a * c.coerceIn(0f, 1f))
+        bars(
+            canvas, rect.right - lerp(7f * dp + ir, pad + 12f * dp, t), lerp(host.punchY, top + big / 2f, t),
+            lerp(ir * 1.7f, 24f * dp, t), alphaOf(playerColor(), a), motion.playing,
+        )
+    }
+
+    private fun cover(canvas: Canvas, art: Bitmap?, left: Float, top: Float, size: Float, scale: Float, corner: Float, a: Float) {
+        if (a < 0.01f) return
+        val half = size * scale / 2f
+        val cx = left + size / 2f
+        val cy = top + size / 2f
+        coverRect.set(cx - half, cy - half, cx + half, cy + half)
         if (art != null && showArt) {
-            roundBitmap(canvas, art, RectF(tmp), ir * 0.45f, a)
+            roundBitmap(canvas, art, coverRect, corner * scale, a)
         } else {
             paint.color = alphaOf(0x33FFFFFF, a)
-            canvas.drawRoundRect(tmp, ir * 0.45f, ir * 0.45f, paint)
+            canvas.drawRoundRect(coverRect, corner * scale, corner * scale, paint)
             paint.color = alphaOf(Color.WHITE, a)
-            Glyphs.draw(canvas, Glyphs.PLAY, lx, cy, ir * 1.1f, paint)
+            Glyphs.draw(canvas, Glyphs.NOTE, cx, cy, half, paint)
         }
-        bars(canvas, rect.right - 7f * dp - ir, cy, ir * 1.7f, alphaOf(accentFor(art), a), media.isPlaying)
     }
 
     private val seekRect = RectF()
@@ -910,36 +1007,35 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
      */
     private fun drawMusicExpanded(canvas: Canvas, a: Float) {
         val pad = 20f * dp
-        val art = media.art
         val artSize = 66f * dp
         val top = host.punchY + compactH / 2f + 6f * dp
-        tmp.set(rect.left + pad, top, rect.left + pad + artSize, top + artSize)
-        if (art != null && showArt) {
-            roundBitmap(canvas, art, RectF(tmp), 14f * dp, a)
-        } else {
-            paint.color = alphaOf(0x26FFFFFF, a)
-            canvas.drawRoundRect(tmp, 14f * dp, 14f * dp, paint)
-            paint.color = alphaOf(0x99FFFFFF.toInt(), a)
-            Glyphs.draw(canvas, Glyphs.PLAY, tmp.centerX(), tmp.centerY(), 28f * dp, paint)
-        }
         val tx = rect.left + pad + artSize + 14f * dp
         val avail = rect.right - pad - 40f * dp - tx
         val mid = top + artSize / 2f
-        songTitle.color = alphaOf(Color.WHITE, a)
-        songArtist.color = alphaOf(0x99FFFFFF.toInt(), a)
-        canvas.drawText(ellipsize(media.title ?: "Not playing", songTitle, avail), tx, mid - 4f * dp, songTitle)
-        canvas.drawText(ellipsize(media.artist ?: "", songArtist, avail), tx, mid + 18f * dp, songArtist)
-        bars(canvas, rect.right - pad - 12f * dp, mid, 24f * dp, alphaOf(accentFor(art), a), media.isPlaying)
+        val quiet = if (motion.colors === ArtPalette.NONE) 0x99FFFFFF.toInt() else motion.colors.quiet
+        // Each row rises in a beat after the one above it, tied to how far the card is open, so a
+        // drag or a change of mind scrubs them back the same way.
+        fun rise(from: Float) = 18f * dp * (1f - CoreUi.seg(openNow, from, from + 0.42f)).let { it * it }
+        canvas.save()
+        canvas.translate(0f, rise(0.3f))
+        val n = motion.namesT
+        val slide = 26f * dp * motion.way
+        if (n < 1f) names(canvas, motion.oldSong, tx - slide * n, mid, avail, quiet, a * CoreUi.seg(n, 0.45f, 0f))
+        names(canvas, motion.song, tx + slide * (1f - n), mid, avail, quiet, a * CoreUi.seg(n, 0.3f, 1f))
+        canvas.restore()
 
         // Scrubber, full width, with elapsed time at the left and time left at the right.
+        val scrub = rise(0.42f)
+        canvas.save()
+        canvas.translate(0f, scrub)
         val py = top + artSize + 24f * dp
-        val progress = media.progress()
+        val progress = motion.progress(media.progress())
         seekBar.set(rect.left + pad, py - 2.5f * dp, rect.right - pad, py + 2.5f * dp)
         seekRect.set(seekBar.left, py - 16f * dp, seekBar.right, py + 16f * dp)
         paint.color = alphaOf(0x40FFFFFF, a)
         canvas.drawRoundRect(seekBar, 2.5f * dp, 2.5f * dp, paint)
         if (progress >= 0f) {
-            paint.color = alphaOf(0xE6FFFFFF.toInt(), a)
+            paint.color = alphaOf(playerColor(), a)
             tmp.set(seekBar)
             tmp.right = tmp.left + seekBar.width() * progress
             canvas.drawRoundRect(tmp, 2.5f * dp, 2.5f * dp, paint)
@@ -947,40 +1043,74 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         val pos = media.position()
         val dur = media.duration()
         if (pos >= 0L && dur > 0L) {
-            time.color = alphaOf(0x99FFFFFF.toInt(), a)
+            time.color = alphaOf(quiet, a)
             val ty = py + 20f * dp
             canvas.drawText(clockText(pos), seekBar.left, ty, time)
             val left = "-" + clockText(dur - pos)
             canvas.drawText(left, seekBar.right - time.measureText(left), ty, time)
         }
 
+        canvas.restore()
+
         // Controls: output (mute), rewind, play/pause, forward, like.
-        val cy = rect.bottom - 34f * dp
+        // At the bottom, but never above their place under the scrubber: while the card is still
+        // growing they wait below its edge instead of riding down over the names.
+        val cy = maxOf(rect.bottom - 34f * dp, py + 56f * dp)
         val slot = (rect.width() - 2 * pad) / 5f
         fun x(i: Int) = rect.left + pad + slot * (i + 0.5f)
         val t = minOf(slot / 2f, 28f * dp)
+        canvas.save()
+        canvas.translate(0f, rise(0.54f))
+        // A tapped button gives under the finger; the skip buttons also lean the way they go.
+        fun button(i: Int, size: Float, glyph: String, color: Int, k: Float = 1f, alpha: Float = 1f) {
+            val g = motion.give(i)
+            val lean = if (i == 1) -7f * dp * g else if (i == 3) 7f * dp * g else 0f
+            paint.color = alphaOf(color, a * alpha.coerceIn(0f, 1f))
+            Glyphs.draw(canvas, glyph, x(i) + lean, cy, size * k * (1f - 0.22f * g), paint)
+        }
         val muted = musicMuted()
-        paint.color = alphaOf(0xB3FFFFFF.toInt(), a)
-        Glyphs.draw(canvas, if (muted) Glyphs.VOLUME_OFF else Glyphs.VOLUME_UP, x(0), cy, 22f * dp, paint)
-        paint.color = alphaOf(Color.WHITE, a)
-        Glyphs.draw(canvas, Glyphs.REWIND, x(1), cy, 34f * dp, paint)
-        Glyphs.draw(canvas, if (media.isPlaying) Glyphs.PAUSE else Glyphs.PLAY, x(2), cy, 42f * dp, paint)
-        Glyphs.draw(canvas, Glyphs.FORWARD, x(3), cy, 34f * dp, paint)
+        button(0, 22f * dp, if (muted) Glyphs.VOLUME_OFF else Glyphs.VOLUME_UP, quiet)
+        button(1, 34f * dp, Glyphs.REWIND, Color.WHITE)
+        button(3, 34f * dp, Glyphs.FORWARD, Color.WHITE)
+        val themed = artTheme && motion.art != null
+        if (themed) {
+            paint.color = alphaOf(motion.colors.vivid, a)
+            canvas.drawCircle(x(2), cy, 25f * dp * (1f - 0.12f * motion.give(2)), paint)
+        }
+        val ink = if (themed) AppTheme.mix(motion.colors.deep, Color.BLACK, 0.55f) else Color.WHITE
+        val face = if (themed) 30f * dp else 42f * dp
+        val p = motion.playing
+        if (p < 0.99f) button(2, face, Glyphs.PLAY, ink, k = 1f - 0.5f * p.coerceAtLeast(0f), alpha = 1f - 1.6f * p)
+        if (p > 0.01f) button(2, face, Glyphs.PAUSE, ink, k = 0.5f + 0.5f * p, alpha = 1.6f * p - 0.6f)
         val liked = media.liked()
-        paint.color = alphaOf(if (liked == null) 0x59FFFFFF else 0xB3FFFFFF.toInt(), a)
-        Glyphs.draw(canvas, if (liked == true) Glyphs.HEART else Glyphs.HEART_OUTLINE, x(4), cy, 22f * dp, paint)
-        targets += RectF(x(0) - t, cy - t, x(0) + t, cy + t) to {
+        button(
+            4, 22f * dp, if (liked == true) Glyphs.HEART else Glyphs.HEART_OUTLINE,
+            if (liked == null) 0x59FFFFFF else if (liked && themed) motion.colors.vivid else quiet, k = 1f + 0.5f * motion.give(4),
+        )
+        canvas.restore()
+        fun target(i: Int, action: () -> Unit) {
+            targets += RectF(x(i) - t, cy - t, x(i) + t, cy + t) to {
+                motion.tapped(i)
+                action()
+                host.kick()
+            }
+        }
+        target(0) {
             runCatching { audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_TOGGLE_MUTE, 0) }
             mutedAt = 0L
-            host.kick()
         }
-        targets += RectF(x(1) - t, cy - t, x(1) + t, cy + t) to { media.previous() }
-        targets += RectF(x(2) - t, cy - t, x(2) + t, cy + t) to { media.playPause() }
-        targets += RectF(x(3) - t, cy - t, x(3) + t, cy + t) to { media.next() }
-        if (liked != null) targets += RectF(x(4) - t, cy - t, x(4) + t, cy + t) to {
-            media.toggleLike()
-            host.kick()
-        }
+        target(1) { media.previous() }
+        target(2) { media.playPause() }
+        target(3) { media.next() }
+        if (liked != null) target(4) { media.toggleLike() }
+    }
+
+    private fun names(canvas: Canvas, s: PlayerMotion.Song, x: Float, mid: Float, avail: Float, quiet: Int, a: Float) {
+        if (a < 0.01f) return
+        songTitle.color = alphaOf(Color.WHITE, a)
+        songArtist.color = alphaOf(quiet, a)
+        canvas.drawText(ellipsize(s.title ?: "Not playing", songTitle, avail), x, mid - 4f * dp, songTitle)
+        canvas.drawText(ellipsize(s.artist ?: "", songArtist, avail), x, mid + 18f * dp, songArtist)
     }
 
     fun glyphFor(e: IslandEvent) = e.glyph ?: when (e.kind) {
@@ -1165,31 +1295,16 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     }
 }
 
-/** A vivid colour picked from album art, cached per bitmap. */
+/** The bright colour of a cover ([ArtPalette.vivid]), cached per bitmap. */
 object ArtColor {
     private var last: Bitmap? = null
     private var lastColor = Color.WHITE
 
     fun of(b: Bitmap): Int {
-        if (b === last) return lastColor
-        val s = runCatching { Bitmap.createScaledBitmap(b, 16, 16, true) }.getOrNull() ?: return Color.WHITE
-        var best = Color.WHITE
-        var bestScore = -1f
-        val hsv = FloatArray(3)
-        for (y in 0 until 16) for (x in 0 until 16) {
-            val c = s.getPixel(x, y)
-            Color.colorToHSV(c, hsv)
-            val score = hsv[1] * (0.3f + hsv[2])
-            if (score > bestScore && hsv[2] > 0.35f) {
-                bestScore = score
-                best = c
-            }
+        if (b !== last) {
+            last = b
+            lastColor = ArtPalette.of(b).vivid
         }
-        Color.colorToHSV(best, hsv)
-        hsv[2] = maxOf(hsv[2], 0.85f)
-        hsv[1] = minOf(hsv[1], 0.75f)
-        last = b
-        lastColor = if (bestScore < 0.12f) Color.WHITE else Color.HSVToColor(hsv)
         return lastColor
     }
 }

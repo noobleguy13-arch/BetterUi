@@ -31,7 +31,7 @@ import kotlin.math.sin
  * island's player card. Everything here is drawn at runtime; no outside artwork.
  */
 object CoreUi {
-    const val VERSION_LABEL = "BetterUI Core v1.0.0 BETA"
+    const val VERSION_LABEL = "BetterUI Core v1.1.0 BETA"
 
     /** The three lights drifting behind the glass. */
     val BLOBS = intArrayOf(0xFF2F5BFF.toInt(), 0xFF8A3BFF.toInt(), 0xFF00B3A4.toInt())
@@ -49,7 +49,7 @@ object CoreUi {
 }
 
 /**
- * The app's background, chosen in Customize: Night (dark with a soft light in the accent colour
+ * The app's background, chosen in Customize: Smoke (the default, see [SmokeScene]), Night (dark with a soft light in the accent colour
  * and a fine dot grid the glass can bend), Aurora (slow colour light), Black, or the user's own
  * picture. It also hands a small copy of itself to [AppGlass] for the glass cards.
  */
@@ -120,6 +120,11 @@ class GlassBackdrop(context: Context) : View(context) {
         val accent = AppTheme.accent.color
         when (AppTheme.background) {
             AppTheme.BG_BLACK -> canvas.drawColor(OneUi.BG)
+            AppTheme.BG_SMOKE -> {
+                dst.set(0f, 0f, w, h)
+                canvas.drawBitmap(SmokeScene.bitmap(), null, dst, bmpPaint)
+            }
+            AppTheme.BG_SILK -> paintSilk(canvas, w, h)
             AppTheme.BG_BOKEH -> paintBokeh(canvas, w, h)
             AppTheme.BG_AURORA -> {
                 canvas.drawColor(OneUi.BG)
@@ -174,10 +179,69 @@ class GlassBackdrop(context: Context) : View(context) {
         }
     }
 
+    private val fold = android.graphics.Path()
+
+    /**
+     * Silk: broad folds of cloth in one hue, the accent's, lit from the upper left
+     * and falling into near black. The light stays high on the page, behind the title; under the
+     * text it is quiet. The folds' long edges are what the glass cards bend.
+     */
+    private fun paintSilk(canvas: Canvas, w: Float, h: Float) {
+        val accent = AppTheme.accent.color
+        val night = AppTheme.mix(0xFF050507.toInt(), accent, 0.05f)
+        paint.shader = LinearGradient(0f, 0f, w * 0.5f, h * 0.5f, AppTheme.mix(night, accent, 0.42f), night, Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, paint)
+        // Back to front: where the fold's edge starts and ends (share of the height), how much it
+        // bows, and how much light its edge catches.
+        val folds = arrayOf(
+            floatArrayOf(0.20f, 0.04f, 0.10f, 0.74f),
+            floatArrayOf(0.40f, 0.13f, -0.09f, 0.60f),
+            floatArrayOf(0.50f, 0.34f, 0.12f, 0.46f),
+            floatArrayOf(0.80f, 0.47f, -0.08f, 0.34f),
+            floatArrayOf(0.92f, 0.76f, 0.10f, 0.26f),
+        )
+        for (f in folds) {
+            val y0 = f[0] * h
+            val y1 = f[1] * h
+            val bow = f[2] * h
+            fold.reset()
+            fold.moveTo(-w * 0.05f, y0)
+            fold.cubicTo(w * 0.32f, y0 + bow, w * 0.62f, y1 - bow * 1.2f, w * 1.05f, y1)
+            fold.lineTo(w * 1.05f, h * 1.05f)
+            fold.lineTo(-w * 0.05f, h * 1.05f)
+            fold.close()
+            // The shade this fold throws on the one behind it.
+            dots.style = Paint.Style.STROKE
+            for (k in 6 downTo 1) {
+                dots.strokeWidth = k * 9f * dp
+                dots.color = Color.argb(15, 0, 0, 0)
+                canvas.drawPath(fold, dots)
+            }
+            // Lit along the edge, across the slope of the cloth, then gone.
+            val mx = w * 0.5f
+            val my = (y0 + y1) / 2f
+            val len = kotlin.math.hypot(w, y1 - y0)
+            val nx = -(y1 - y0) / len
+            val ny = w / len
+            val reach = h * 0.30f
+            val lit = AppTheme.mix(night, AppTheme.lighten(accent, 0.10f), f[3])
+            paint.shader = LinearGradient(
+                mx - nx * h * 0.04f, my - ny * h * 0.04f, mx + nx * reach, my + ny * reach,
+                intArrayOf(lit, AppTheme.mix(night, accent, f[3] * 0.38f), night), floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP,
+            )
+            canvas.drawPath(fold, paint)
+            dots.strokeWidth = 1f * dp
+            dots.color = AppTheme.withAlpha(AppTheme.lighten(accent, 0.55f), (110 * f[3]).toInt())
+            canvas.drawPath(fold, dots)
+        }
+        dots.style = Paint.Style.FILL
+        paint.shader = null
+    }
+
     private val add = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD) }
 
     /**
-     * City bokeh (the default, user's pick 2026-12-07): a navy night sky with faint stars over
+     * City bokeh (the default until 2026-12-23): a navy night sky with faint stars over
      * out-of-focus warm city lights and a few cool ones. Lots of small light sources and a warm
      * and cool split, so the glass cards have edges and colour to bend. Drawn in code, the same
      * every time (fixed seed), still: nothing moves.
@@ -269,7 +333,8 @@ class GlassDrawable(private val radius: Float, private val density: Float, priva
             AppGlass.register(host)
             glass = PanelGlass.drawBody(canvas, host, r, radius, AppTheme.refraction * 1.6f, 0.12f, AppGlass.frame, frost = 0.2f + AppTheme.frost * 1.4f)
         }
-        fill.color = if (glass) 0x2A141418 else tint
+        // Dark enough to read on, whatever the background puts behind the text.
+        fill.color = if (glass) 0x59101014 else tint
         canvas.drawRoundRect(r, radius, radius, fill)
         // The same lit rim and edge bend as the panel glass.
         if (glass && rimShader.draw(canvas, r, radius, density, 1f, 1f, 0.6f, 0.6f + AppTheme.refraction)) return

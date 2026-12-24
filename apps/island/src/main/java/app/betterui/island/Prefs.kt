@@ -20,7 +20,8 @@ object Prefs {
     const val ISLAND_BOUNCE = "island_bounce"
     const val ISLAND_COLOR = "island_color"
     const val ISLAND_ACCENT = "island_accent"
-    const val ACCENT_FROM_ART = "accent_from_art"
+    /** The player, meters and progress take the cover's colours. */
+    const val ART_THEME = "art_theme"
     const val SHOW_ART = "show_art"
     const val RECORD_SIZE = "record_size"
     const val AUTO_CLOSE = "auto_close"
@@ -152,6 +153,77 @@ object Prefs {
     const val FLASH_FADE = "flash_fade"
     /** Time per strength step while fading (ms). */
     const val FLASH_FADE_MS = "flash_fade_ms"
+    /** Two quick chops switch the torch; how light a shake counts (0-100); also with the screen off. */
+    /** Two chops. The name dates from when they could only switch the torch. */
+    const val SHAKE_TORCH = "shake_torch"
+    const val SHAKE_CHOP_ACTION = "shake_chop_action"
+    const val SHAKE_FLICK = "shake_flick"
+    const val SHAKE_BUZZ = "shake_buzz"
+    const val SHAKE_FLICK_ACTION = "shake_flick_action"
+    /** The one sensitivity both moves used to share; the start value for their own. */
+    const val SHAKE_SENSITIVITY = "shake_sensitivity"
+    const val SHAKE_CHOP_SENSITIVITY = "shake_chop_sensitivity"
+    const val SHAKE_FLICK_SENSITIVITY = "shake_flick_sensitivity"
+    /** Added to an action's key: doing it again leaves the app it opened, and how. */
+    const val AGAIN_SUFFIX = "_again"
+    const val AGAIN_HOW_SUFFIX = "_again_how"
+    const val AGAIN_CLOSE = "close"
+    const val AGAIN_BACK = "back"
+    const val SHAKE_SCREEN_OFF = "shake_screen_off"
+    // Pictures over the status bar icons: their settings are named by StatusSlot. These are the values.
+    /** The side of the screen a picture empties from. */
+    const val BATTERY_FROM_TOP = "top"
+    const val BATTERY_FROM_BOTTOM = "bottom"
+    const val BATTERY_FROM_LEFT = "left"
+    const val BATTERY_FROM_RIGHT = "right"
+    const val BATTERY_BACK_NONE = "none"
+    const val BATTERY_BACK_BLACK = "black"
+    const val BATTERY_BACK_WHITE = "white"
+    /** The little companion: who, size and middle (dp from the top left), tilt, colour. */
+    const val BUDDY_ON = "buddy_on"
+    const val BUDDY_WHO = "buddy_who"
+    const val BUDDY_VERSION = "buddy_version"
+    const val BUDDY_SIZE = "buddy_size"
+    const val BUDDY_X = "buddy_x"
+    const val BUDDY_Y = "buddy_y"
+    const val BUDDY_TURN = "buddy_turn"
+    const val BUDDY_COLOR = "buddy_color"
+    const val BUDDY_MOVES = "buddy_moves"
+    /** The standby screen: when it shows, what sits beside the clock, brightness %, minutes on battery. */
+    const val STANDBY_ON = "standby_on"
+    const val STANDBY_WHEN = "standby_when"
+    const val STANDBY_CHARGING = "charging"
+    const val STANDBY_TILT = "tilt"
+    const val STANDBY_BOTH = "both"
+    /** Standing the phone on its side is enough, on the charger or off it. */
+    const val STANDBY_WHEN_DEFAULT = STANDBY_TILT
+    const val STANDBY_SIDE = "standby_side"
+    const val STANDBY_CALENDAR = "calendar"
+    const val STANDBY_WIDGET = "widget"
+    const val STANDBY_NOTHING = "nothing"
+    const val STANDBY_WIDGET_ID = "standby_widget_id"
+    const val STANDBY_FONT = "standby_font"
+    const val STANDBY_WEIGHT = "standby_weight"
+    const val STANDBY_CLOCK_SIZE = "standby_clock_size"
+    const val STANDBY_CLOCK_COLOR = "standby_clock_color"
+    const val STANDBY_CLOCK_X = "standby_clock_x"
+    const val STANDBY_CLOCK_Y = "standby_clock_y"
+    const val STANDBY_TEXT_SIZE = "standby_text_size"
+    const val STANDBY_TEXT_COLOR = "standby_text_color"
+    const val STANDBY_DATE = "standby_date"
+    const val STANDBY_BATTERY = "standby_battery"
+    const val STANDBY_ALARM = "standby_alarm"
+    const val STANDBY_NOTE = "standby_note"
+    const val STANDBY_MONTH_SIZE = "standby_month_size"
+    const val STANDBY_MONTH_COLOR = "standby_month_color"
+    const val STANDBY_TODAY_COLOR = "standby_today_color"
+    const val STANDBY_SIDE_X = "standby_side_x"
+    const val STANDBY_SIDE_Y = "standby_side_y"
+    const val STANDBY_SWAP = "standby_swap"
+    /** Pixel shift (burn-in care), on by default, and how far it goes at most (dp). */
+    const val STANDBY_SHIFT = "standby_shift"
+    const val STANDBY_SHIFT_RANGE = "standby_shift_range"
+    const val STANDBY_BATTERY_MIN = "standby_battery_min"
     /** The open island's liquid glass ([ISLAND_GLASS]): its blur, refraction, darkness. */
     const val ISLAND_BLUR = "island_blur"
     const val ISLAND_REFRACT = "island_refract"
@@ -192,6 +264,8 @@ object Prefs {
     const val LENS_COLOR = "lens_color"
     /** Set once the first-start welcome has been finished. */
     const val WELCOME_DONE = "welcome_done"
+    /** The newest [Changelog] entry this user has been shown. */
+    const val CHANGELOG_SEEN = "changelog_seen"
     // Pill style: always-on pill, its size and position.
     const val PILL_ALWAYS = "pill_always"
     const val PILL_WIDTH = "pill_width"
@@ -201,6 +275,8 @@ object Prefs {
     // The app's own look (Customize).
     const val APP_ACCENT = "app_accent"
     const val APP_BG = "app_bg"
+    /** The one-time move to the Smoke background has happened. */
+    const val APP_BG_SMOKED = "app_bg_smoked"
     const val APP_GLASS = "app_glass"
     const val APP_STYLE = "app_style"
     const val APP_REFRACT = "app_refract"

@@ -48,6 +48,8 @@ object AppTheme {
         STYLE_OWN to "BetterUI",
     )
 
+    const val BG_SMOKE = "smoke"
+    const val BG_SILK = "silk"
     const val BG_NIGHT = "night"
     const val BG_BOKEH = "bokeh"
     const val BG_AURORA = "aurora"
@@ -56,7 +58,7 @@ object AppTheme {
 
     var accent = ACCENTS[0]
         private set
-    var background = BG_BOKEH
+    var background = BG_SMOKE
         private set
     var style = STYLE_GLASS
         private set
@@ -69,9 +71,20 @@ object AppTheme {
     var frost = 0.4f
         private set
 
+    /**
+     * Smoke became the default on 2026-12-24. Phones that had picked an older background move to it
+     * once; a picture of the user's own stays, and so does anything picked afterwards.
+     */
+    fun moveToSmoke(p: SharedPreferences) {
+        if (p.getBoolean(Prefs.APP_BG_SMOKED, false)) return
+        val e = p.edit().putBoolean(Prefs.APP_BG_SMOKED, true)
+        if (p.getString(Prefs.APP_BG, null) != BG_PICTURE) e.remove(Prefs.APP_BG)
+        e.apply()
+    }
+
     fun load(p: SharedPreferences) {
         accent = ACCENTS.firstOrNull { it.id == p.getString(Prefs.APP_ACCENT, "blue") } ?: ACCENTS[0]
-        background = p.getString(Prefs.APP_BG, BG_BOKEH) ?: BG_BOKEH
+        background = p.getString(Prefs.APP_BG, BG_SMOKE) ?: BG_SMOKE
         style = p.getString(Prefs.APP_STYLE, STYLE_GLASS) ?: STYLE_GLASS
         refraction = p.getInt(Prefs.APP_REFRACT, 60) / 100f
         frost = p.getInt(Prefs.APP_FROST, 40) / 100f

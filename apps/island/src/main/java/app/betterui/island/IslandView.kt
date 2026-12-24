@@ -56,7 +56,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     // Look, from the settings.
     private var fillColor = Color.BLACK
     private var accent = Color.WHITE
-    private var accentFromArt = true
+    private var artTheme = true
     private var showArt = true
     private var recordScale = 1f
     private var glass = false
@@ -199,10 +199,10 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     /** Called when the tappable area changes, so the service can move its touch window. */
     var onTargetsChanged: (() -> Unit)? = null
 
-    private val side = Spring(0f, stiffness = 230f, dampingRatio = 0.42f, epsilon = 0.3f)
-    private val sideR = Spring(0f, stiffness = 420f, dampingRatio = 0.5f, epsilon = 0.2f)
-    private val discR = Spring(0f, stiffness = 210f, dampingRatio = 0.36f, epsilon = 0.3f)
-    private val discY = Spring(0f, stiffness = 190f, dampingRatio = 0.38f, epsilon = 0.3f)
+    private val side = Spring(0f, epsilon = 0.3f)
+    private val sideR = Spring(0f, epsilon = 0.2f)
+    private val discR = Spring(0f, epsilon = 0.3f)
+    private val discY = Spring(0f, epsilon = 0.3f)
 
     private var rotation = 0f
     /** Set once the record has pinched off, so its bounce doesn't glue it back to the hole. */
@@ -249,7 +249,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         lensSize = p.getInt(Prefs.LENS_SIZE, 100).coerceIn(50, 100) / 100f
         fillColor = p.getInt(Prefs.ISLAND_COLOR, Color.BLACK)
         accent = p.getInt(Prefs.ISLAND_ACCENT, Color.WHITE)
-        accentFromArt = p.getBoolean(Prefs.ACCENT_FROM_ART, false)
+        artTheme = p.getBoolean(Prefs.ART_THEME, true)
         PanelStyle.apply(p)
         showArt = p.getBoolean(Prefs.SHOW_ART, true)
         recordScale = p.getInt(Prefs.RECORD_SIZE, 100) / 100f
@@ -263,14 +263,20 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         val speed = Prefs.speed(p, Prefs.ISLAND_SPEED)
         val k = speed * speed
         fun d(base: Float) = Prefs.damping(p, Prefs.ISLAND_BOUNCE, base)
-        side.stiffness = 230f * k; side.dampingRatio = d(0.42f)
-        sideR.stiffness = 420f * k; sideR.dampingRatio = d(0.5f)
-        discR.stiffness = 210f * k; discR.dampingRatio = d(0.36f)
-        discY.stiffness = 190f * k; discY.dampingRatio = d(0.38f)
+        // Drops of liquid, so bouncier than the pill, but settled after one soft overshoot: at
+        // 0.6 bounce they used to wobble four or five times. The Bounciness slider still goes there.
+        fun tune(s: Spring, response: Float, bounce: Float) {
+            s.stiffness = Motion.stiffness(response) * k
+            s.dampingRatio = d(Motion.dampingRatio(bounce))
+        }
+        tune(side, 0.42f, 0.38f)
+        tune(sideR, 0.32f, 0.26f)
+        tune(discR, 0.44f, 0.38f)
+        tune(discY, 0.46f, 0.36f)
         pill.applySprings(speed, ::d)
         pill.fill = fillColor
         pill.accent = accent
-        pill.accentFromArt = accentFromArt
+        pill.artTheme = artTheme
         pill.showArt = showArt
         // The pill stays pure black so it reads as part of the camera (user request).
         pill.glass = false
@@ -287,7 +293,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     private fun accentColor(): Int {
         val art = media.art
-        return if (accentFromArt && art != null) ArtColor.of(art) else accent
+        return if (artTheme && art != null) ArtColor.of(art) else accent
     }
 
     // ---- state -------------------------------------------------------------------------------
