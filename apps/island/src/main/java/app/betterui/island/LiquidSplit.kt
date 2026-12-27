@@ -14,8 +14,9 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * The pill breaking in two like a drop of liquid: with two things going on, its right end pulls
- * back and leaves a round bubble, as tall as the pill, where the end used to be.
+ * One dot breaking off the pill like a drop of liquid: its right end pulls back and leaves a
+ * round bubble beside it, [size] of the pill's height across. The pill can shed a few of them;
+ * each has its own [LiquidSplit] and sits further out by its place in the row ([place]).
  *
  * Timed against a reference video, frame by frame at 30 fps (H is the pill's height):
  * - the pill gives up about 1.2 H and the bubble settles where its end cap was, so the pair is as
@@ -51,6 +52,10 @@ class LiquidSplit(private val dp: Float) {
     var gap = 7f * dp
     /** 0 as measured, 1 as playful as it gets. */
     var play = 0.6f
+    /** The dot's width as a part of the pill's height. */
+    var size = 1f
+    /** How far the dots nearer to the pill push this one out (px). */
+    private val shift = Spring(0f, epsilon = 0.3f)
     /** The neck just broke. */
     var onSnap: (() -> Unit)? = null
 
@@ -79,6 +84,15 @@ class LiquidSplit(private val dp: Float) {
         scale(wobble, 0.24f + 0.05f * play, 0.62f + 0.13f * play)
         scale(swell, 0.2f, 0.35f)
         scale(tips, 0.15f, 0f)
+        scale(shift, 0.34f, 0.2f + 0.14f * play)
+    }
+
+    /** The room one dot and its gap take, beside a resting pill of [height]. */
+    fun pitch(height: Float) = height * size + gap
+    /** Moves it to [px] from the first place in the row; [now] for one that is still inside. */
+    fun place(px: Float, now: Boolean = false) {
+        if (now) shift.snapTo(px)
+        shift.target = px
     }
 
     fun release() {
@@ -105,7 +119,7 @@ class LiquidSplit(private val dp: Float) {
             if (drop == 1f) wobble.velocity += 2.2f * play
         }
         if (gulp < 1f) gulp = (gulp + dt / GULP_S).coerceAtMost(1f)
-        return out.step(dt) or cut.step(dt) or wobble.step(dt) or tips.step(dt) or swell.step(dt) or flying
+        return out.step(dt) or cut.step(dt) or wobble.step(dt) or tips.step(dt) or swell.step(dt) or shift.step(dt) or flying
     }
 
     /** How far the bubble still has to roll, in turns of its travel; the icon rolls with it. */
@@ -115,7 +129,7 @@ class LiquidSplit(private val dp: Float) {
 
     /** Pulls the pill's right end in. [height] is the resting pill's height. */
     fun trim(pill: RectF, height: Float) {
-        pill.right -= cut.value * (height + gap)
+        pill.right -= cut.value * pitch(height)
     }
 
     /** Places the bubble against the (trimmed) [pill] with [corner]s and breaks or rejoins the neck. */
@@ -124,10 +138,10 @@ class LiquidSplit(private val dp: Float) {
         capR = corner
         capX = pill.right - capR
         capY = pill.top + capR
-        val rest = height / 2f
-        cy = pill.top + rest
+        val rest = height * size / 2f
+        cy = pill.top + height / 2f
         val t = out.value.coerceAtLeast(0f)
-        cx = pill.right - rest + t * (height + gap)
+        cx = pill.right - rest + t * (pitch(height) + shift.value)
         r = rest * (0.72f + 0.28f * CoreUi.seg(t, 0f, 0.8f))
         free = hypot(cx - capX, cy - capY) - capR - r
         if (isOut) {
@@ -236,7 +250,7 @@ class LiquidSplit(private val dp: Float) {
 
     /** True for a touch on the bubble while it is out. */
     fun hit(x: Float, y: Float): Boolean =
-        isOut && out.value > 0.5f && x > cx - r - gap / 2f && x < cx + r + 10f * dp && abs(y - cy) < r + 12f * dp
+        isOut && out.value > 0.5f && x > cx - r - gap / 2f - dp && x < cx + r + 10f * dp && abs(y - cy) < r + 14f * dp
 
     private companion object {
         const val DROP_S = 0.26f

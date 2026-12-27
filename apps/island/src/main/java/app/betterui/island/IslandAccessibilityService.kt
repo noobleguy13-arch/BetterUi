@@ -190,9 +190,17 @@ class IslandAccessibilityService : AccessibilityService() {
                 this,
                 onLive = { lastLive = it; routeLive() },
                 onFlash = { e ->
+                    if (e.kind == IslandEvent.Kind.NOTIFICATION) {
+                        note = e
+                        handler.removeCallbacks(dropNote)
+                        handler.postDelayed(dropNote, NOTE_MS)
+                    }
                     flashEvent(e)
+                    updateIsland()
                     if (!ShakeSense.buzzing) island?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                 },
+                onCharge = { charge = it; updateIsland() },
+                onGone = { if (note?.key == it) dropNote.run() },
             ).also { it.start() }
         }
         CoreLog.guard(this, "system events") {
@@ -638,10 +646,12 @@ class IslandAccessibilityService : AccessibilityService() {
             view.setActive(false)
             view.pill.restPill = enabled && prefs.getBoolean(Prefs.PILL_ALWAYS, true)
             view.pill.setMusicLive(show)
+            view.pill.setExtras(if (enabled && prefs.getBoolean(Prefs.ISLAND_DOT_ALL, true)) extras() else emptyList())
             view.clearGlance()
         } else {
             // Camera punch style: the punches carry music; an event in the pill takes over for a moment.
             view.pill.setMusicLive(false)
+            view.pill.setExtras(emptyList())
             view.pill.restPill = false
             view.setActive((show || actionShow || always || view.glance != null || view.liveGlance != null) && !view.pill.hasEvent)
         }
@@ -658,10 +668,31 @@ class IslandAccessibilityService : AccessibilityService() {
 
     private var lastLive: List<IslandEvent> = emptyList()
 
+    private var charge: IslandEvent? = null
+    /** The last notification, for a minute or until it is read. */
+    private var note: IslandEvent? = null
+    private val dropNote: Runnable = Runnable {
+        note = null
+        updateIsland()
+    }
+    private val openTorch: () -> Unit = { flashlight?.openCard() }
+
+    /** Pill style: what is simply on or just came in. It gets a dot of its own beside the pill. */
+    private fun extras(): List<IslandEvent> = buildList {
+        if (flashlight?.isOn == true && prefs.getBoolean(Prefs.EV_FLASHLIGHT, true)) {
+            add(IslandEvent("torch", IslandEvent.Kind.SYSTEM, null, 0xFFFFD60A.toInt(), "Torch", null, shortText = "On", glyph = Symbols.FLASHLIGHT_ON, open = openTorch))
+        }
+        recording?.let {
+            add(IslandEvent("recording", IslandEvent.Kind.SYSTEM, null, 0xFFFF453A.toInt(), "Screen recording", null, glyph = Glyphs.RECORD, contentIntent = it.notification.contentIntent))
+        }
+        charge?.let { add(it) }
+        note?.let { add(it) }
+    }
+
     /**
      * Live events (downloads, calls, timers, navigation): in camera punch style they stay in the
-     * punches, never as a pill around them; in pill style they live in the pill, which breaks in
-     * two for the second one.
+     * punches, never as a pill around them; in pill style they live in the pill, which sheds
+     * a dot for each further one.
      */
     private fun routeLive() {
         val view = island ?: return
@@ -785,6 +816,8 @@ class IslandAccessibilityService : AccessibilityService() {
             private set
 
         private const val LINGER_MS = 8_000L
+        /** How long an unread notification keeps its dot. */
+        private const val NOTE_MS = 60_000L
         private const val WATCHDOG_MS = 30_000L
         /** Settings writes closer together than this are applied as one. */
         private const val PREFS_DEBOUNCE_MS = 48L

@@ -1,13 +1,13 @@
-**BetterUI 1.3.0 Beta** — a One UI 9 style home screen plus BetterUI Core (Dynamic punch, Fullscreen AOD, super wallpaper, unlock animations). Rootless, open source (GPL-3.0), never sold.
+**BetterUI 1.4.0 Beta** — a One UI 9 style home screen plus BetterUI Core (Dynamic punch, Fullscreen AOD, super wallpaper, unlock animations). Rootless, open source (GPL-3.0), never sold.
 
 ### Download
-- **BetterUI-Core-1.3.0-beta.apk**: the companion app (island, AOD, unlock effects).
-- **BetterUI-Home-1.3.0-beta.apk**: the launcher. Set it as your default Home app after installing.
+- **BetterUI-Core-1.4.0-beta.apk**: the companion app (island, AOD, unlock effects).
+- **BetterUI-Home-1.4.0-beta.apk**: the launcher. Set it as your default Home app after installing.
 
 Both are below under *Assets*. No account or sign-in needed.
 
 ### New in this release
-- **Liquid island** (Pill style): leave your player or a running stopwatch and the app pours into the pill. With two things going on, the pill splits and a bubble snaps off.
+- **Liquid island** (Pill style): leave your player or a running stopwatch and the app pours into the pill. Everything else that is going on snaps off the pill as its own small dot.
 - **Shake actions:** chop twice or flick your wrist twice for the torch or any app, with vibration and sensitivity per move.
 - **Standby:** a dim clock with a calendar or widget when the phone lies on its side, with your own fonts, colours and layout.
 - **Status icon pictures:** your own pictures over the battery, Wi-Fi, mobile data and more, dragged into place.

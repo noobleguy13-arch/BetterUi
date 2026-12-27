@@ -2,6 +2,13 @@
 
 The app shows the same notes once after an update (`apps/island/.../Changelog.kt`). Keep the two in step.
 
+## 1.4.0 Beta
+
+**New**
+- Every event gets its own small dot: music, calls, timers, navigation, downloads, torch, charging, screen recording and new notifications snap off the pill one by one, up to three at a time. Tap a dot to bring it into the pill, hold it to open it. Pill style.
+- Toggles like Wi-Fi or Bluetooth pass by as a dot while the pill is busy, instead of taking it over.
+- Dot size, and a switch for which events get a dot, in Motion. At 100% a dot is as tall as the pill, like before.
+
 ## 1.3.0 Beta
 
 **New**

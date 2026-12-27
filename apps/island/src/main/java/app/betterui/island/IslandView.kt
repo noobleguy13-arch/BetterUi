@@ -287,7 +287,8 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         pill.offX = p.getInt(Prefs.PILL_X, 0) * dp
         pill.offY = p.getInt(Prefs.PILL_Y, 0) * dp
         pill.splitOn = p.getBoolean(Prefs.ISLAND_SPLIT, true)
-        pill.setSplit(p.getInt(Prefs.ISLAND_SPLIT_STRETCH, 65) / 100f, p.getInt(Prefs.ISLAND_SPLIT_GAP, 7) * dp, p.getInt(Prefs.ISLAND_SPLIT_PLAY, 70) / 100f)
+        pill.setSplit(p.getInt(Prefs.ISLAND_SPLIT_STRETCH, 65) / 100f, p.getInt(Prefs.ISLAND_SPLIT_GAP, 7) * dp, p.getInt(Prefs.ISLAND_SPLIT_PLAY, 70) / 100f, p.getInt(Prefs.ISLAND_DOT_SIZE, 64) / 100f)
+        pill.dotsForAll = p.getBoolean(Prefs.ISLAND_DOT_ALL, true)
         pill.retarget()
         onGeometryChanged()
         invalidate()

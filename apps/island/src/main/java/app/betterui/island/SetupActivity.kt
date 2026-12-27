@@ -1341,10 +1341,12 @@ class SetupActivity : Activity() {
             switch(it, "Apps go into the island", "Leave your player or a running stopwatch, and the app pours into the pill", Prefs.ISLAND_POUR, true)
         }
         tip(list, "For this it keeps a picture of that app and of your home screen in memory while you use them. Nothing is saved or sent, and it all goes when the screen turns off.")
-        caption(list, "Two things at once")
+        caption(list, "Dots")
         val pill = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
         card(list) {
-            switch(it, "Split like liquid", "Music and a timer, say: the pill breaks apart and the second one gets its own bubble", Prefs.ISLAND_SPLIT, true)
+            switch(it, "Split like liquid", "With more than one thing going on, each of the others snaps off the pill as its own small dot", Prefs.ISLAND_SPLIT, true)
+            switch(it, "A dot for everything", "Torch, charging, screen recording, new notifications and toggles too, not only music, calls and timers", Prefs.ISLAND_DOT_ALL, true)
+            slider(it, "Dot size", Prefs.ISLAND_DOT_SIZE, 64, 45, 100, "%", "Tiny", "Like the pill")
             slider(it, "Personality", Prefs.ISLAND_SPLIT_PLAY, 70, 0, 100, "", "Calm", "Playful")
             slider(it, "Stretch", Prefs.ISLAND_SPLIT_STRETCH, 65, 0, 100, "", "Snaps early", "Stringy")
             slider(it, "Gap", Prefs.ISLAND_SPLIT_GAP, 7, 3, 16, " dp", "Close", "Far")
@@ -1354,7 +1356,7 @@ class SetupActivity : Activity() {
                 }
             }
         }
-        tip(list, if (pill) "Tap the bubble to swap the two. Hold it to open its app." else "These work in the Pill style. Change Style on the Island page to use it.")
+        tip(list, if (pill) "Tap a dot to bring it into the pill. Hold it to open its app. Up to three show at a time; the rest wait for a free place." else "These work in the Pill style. Change Style on the Island page to use it.")
         card(list) {
             slider(it, "Close the record after", Prefs.AUTO_CLOSE, 12, 4, 30, " s")
         }

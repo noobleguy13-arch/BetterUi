@@ -42,6 +42,8 @@ data class IslandEvent(
     /** Icon path for a system event (see [Glyphs]); [off] draws a slash through it. */
     val glyph: String? = null,
     val off: Boolean = false,
+    /** What a tap opens instead of a card; keep one instance per event, it counts for equality. */
+    val open: (() -> Unit)? = null,
 ) {
     enum class Kind { NOTIFICATION, CALL, TIMER, NAVIGATION, CHARGING, PROGRESS, SYSTEM }
 }
@@ -53,13 +55,17 @@ data class IslandEvent(
  *
  * - Ongoing calls, timers/stopwatches and navigation are "live": they stay in the island as a
  *   compact pill while they last (call > timer > navigation). With more than one, the pill shows
- *   the first two (see [LiquidSplit]).
+ *   the first and the others get dots (see [LiquidSplit]).
  * - New notifications and plugging in the charger "flash": the pill expands for a few seconds.
  */
 class LiveEvents(
     private val context: Context,
     private val onLive: (List<IslandEvent>) -> Unit,
     private val onFlash: (IslandEvent) -> Unit,
+    /** Plugged in, with the level; null once unplugged. */
+    private val onCharge: (IslandEvent?) -> Unit = {},
+    /** A notification left the shade (its key). */
+    private val onGone: (String) -> Unit = {},
 ) {
     private val prefs = Prefs.get(context)
     private val handler = Handler(Looper.getMainLooper())
@@ -72,14 +78,39 @@ class LiveEvents(
     private val removed: (StatusBarNotification) -> Unit = { onRemoved(it) }
     private val power = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            if (i.action == Intent.ACTION_POWER_CONNECTED) charging()
+            when (i.action) {
+                Intent.ACTION_POWER_CONNECTED -> charging()
+                Intent.ACTION_BATTERY_CHANGED -> {
+                    val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                    val l = if (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) == 0) -1 else i.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / scale
+                    if (l != plugged) {
+                        plugged = l
+                        publishCharge()
+                    }
+                }
+            }
         }
     }
+    /** The level while the charger is in, else -1. */
+    private var plugged = -1
+
+    private fun publishCharge() = onCharge(if (plugged >= 0 && prefs.getBoolean(Prefs.EV_CHARGING, true)) chargeEvent(plugged) else null)
+
+    private fun chargeEvent(level: Int) = IslandEvent(
+        key = "charging",
+        kind = IslandEvent.Kind.CHARGING,
+        icon = null,
+        tint = if (level <= 20) 0xFFFF453A.toInt() else 0xFF30D158.toInt(),
+        title = "Charging",
+        text = "$level%",
+        progress = level / 100f,
+        shortText = "$level%",
+    )
 
     fun start() {
         Hub.onPosted(posted)
         Hub.onRemoved(removed)
-        val filter = IntentFilter(Intent.ACTION_POWER_CONNECTED)
+        val filter = IntentFilter(Intent.ACTION_POWER_CONNECTED).apply { addAction(Intent.ACTION_BATTERY_CHANGED) }
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             context.registerReceiver(power, filter, Context.RECEIVER_EXPORTED)
         } else {
@@ -102,6 +133,7 @@ class LiveEvents(
         MediaListenerService.currentNotifications().forEach { onPosted(it, quiet = true) }
         handler.removeCallbacks(publishLater)
         doPublish()
+        publishCharge()
     }
 
     private fun onPosted(sbn: StatusBarNotification, quiet: Boolean = false) {
@@ -136,6 +168,7 @@ class LiveEvents(
 
     private fun onRemoved(sbn: StatusBarNotification) {
         seen.remove(sbn.key)
+        onGone(sbn.key)
         if (live.remove(sbn.key) != null) publishLive()
     }
 
@@ -260,18 +293,7 @@ class LiveEvents(
         handler.postDelayed({
             val bm = context.getSystemService(BatteryManager::class.java)
             val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
-            onFlash(
-                IslandEvent(
-                    key = "charging",
-                    kind = IslandEvent.Kind.CHARGING,
-                    icon = null,
-                    tint = if (level <= 20) 0xFFFF453A.toInt() else 0xFF30D158.toInt(),
-                    title = "Charging",
-                    text = "$level%",
-                    progress = level / 100f,
-                    shortText = "$level%",
-                ),
-            )
+            onFlash(chargeEvent(level))
         }, 250)
     }
 
