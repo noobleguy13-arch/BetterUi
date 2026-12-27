@@ -423,6 +423,14 @@ object UnlockEffect {
         if (home) handler.postDelayed(homeRefresh, 700L)
     }
 
+    /** Whether [pkg] is the home app; null when it isn't an app at all (keyboard, system panel). */
+    fun homeOrApp(svc: AccessibilityService, pkg: String?): Boolean? {
+        svcRef = svc
+        if (pkg == null || pkg == "com.android.systemui") return null
+        if (pkg == launcher()) return true
+        return if (isApp(svc, pkg)) false else null
+    }
+
     private fun isApp(svc: AccessibilityService, pkg: String): Boolean = launchable.getOrPut(pkg) {
         runCatching { svc.packageManager.getLaunchIntentForPackage(pkg) != null }.getOrDefault(true)
     }

@@ -22,6 +22,7 @@ import android.os.SystemClock
 import android.text.TextUtils
 import kotlin.math.abs
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * The pill that grows out of the camera punch: the pill-style island, and the live events
@@ -70,7 +71,11 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     /** The pill in two: the second thing going on sits in a bubble that breaks off its right end. */
     private val split = LiquidSplit(dp)
     var splitOn = true
-    fun setSplit(stretch: Float, gap: Float) {
+    fun setSplit(stretch: Float, gap: Float, play: Float) {
+        split.play = play
+        // The pill recoils from the snap, both ends, and jiggles back.
+        split.onSnap = { w.velocity -= 170f * dp * split.play }
+        split.tune(::tune)
         split.stretch = stretch
         split.gap = gap
     }
@@ -83,6 +88,10 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     /** The whole pill shows for this long (s) before it breaks, so its text can be read. */
     private var hold = SPLIT_HOLD_S
     private var demo: List<Content>? = null
+    /** 0 while an app is on its way in (see [AppPour]): the pill waits empty, 1 otherwise. */
+    private val veil = Spring(1f, epsilon = 0.01f)
+    /** The user's Speed, for what has to keep in step with the pill. */
+    val pace get() = sqrt(speedK)
     private var shown: Content? = null
     private var clock = 0f
 
@@ -233,6 +242,10 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         retarget(byFinger)
     }
 
+    /** What music is called in [expect]; events go by their key. */
+    val musicId get() = MUSIC_ID
+    val hasMusic get() = musicLive
+
     private fun idOf(c: Content) = if (c is Content.Event) c.e.key else MUSIC_ID
 
     /** What is going on, the one for the pill first. */
@@ -244,10 +257,41 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         return all.sortedBy { if (idOf(it) == focus) 0 else 1 }
     }
 
+    /** The app behind [id] is pouring in: it gets the pill, which stays empty until [arrive]. */
+    fun expect(id: String) {
+        focus = id
+        veil.tune(0.12f, 0f)
+        veil.target = 0f
+        retarget()
+    }
+
+    /** It landed: the pill gulps and shows what came in. Safe to call twice. */
+    fun arrive() {
+        if (veil.target == 1f) return
+        veil.tune(0.3f, 0f)
+        veil.target = 1f
+        pop.snapTo(0f)
+        pop.target = 1f
+        w.velocity += (170f + 190f * split.play) * dp
+        h.velocity += (110f + 150f * split.play) * dp
+        // Let it be read before anything else breaks off.
+        hold = SPLIT_HOLD_S
+        host.kick()
+    }
+
+    /** The island's silhouette now, in screen coordinates. */
+    fun outline(out: Path) {
+        bounds(tmpSelf)
+        val r = minOf(tmpSelf.height() / 2f, 34f * dp)
+        out.addRoundRect(tmpSelf, r, r, Path.Direction.CW)
+        if (bubble != null) split.outline(out)
+    }
+
     /** A tap on the bubble: it goes back in, the two trade places, and the other one comes out. */
     private fun swap() {
         if (bubble == null || swapping) return
         swapping = true
+        split.poke()
         host.kick()
     }
 
@@ -280,20 +324,24 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             if (split.isAbsorbed) {
                 bubble = null
                 // The pill swells a little as it swallows the drop.
-                w.velocity += 60f * dp
+                w.velocity += (60f + 60f * split.play) * dp
+                // On clear glass the lump would show as a dark blot.
+                split.swallow(through = swapping && !PanelStyle.islandGlassCompact)
                 if (swapping) {
                     swapping = false
                     focus = idOf(cur)
                     retarget()
                 }
-                hold = if (second != null) SPLIT_SWAP_S else SPLIT_HOLD_S
+                hold = if (second != null) SPLIT_SWAP_S + 0.12f * split.play else SPLIT_HOLD_S
             }
         } else if (cur == null) {
             if (want == null) {
                 hold = SPLIT_HOLD_S
                 split.cutTo(0f)
-            } else if (!dragging && h.value < compactH * 1.15f) {
+                split.relax()
+            } else if (!dragging && veil.target == 1f && h.value < compactH * 1.15f) {
                 hold -= dt
+                if (hold < SPLIT_WIND_S) split.windUp()
                 if (hold <= 0f) bubble = want
             }
         }
@@ -406,7 +454,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         clock += dt
         val inside = motion.step(dt, media.art, media.title, media.artist, media.isPlaying, artTheme, animate = shown is Content.Music)
         val parting = stepSplit(dt)
-        val moving = w.step(dt) or h.step(dt) or fade.step(dt) or leave.step(dt) or pop.step(dt) or parting
+        if (spinning) spin = (spin + dt * 60f) % 360f else if (bubble !is Content.Music) spin = 0f
+        val moving = w.step(dt) or h.step(dt) or fade.step(dt) or leave.step(dt) or pop.step(dt) or veil.step(dt) or parting
         if (leave.value <= 0.01f) leaving = null
         // Once it has settled, shrink the touch window to the pill again: while it collapses the
         // window still covers the open size, and leaving it there blocked taps under it.
@@ -423,7 +472,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         get() {
             val c = shown ?: return false
             // Split, the pill has no room for the meter or the clock.
-            if (split.isOut && h.target <= compactH) return false
+            if (split.isOut && h.target <= compactH) return spinning
             // The meter, and the expanded player's scrubber and times, only move while it plays.
             return (c is Content.Music && media.isPlaying) || ((c as? Content.Event)?.e?.chronoBase ?: 0L) != 0L
         }
@@ -451,6 +500,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         val top = if (hh <= compactH) cy - hh / 2f else cy - compactH / 2f
         out.set(cx - ww / 2f, top, cx + ww / 2f, top + hh)
         split.trim(out, minOf(hh, compactH))
+        // Whatever the springs do, the camera stays covered.
+        out.right = maxOf(out.right, host.punchX + pr + 5f * dp)
     }
 
     fun touchRect(out: Rect) {
@@ -533,6 +584,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         /** Reference video: the whole pill rests this long before it breaks; less when trading places. */
         const val SPLIT_HOLD_S = 0.36f
         const val SPLIT_SWAP_S = 0.16f
+        const val SPLIT_WIND_S = 0.12f
         /** How short the pill stays while one bubble makes room for the next. */
         const val SPLIT_WAIT_CUT = 0.9f
     }
@@ -672,6 +724,10 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         }
         bounds(rect)
         val radius = minOf(rect.height() / 2f, 34f * dp)
+        if (h.value < compactH * 1.3f && !PanelStyle.islandGlassCompact) {
+            bg.color = fill
+            split.drawBody(canvas, rect, bg)
+        }
         bubble?.let { b ->
             split.layout(rect, radius, minOf(rect.height(), compactH))
             // Always the punch's flat colour, like the camera it came out of; the pill goes on top.
@@ -783,7 +839,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         blurUsed = 0
         // The old content leaves blurred and shrinking while the new one arrives.
         leaving?.let { old ->
-            val la = leave.value.coerceIn(0f, 1f)
+            val la = (leave.value * veil.value).coerceIn(0f, 1f)
             // Its icon is already settled; only the new content pops.
             popNow = 1f
             if (la > 0.02f) withBlur(canvas, la, compact) { cv, a ->
@@ -798,7 +854,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         if (c != null) {
             // Content fades in once the pill is close to its size, so it never spills.
             val grown = ((w.value - pr * 2f) / (w.target - pr * 2f).coerceAtLeast(1f)).coerceIn(0f, 1f)
-            val alpha = (fade.value * grown * grown).coerceIn(0f, 1f)
+            val alpha = (fade.value * grown * grown * veil.value).coerceIn(0f, 1f)
             // Opening and closing the same content morphs too: the compact row melts away as the
             // card's content comes in, tied to the pill's height so a drag or a reversal scrubs it.
             val openness = if (isGlance(c)) 0f else {
@@ -1331,10 +1387,18 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         if (k > 0.01f) ring(canvas, cx, cy, r * 0.94f, e.progress, e.tint, a * k)
     }
 
+    private var spin = 0f
+    /** A playing cover in the bubble turns, unless Personality is at 0. */
+    private val spinning get() = bubble is Content.Music && split.isOut && split.play > 0f && media.isPlaying && showArt && motion.art != null
+
     private fun drawBubble(canvas: Canvas, c: Content) {
         val a = CoreUi.seg(split.amount, 0.25f, 0.7f)
         if (a <= 0.01f) return
         val r = split.r * 0.68f
+        canvas.save()
+        canvas.translate(split.lag, 0f)
+        // It rolls out of the pill like a wheel; a playing cover keeps turning, like the record.
+        canvas.rotate(if (c is Content.Music) -220f * split.roll + spin else -80f * split.roll, split.cx, split.cy)
         when (c) {
             Content.Music -> {
                 val art = motion.art
@@ -1349,6 +1413,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
                 popNow = -1f
             }
         }
+        canvas.restore()
     }
 
     private fun drawEventCompact(canvas: Canvas, e: IslandEvent, alpha: Float) {

@@ -22,6 +22,11 @@ object Prefs {
     const val ISLAND_SPLIT = "island_split"
     const val ISLAND_SPLIT_STRETCH = "island_split_stretch"
     const val ISLAND_SPLIT_GAP = "island_split_gap"
+    /** 0 splits plainly; up to 100 the pill winds up, recoils, flicks a droplet and gulps. */
+    const val ISLAND_SPLIT_PLAY = "island_split_play"
+    /** Pill style: leaving an app that is in the island pours it into the pill; apps seen to do so. */
+    const val ISLAND_POUR = "island_pour"
+    const val ISLAND_POUR_APPS = "island_pour_apps"
     const val ISLAND_COLOR = "island_color"
     const val ISLAND_ACCENT = "island_accent"
     /** The player, meters and progress take the cover's colours. */

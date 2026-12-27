@@ -1,12 +1,13 @@
-**BetterUI 1.2.0 Beta** — a One UI 9 style home screen plus BetterUI Core (Dynamic punch, Fullscreen AOD, super wallpaper, unlock animations). Rootless, open source (GPL-3.0), never sold.
+**BetterUI 1.3.0 Beta** — a One UI 9 style home screen plus BetterUI Core (Dynamic punch, Fullscreen AOD, super wallpaper, unlock animations). Rootless, open source (GPL-3.0), never sold.
 
 ### Download
-- **BetterUI-Core-1.2.0-beta.apk**: the companion app (island, AOD, unlock effects).
-- **BetterUI-Home-1.2.0-beta.apk**: the launcher. Set it as your default Home app after installing.
+- **BetterUI-Core-1.3.0-beta.apk**: the companion app (island, AOD, unlock effects).
+- **BetterUI-Home-1.3.0-beta.apk**: the launcher. Set it as your default Home app after installing.
 
 Both are below under *Assets*. No account or sign-in needed.
 
 ### New in this release
+- **Liquid island** (Pill style): leave your player or a running stopwatch and the app pours into the pill. With two things going on, the pill splits and a bubble snaps off.
 - **Shake actions:** chop twice or flick your wrist twice for the torch or any app, with vibration and sensitivity per move.
 - **Standby:** a dim clock with a calendar or widget when the phone lies on its side, with your own fonts, colours and layout.
 - **Status icon pictures:** your own pictures over the battery, Wi-Fi, mobile data and more, dragged into place.
@@ -26,7 +27,7 @@ Install it over the version you have. Your settings stay. This beta is signed wi
 ### Good to know
 - **Fullscreen AOD (beta):** a still picture on an OLED screen can burn in. Pixel shift is on by default; keep brightness low and use the timeout. Emergency stop: tap *Stop* in its notification or on its page.
 - During AOD the S23-series panel keeps the first frame it gets, so AOD shows a still picture. Motion resumes when the phone wakes.
-- Unlock effects play on top of the phone's own unlock animation. They can't replace it without root.
+- Unlock effects play on top of the phone's own unlock animation. They can't replace it without root. The same goes for apps pouring into the island: it covers the phone's own close animation.
 - Tested on a Galaxy S23+ (One UI 8). Other phones may need the punch calibration and the fingerprint sensor height adjusted.
 
 ### Report a problem

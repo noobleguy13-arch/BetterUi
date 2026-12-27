@@ -13,11 +13,13 @@ object Changelog {
 
     val ALL = listOf(
         Entry(
-            id = 7,
-            title = "1.2.0 Beta",
+            id = 8,
+            title = "1.3.0 Beta",
             added = listOf(
+                "Apps go into the island: leave your player or a running stopwatch, and the app itself pours into the pill. Pill style; the switch is in Motion.",
                 "The pill splits like liquid: with two things going on, like music and a timer, its end stretches, snaps off and becomes a bubble with the second one. Tap the bubble to swap them, hold it to open its app.",
-                "Stretch and Gap for the split are in Motion, with a button that shows it on your pill. It works in the Pill style.",
+                "The split has character: the pill swells before it lets go, flicks a droplet that the bubble catches, recoils, and gulps when you swap. Covers roll out and keep turning. Personality in Motion sets how much.",
+                "Stretch and Gap for the split are in Motion too, with a button that shows it on your pill. It works in the Pill style.",
             ),
             better = listOf(
                 "The pill can hold two live events at once, for example a call and a timer. Before, only the most important one showed.",
