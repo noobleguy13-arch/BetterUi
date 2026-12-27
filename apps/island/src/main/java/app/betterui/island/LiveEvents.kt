@@ -52,12 +52,13 @@ data class IslandEvent(
  * broadcast.
  *
  * - Ongoing calls, timers/stopwatches and navigation are "live": they stay in the island as a
- *   compact pill while they last (call > timer > navigation).
+ *   compact pill while they last (call > timer > navigation). With more than one, the pill shows
+ *   the first two (see [LiquidSplit]).
  * - New notifications and plugging in the charger "flash": the pill expands for a few seconds.
  */
 class LiveEvents(
     private val context: Context,
-    private val onLive: (IslandEvent?) -> Unit,
+    private val onLive: (List<IslandEvent>) -> Unit,
     private val onFlash: (IslandEvent) -> Unit,
 ) {
     private val prefs = Prefs.get(context)
@@ -139,25 +140,36 @@ class LiveEvents(
     }
 
     private val order = listOf(IslandEvent.Kind.CALL, IslandEvent.Kind.TIMER, IslandEvent.Kind.NAVIGATION, IslandEvent.Kind.PROGRESS)
-    private fun pick() = live.values.minByOrNull { order.indexOf(it.kind) }
 
-    /** The live event the island shows now. */
-    private var published: IslandEvent? = null
+    /**
+     * Everything running, most important first. Equals keep the order they already show in, and
+     * one app's several of a kind (a store's downloads) count as one.
+     */
+    private fun pick(): List<IslandEvent> = live.values
+        .sortedWith(compareBy({ order.indexOf(it.kind) }, { e -> published.indexOfFirst { it.key == e.key }.let { if (it < 0) Int.MAX_VALUE else it } }))
+        // A notification key is user|package|id|tag|uid.
+        .distinctBy { it.key.split('|').getOrNull(1) to it.kind }
+
+    /** The live events the island has now. */
+    private var published: List<IslandEvent> = emptyList()
+    private var waiting = false
     private val publishLater = Runnable { doPublish() }
 
     /**
      * Some apps update a running timer by cancelling and re-posting its notification every tick,
      * or post a tick that briefly doesn't look like a timer. Each tick took the event away and put
-     * it back, and the island blurred out and in: the flash on every refresh. When the shown event
+     * it back, and the island blurred out and in: the flash on every refresh. When a shown event
      * goes away, wait a moment before letting go; a re-post of the same key in that time just
-     * updates it in place.
+     * updates it in place. Nothing new joins during the wait, so an app that re-posts under
+     * another key doesn't show up twice.
      */
     private fun publishLive() {
-        val cur = published
-        val next = pick()
-        if (cur != null && !live.containsKey(cur.key) && next?.key != cur.key) {
-            handler.removeCallbacks(publishLater)
-            handler.postDelayed(publishLater, LINGER_MS)
+        if (published.any { !live.containsKey(it.key) }) {
+            // Once per wait: another event's ticks must not keep the ended one alive.
+            if (!waiting) handler.postDelayed(publishLater, LINGER_MS)
+            waiting = true
+            published = published.map { live[it.key] ?: it }
+            onLive(published)
             return
         }
         handler.removeCallbacks(publishLater)
@@ -165,9 +177,9 @@ class LiveEvents(
     }
 
     private fun doPublish() {
-        val next = pick()
-        published = next
-        onLive(next)
+        waiting = false
+        published = pick()
+        onLive(published)
     }
 
     private fun enabled(kind: IslandEvent.Kind) = when (kind) {

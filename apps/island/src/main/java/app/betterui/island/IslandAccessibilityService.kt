@@ -602,7 +602,7 @@ class IslandAccessibilityService : AccessibilityService() {
             view.setActive((show || actionShow || always || view.glance != null || view.liveGlance != null) && !view.pill.hasEvent)
         }
         if (!enabled) {
-            view.pill.setLive(null)
+            view.pill.setLives(emptyList())
             view.setLiveGlance(null)
         }
         if (show && !media.isPlaying) {
@@ -611,22 +611,23 @@ class IslandAccessibilityService : AccessibilityService() {
         view.kick()
     }
 
-    private var lastLive: IslandEvent? = null
+    private var lastLive: List<IslandEvent> = emptyList()
 
     /**
      * Live events (downloads, calls, timers, navigation): in camera punch style they stay in the
-     * punches, never as a pill around them; in pill style they live in the pill.
+     * punches, never as a pill around them; in pill style they live in the pill, which breaks in
+     * two for the second one.
      */
     private fun routeLive() {
         val view = island ?: return
         val punch = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) != Prefs.STYLE_PILL
         val e = lastLive
         if (punch) {
-            view.pill.setLive(null)
-            view.setLiveGlance(e)
+            view.pill.setLives(emptyList())
+            view.setLiveGlance(e.firstOrNull())
         } else {
             view.setLiveGlance(null)
-            view.pill.setLive(e)
+            view.pill.setLives(e)
         }
         updateIsland()
     }
@@ -693,6 +694,13 @@ class IslandAccessibilityService : AccessibilityService() {
         }
         handler.removeCallbacks(autoClose)
         if (view.isDiscOpen) handler.postDelayed(autoClose, autoCloseMs())
+    }
+
+    /** The settings page's "Show me": false when there is no pill to show it on. */
+    fun demoSplit(): Boolean {
+        val pill = island?.pill?.takeIf { Prefs.master(prefs) && prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait() } ?: return false
+        pill.demoSplit()
+        return true
     }
 
     /** The torch turned off: the island says so, like it does for the other toggles. */

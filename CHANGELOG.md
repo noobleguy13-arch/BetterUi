@@ -2,6 +2,15 @@
 
 The app shows the same notes once after an update (`apps/island/.../Changelog.kt`). Keep the two in step.
 
+## 1.2.0 Beta
+
+**New**
+- The pill splits like liquid: with two things going on, like music and a timer, its end stretches, snaps off and becomes a bubble with the second one. Tap the bubble to swap them, hold it to open its app.
+- Stretch and Gap for the split are in Motion, with a button that shows it on your pill. It works in the Pill style.
+
+**Better**
+- The pill can hold two live events at once, for example a call and a timer. Before, only the most important one showed.
+
 ## December 2026
 
 **New**

@@ -1336,6 +1336,19 @@ class SetupActivity : Activity() {
             slider(it, "Speed", Prefs.ISLAND_SPEED, 50, 0, 100, "", "Slow", "Fast")
             slider(it, "Bounciness", Prefs.ISLAND_BOUNCE, 50, 0, 100, "", "Calm", "Jelly")
         }
+        caption(list, "Two things at once")
+        val pill = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
+        card(list) {
+            switch(it, "Split like liquid", "Music and a timer, say: the pill breaks apart and the second one gets its own bubble", Prefs.ISLAND_SPLIT, true)
+            slider(it, "Stretch", Prefs.ISLAND_SPLIT_STRETCH, 50, 0, 100, "", "Snaps early", "Stringy")
+            slider(it, "Gap", Prefs.ISLAND_SPLIT_GAP, 7, 3, 16, " dp", "Close", "Far")
+            if (pill) button(it, "Show me on the pill") {
+                if (IslandAccessibilityService.instance?.demoSplit() != true) {
+                    android.widget.Toast.makeText(this, "Turn the island on first", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        tip(list, if (pill) "Tap the bubble to swap the two. Hold it to open its app." else "This works in the Pill style. Change Style on the Island page to use it.")
         card(list) {
             slider(it, "Close the record after", Prefs.AUTO_CLOSE, 12, 4, 30, " s")
         }

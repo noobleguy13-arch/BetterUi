@@ -18,6 +18,10 @@ object Prefs {
     const val STYLE_PILL = "pill"
     const val ISLAND_SPEED = "island_speed"
     const val ISLAND_BOUNCE = "island_bounce"
+    /** Pill style: a second live thing breaks off as a bubble; neck stretch (0-100) and gap (dp). */
+    const val ISLAND_SPLIT = "island_split"
+    const val ISLAND_SPLIT_STRETCH = "island_split_stretch"
+    const val ISLAND_SPLIT_GAP = "island_split_gap"
     const val ISLAND_COLOR = "island_color"
     const val ISLAND_ACCENT = "island_accent"
     /** The player, meters and progress take the cover's colours. */
