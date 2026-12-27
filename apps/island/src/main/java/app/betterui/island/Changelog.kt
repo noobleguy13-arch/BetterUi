@@ -13,6 +13,18 @@ object Changelog {
 
     val ALL = listOf(
         Entry(
+            id = 10,
+            title = "1.4.1 Beta",
+            added = emptyList(),
+            better = listOf(
+                "Dots are as tall as the pill now. Dot size in Motion makes them smaller, which also makes room for a third one.",
+                "The switches for \"Apps go into the island\" and \"Split into dots\" are on the main page too, right under Style.",
+            ),
+            fixed = listOf(
+                "Apps going into the island: the app no longer jumps back to full size, shows a second island inside it, or flashes an old home screen page. It also skips the animation when the phone reports it too late.",
+            ),
+        ),
+        Entry(
             id = 9,
             title = "1.4.0 Beta",
             added = listOf(

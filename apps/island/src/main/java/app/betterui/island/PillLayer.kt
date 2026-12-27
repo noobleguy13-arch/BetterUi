@@ -97,6 +97,9 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             it.gap = gap
         }
     }
+    /** As many as fit before the status icons on the right (about the last quarter of the screen). */
+    private val dotRoom: Int
+        get() = ((host.width * 0.77f - host.punchX - pr - 5f * dp) / dots[0].split.pitch(compactH)).toInt().coerceIn(1, MAX_DOTS)
     private val anyOut get() = row.isNotEmpty()
     /** What belongs in the dots now. */
     private var wants: List<Content> = emptyList()
@@ -187,6 +190,9 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
 
     /** True while a live event or a flash is in the pill (music not counted). */
     val hasEvent get() = flash != null || lives.isNotEmpty()
+
+    /** A card or a pop-up is open, or still folding. */
+    val isOpen get() = expanded || h.value > compactH * 1.3f
 
     /** Told whenever what the pill shows changes. */
     var onContentChanged: (() -> Unit)? = null
@@ -493,7 +499,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         val going = ongoing()
         val c = flash?.let { Content.Event(it) } ?: going.firstOrNull()
         // A card or a pop-up is one body: the dots go back into it and return afterwards.
-        wants = if (splitOn && flash == null && !expanded) going.drop(1).take(MAX_DOTS) else emptyList()
+        wants = if (splitOn && flash == null && !expanded) going.drop(1).take(dotRoom) else emptyList()
         if (c != shown && sameContent(c, shown)) {
             shown = c
         } else if (c != shown) {

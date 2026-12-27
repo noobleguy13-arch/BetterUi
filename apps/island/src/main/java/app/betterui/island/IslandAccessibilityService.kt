@@ -376,10 +376,11 @@ class IslandAccessibilityService : AccessibilityService() {
             }
             CoreLog.guard(this, "app pour") {
                 val pkg = event.packageName?.toString()
-                val recents = event.className?.contains("recents", ignoreCase = true) == true
+                val recents = event.className?.contains("recents", ignoreCase = true) == true ||
+                    event.text.any { it?.contains("recent", ignoreCase = true) == true }
                 // Our own overlays send these too; only the settings page is an app.
                 if (!recents && (pkg != packageName || event.className == SetupActivity::class.java.name)) {
-                    UnlockEffect.homeOrApp(this, pkg)?.let { pour?.seen(pkg!!, it) }
+                    UnlockEffect.homeOrApp(this, pkg)?.let { pour?.seen(pkg!!, it, event.eventTime) }
                 }
             }
         }

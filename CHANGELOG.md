@@ -2,6 +2,15 @@
 
 The app shows the same notes once after an update (`apps/island/.../Changelog.kt`). Keep the two in step.
 
+## 1.4.1 Beta
+
+**Better**
+- Dots are as tall as the pill now. Dot size in Motion makes them smaller, which also makes room for a third one.
+- The switches for "Apps go into the island" and "Split into dots" are on the main page too, right under Style.
+
+**Fixed**
+- Apps going into the island: the app no longer jumps back to full size, shows a second island inside it, or flashes an old home screen page. It also skips the animation when the phone reports it too late.
+
 ## 1.4.0 Beta
 
 **New**
