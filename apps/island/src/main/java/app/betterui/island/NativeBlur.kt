@@ -13,7 +13,6 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -33,8 +32,8 @@ import androidx.annotation.RequiresApi
 object NativeBlur {
     enum class Engine { ANDROID, SAMSUNG, NONE }
 
-    const val STRENGTH = 30
-    const val TRANSPARENCY = 50
+    const val STRENGTH = 70
+    const val TRANSPARENCY = 20
     /** Android lets touches through to the app under a window like this only up to 80% opacity. */
     const val TRANSPARENCY_MIN = 20
     /** Never fully gone, so the switch always shows what it does. */
@@ -47,8 +46,8 @@ object NativeBlur {
     /** Set when the phone refused the blur, for the settings page. */
     @Volatile var failed = false
 
-    /** The settings page, told when the blur was turned off from outside it. */
-    var onStopped: (() -> Unit)? = null
+    /** The settings page, told when there is something new to show. */
+    var onChanged: (() -> Unit)? = null
 
     fun engine(context: Context): Engine = when {
         !possible || failed -> Engine.NONE
@@ -64,34 +63,8 @@ object NativeBlur {
 
     fun allowed(context: Context) = android.provider.Settings.canDrawOverlays(context)
 
-    /** The volume buttons, in case the blur ever stays behind. */
-    fun turnOff(context: Context) {
-        Prefs.get(context).edit().putBoolean(Prefs.BLUR_ON, false).apply()
-        // Now, not after the settings debounce.
-        IslandAccessibilityService.instance?.blur?.refresh()
-        android.widget.Toast.makeText(context, tr(R.string.blur_is_off), android.widget.Toast.LENGTH_SHORT).show()
-        onStopped?.invoke()
-    }
-}
-
-/** Both volume buttons held down together. The keys still do their normal job. */
-class BothVolumeKeys {
-    private var up = false
-    private var down = false
-
-    /** True once, when the second of the two goes down. */
-    fun on(code: Int, action: Int): Boolean {
-        if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) return false
-        val both = up && down
-        val pressed = action == KeyEvent.ACTION_DOWN
-        if (code == KeyEvent.KEYCODE_VOLUME_UP) up = pressed else down = pressed
-        return !both && up && down
-    }
-
-    fun reset() {
-        up = false
-        down = false
-    }
+    /** What happened the last time a panel opened, for the settings page. */
+    @Volatile var last: String? = null
 }
 
 /**
@@ -183,7 +156,7 @@ class NativeBlurOverlay(private val service: IslandAccessibilityService) {
             service.getSystemService(android.view.inputmethod.InputMethodManager::class.java).inputMethodList.map { it.packageName }.toSet()
         }.getOrDefault(emptySet())
     }
-    private val keys = BothVolumeKeys()
+    private var testing = false
     private var dialog: Dialog? = null
     private var pane: View? = null
     private var shown = false
@@ -191,6 +164,18 @@ class NativeBlurOverlay(private val service: IslandAccessibilityService) {
     private val giveUp = Runnable {
         AodLog.log(service, "blur: closed by the time limit")
         panel.close()
+        refresh()
+    }
+    private val endTest = Runnable {
+        testing = false
+        refresh()
+    }
+
+    /** Shows the blur over whatever is on the screen for a moment, no panel needed. */
+    fun test() {
+        testing = true
+        handler.removeCallbacks(endTest)
+        handler.postDelayed(endTest, TEST_MS)
         refresh()
     }
 
@@ -224,7 +209,9 @@ class NativeBlurOverlay(private val service: IslandAccessibilityService) {
         }
         val engine = NativeBlur.engine(service)
         val locked = service.getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        if (!panel.open || locked || engine == NativeBlur.Engine.NONE || !NativeBlur.allowed(service)) {
+        val wanted = (panel.open || testing) && !locked
+        if (!wanted || engine == NativeBlur.Engine.NONE || !NativeBlur.allowed(service)) {
+            if (wanted && !testing) report(tr(if (engine == NativeBlur.Engine.NONE) R.string.blur_last_no_engine else R.string.blur_last_no_permission))
             hide()
             return
         }
@@ -234,9 +221,14 @@ class NativeBlurOverlay(private val service: IslandAccessibilityService) {
             // Reflection on a phone maker's own API: anything can be missing.
             NativeBlur.failed = true
             CoreLog.error(service, "native blur " + engine, e)
+            report(tr(R.string.blur_last_failed, (e.cause ?: e).toString().take(120)))
             hide()
-            NativeBlur.onStopped?.invoke()
+            NativeBlur.onChanged?.invoke()
         }
+    }
+
+    private fun report(what: String) {
+        NativeBlur.last = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date()) + " · " + what
     }
 
     @RequiresApi(31)
@@ -251,12 +243,17 @@ class NativeBlurOverlay(private val service: IslandAccessibilityService) {
         if (!shown) d.show()
         if (engine == NativeBlur.Engine.SAMSUNG) {
             // One UI may ignore that alpha, so the slider also softens the blur itself.
-            SamsungBlur.apply(pane!!, (radius * opacity).toInt().coerceAtLeast(1))
+            val r = (radius * opacity / NativeBlur.opacity(0)).toInt().coerceAtLeast(1)
+            val v = pane!!
+            SamsungBlur.apply(v, r)
+            // Again once the window has been laid out: before that, One UI may have nothing to
+            // attach the blur to.
+            v.post { if (shown) CoreLog.guard(service, "samsung blur") { SamsungBlur.apply(v, r); v.invalidate() } }
         }
         if (!shown) {
             shown = true
             AodLog.log(service, "blur: shown with " + engine)
-            service.watchKeys(true)
+            if (!testing) report(tr(if (engine == NativeBlur.Engine.SAMSUNG) R.string.blur_last_one_ui else R.string.blur_last_android))
             handler.postDelayed(giveUp, LIMIT_MS)
         }
     }
@@ -266,7 +263,8 @@ class NativeBlurOverlay(private val service: IslandAccessibilityService) {
         // Not the service as context: its windows all land in the accessibility layer, which is
         // above the panels, and this one has to be below them.
         val d = Dialog(service.applicationContext, android.R.style.Theme_Translucent_NoTitleBar)
-        val v = View(d.context)
+        // One step from invisible: a view with nothing to draw is skipped, and its blur with it.
+        val v = View(d.context).apply { setBackgroundColor(0x01000000) }
         pane = v
         d.setContentView(v, ViewGroup.LayoutParams(-1, -1))
         d.window!!.apply {
@@ -292,21 +290,17 @@ class NativeBlurOverlay(private val service: IslandAccessibilityService) {
         return d
     }
 
-    /** Never swallows a key, so the volume buttons keep working. */
-    fun onKey(e: KeyEvent) {
-        if (shown && keys.on(e.keyCode, e.action)) handler.post { NativeBlur.turnOff(service) }
-    }
-
     private fun hide() {
         handler.removeCallbacks(giveUp)
         if (!shown) return
         shown = false
-        keys.reset()
-        service.watchKeys(false)
         dialog?.hide()
+        NativeBlur.onChanged?.invoke()
     }
 
     fun stop() {
+        testing = false
+        handler.removeCallbacks(endTest)
         hide()
         panel.close()
         dialog?.let { runCatching { it.dismiss() } }
@@ -315,6 +309,7 @@ class NativeBlurOverlay(private val service: IslandAccessibilityService) {
     }
 
     private companion object {
-        const val LIMIT_MS = 60_000L
+        const val LIMIT_MS = 30_000L
+        const val TEST_MS = 4_000L
     }
 }

@@ -67,7 +67,7 @@ class SetupActivity : Activity() {
         host.addView(pages, FrameLayout.LayoutParams(-1, -1))
         setContentView(host)
         CaptureHub.addStateListener(captureListener)
-        NativeBlur.onStopped = captureListener
+        NativeBlur.onChanged = captureListener
         // The welcome tour shows on the very first start only.
         open(if (prefs.getBoolean(Prefs.WELCOME_DONE, false)) ::mainPage else ::welcomePage, animate = false)
         if (savedInstanceState == null) {
@@ -123,7 +123,7 @@ class SetupActivity : Activity() {
 
     override fun onDestroy() {
         CaptureHub.removeStateListener(captureListener)
-        if (NativeBlur.onStopped === captureListener) NativeBlur.onStopped = null
+        if (NativeBlur.onChanged === captureListener) NativeBlur.onChanged = null
         if (Build.VERSION.SDK_INT >= 33 && backRegistered) {
             runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backCallback as android.window.OnBackInvokedCallback) }
         }
@@ -1385,6 +1385,8 @@ class SetupActivity : Activity() {
             it.addView(row)
             if (on && !NativeBlur.allowed(this)) nav(it, tr(R.string.blur_allow_overlay), tr(R.string.blur_allow_overlay_why)) { askOverlay() }
             if (on) {
+                nav(it, tr(R.string.blur_test), tr(R.string.blur_test_why)) { IslandAccessibilityService.instance?.blur?.test() }
+                nav(it, tr(R.string.blur_last), NativeBlur.last ?: tr(R.string.blur_last_never)) { refreshPage() }
                 slider(it, tr(R.string.blur_strength), Prefs.BLUR_STRENGTH, NativeBlur.STRENGTH, 5, 100, "%", tr(R.string.blur_soft), tr(R.string.blur_strong))
                 slider(it, tr(R.string.blur_transparency), Prefs.BLUR_TRANSPARENCY, NativeBlur.TRANSPARENCY, NativeBlur.TRANSPARENCY_MIN, NativeBlur.TRANSPARENCY_MAX, "%", tr(R.string.blur_solid), tr(R.string.blur_clear))
             }

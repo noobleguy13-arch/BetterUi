@@ -283,21 +283,6 @@ class IslandAccessibilityService : AccessibilityService() {
     var blur: NativeBlurOverlay? = null
         private set
 
-    /** Key presses are only watched while the blur shows, for its off switch. */
-    fun watchKeys(on: Boolean) {
-        val flag = android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
-        val info = serviceInfo ?: return
-        val want = if (on) info.flags or flag else info.flags and flag.inv()
-        if (info.flags == want) return
-        info.flags = want
-        serviceInfo = info
-    }
-
-    override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
-        CoreLog.guard(this, "native blur keys") { blur?.onKey(event) }
-        return false
-    }
-
     /** The little companion on the screen. */
     var buddy: BuddyOverlay? = null
         private set

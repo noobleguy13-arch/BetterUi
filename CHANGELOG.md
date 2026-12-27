@@ -2,6 +2,14 @@
 
 The app shows the same notes once after an update (`apps/island/.../Changelog.kt`). Keep the two in step.
 
+## 1.8.1 Beta
+
+**Better**
+- Native blur is stronger from the start, and its page has a test and shows what happened the last time a panel opened.
+
+**Fixed**
+- The notification and control panels open on the first swipe again while Native blur is on. The volume-button shortcut caused it and is gone.
+
 ## 1.8.0 Beta
 
 **Better**
