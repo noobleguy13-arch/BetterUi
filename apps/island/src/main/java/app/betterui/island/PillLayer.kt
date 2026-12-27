@@ -47,9 +47,9 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     // without wobbling around the camera, and only a finger's throw gets a real overshoot.
     private val w = Spring(0f, stiffness = 300f, dampingRatio = 0.62f, epsilon = 0.3f)
     private val h = Spring(0f, stiffness = 340f, dampingRatio = 0.66f, epsilon = 0.3f)
-    private val fade = Spring(0f, stiffness = 260f, dampingRatio = 1f, epsilon = 0.01f)
+    private val fade = Spring(0f, stiffness = 460f, dampingRatio = 1f, epsilon = 0.01f)
     /** The outgoing content, blurring out while the new one blurs in. */
-    private val leave = Spring(0f, stiffness = 420f, dampingRatio = 1f, epsilon = 0.01f)
+    private val leave = Spring(0f, stiffness = 900f, dampingRatio = 1f, epsilon = 0.01f)
     private var leaving: Content? = null
     /** Icon pop: 0 -> 1 with overshoot each time new content arrives (drives scale and colour). */
     private val pop = Spring(1f, stiffness = 520f, dampingRatio = 0.48f, epsilon = 0.004f)
@@ -79,6 +79,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private class Dot(dp: Float) {
         val split = LiquidSplit(dp)
         var content: Content? = null
+        val node by lazy(LazyThreadSafetyMode.NONE) { RenderNode("islandDot") }
     }
     private val dots = List(MAX_DOTS) { Dot(dp) }
     /** The dots that are out, nearest to the pill first. */
@@ -97,6 +98,10 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             it.gap = gap
         }
     }
+    /** As many as fit before the status icons on the right (about the last quarter of the screen). */
+    private val dotRoom: Int
+        get() = ((host.width * 0.77f - host.punchX - pr - 5f * dp) / dots[0].split.pitch(compactH)).toInt().coerceIn(1, MAX_DOTS)
+    private val ends = RectF()
     private val anyOut get() = row.isNotEmpty()
     /** What belongs in the dots now. */
     private var wants: List<Content> = emptyList()
@@ -187,6 +192,9 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
 
     /** True while a live event or a flash is in the pill (music not counted). */
     val hasEvent get() = flash != null || lives.isNotEmpty()
+
+    /** A card or a pop-up is open, or still folding. */
+    val isOpen get() = expanded || h.value > compactH * 1.3f
 
     /** Told whenever what the pill shows changes. */
     var onContentChanged: (() -> Unit)? = null
@@ -421,7 +429,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             d.split.relax()
         }
         if (waiting.isEmpty()) {
-            if (swapping == null && free.size == dots.size - row.size) hold = if (anyOut) splitNext else SPLIT_HOLD_S
+            // Not right after a swap, which has just set its own shorter wait.
+            if (swapping == null && row.size >= wants.size) hold = if (anyOut) splitNext else SPLIT_HOLD_S
         } else if (next != null && swapping == null && !dragging && veil.target == 1f && h.value < compactH * 1.15f) {
             hold -= dt
             if (hold < SPLIT_WIND_S) next.split.windUp()
@@ -432,7 +441,15 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
                 hold = splitNext
             }
         }
-        row.forEachIndexed { i, d -> d.split.place(i * d.split.pitch(compactH)) }
+        row.forEachIndexed { i, d ->
+            if (d.split.rank != i) {
+                d.split.rank = i
+                d.split.tune(::tune)
+            }
+            d.split.place(i * d.split.pitch(compactH))
+        }
+        bounds(ends)
+        for (d in dots) d.split.follow(ends.right, now = d.content == null)
         if (before != row.size) host.onTargetsChanged?.invoke()
         var moving = false
         for (d in dots) if (d.split.step(dt)) moving = true
@@ -449,7 +466,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     }
 
     /** One after another, not all at once. */
-    private val splitNext get() = SPLIT_SWAP_S + 0.12f * play
+    private val splitNext get() = SPLIT_SWAP_S + 0.05f * play
 
     fun applySprings(speed: Float, damping: (Float) -> Float) {
         speedK = speed * speed
@@ -461,11 +478,11 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private fun tuneSprings() {
         val extra = if (thrown) 0.08f else 0f
         if (opening) {
-            tune(w, 0.38f, 0.30f + extra)
-            tune(h, 0.43f, 0.22f + extra)
+            tune(w, 0.35f, 0.22f + extra)
+            tune(h, 0.39f, 0.16f + extra)
         } else {
-            tune(w, 0.33f, 0.10f + extra)
-            tune(h, 0.30f, 0.05f + extra)
+            tune(w, 0.27f, 0.12f + extra)
+            tune(h, 0.24f, 0.06f + extra)
         }
     }
 
@@ -493,7 +510,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         val going = ongoing()
         val c = flash?.let { Content.Event(it) } ?: going.firstOrNull()
         // A card or a pop-up is one body: the dots go back into it and return afterwards.
-        wants = if (splitOn && flash == null && !expanded) going.drop(1).take(MAX_DOTS) else emptyList()
+        wants = if (splitOn && flash == null && !expanded) going.drop(1).take(dotRoom) else emptyList()
         if (c != shown && sameContent(c, shown)) {
             shown = c
         } else if (c != shown) {
@@ -684,7 +701,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         const val MUSIC_ID = "music"
         /** Reference video: the whole pill rests this long before it breaks; less when trading places. */
         const val SPLIT_HOLD_S = 0.36f
-        const val SPLIT_SWAP_S = 0.16f
+        const val SPLIT_SWAP_S = 0.07f
         const val SPLIT_WIND_S = 0.12f
         /** How short the pill stays while one dot makes room for the next. */
         const val SPLIT_WAIT_CUT = 0.9f
@@ -840,7 +857,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             // Always the punch's flat colour, like the camera it came out of; the pill goes on top.
             bg.color = fill
             d.split.draw(canvas, bg)
-            drawDot(canvas, d.split, c)
+            drawDot(canvas, d, c)
         }
         // Expanded, the island is live liquid glass (when screen capture runs): the screen
         // behind bends in at the rim and the camera area stays black. Compact, it stays pure
@@ -1498,9 +1515,31 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     /** A playing cover in a dot turns, unless Personality is at 0. */
     private val spinning get() = row.any { it.content is Content.Music } && play > 0f && media.isPlaying && showArt && motion.art != null
 
-    private fun drawDot(canvas: Canvas, split: LiquidSplit, c: Content) {
-        val a = CoreUi.seg(split.amount, 0.25f, 0.7f)
+    /** What a dot shows: it comes into focus as the dot leaves the pill, and melts as it goes back. */
+    private fun drawDot(canvas: Canvas, d: Dot, c: Content) {
+        val split = d.split
+        val a = CoreUi.seg(split.amount, 0.2f, 0.8f)
         if (a <= 0.01f) return
+        val blur = 7f * dp * (1f - a)
+        if (Build.VERSION.SDK_INT < 31 || !canvas.isHardwareAccelerated || blur < 0.5f) {
+            dotFace(canvas, split, c, a)
+            return
+        }
+        val half = split.r * 2f
+        d.node.setPosition(0, 0, (half * 2f).toInt(), (half * 2f).toInt())
+        val rc = d.node.beginRecording()
+        rc.translate(half - split.cx, half - split.cy)
+        dotFace(rc, split, c, 1f)
+        d.node.endRecording()
+        d.node.setRenderEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.DECAL))
+        d.node.setAlpha(a)
+        canvas.save()
+        canvas.translate(split.cx - half, split.cy - half)
+        canvas.drawRenderNode(d.node)
+        canvas.restore()
+    }
+
+    private fun dotFace(canvas: Canvas, split: LiquidSplit, c: Content, a: Float) {
         // A small dot needs its room for the icon.
         val r = split.r * lerp(0.78f, 0.68f, CoreUi.seg(split.size, 0.6f, 1f))
         canvas.save()

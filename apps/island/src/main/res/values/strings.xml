@@ -40,7 +40,7 @@
     <string name="toggles_like_wi_fi_or_bluetooth">Toggles like Wi-Fi or Bluetooth pass by as a dot while the pill is busy, instead of taking it over.</string>
     <string name="dot_size_and_a_switch_for" formatted="false">Dot size, and a switch for which events get a dot, in Motion. At 100% a dot is as tall as the pill, like before.</string>
     <string name="v1_3_0_beta" translatable="false">1.3.0 Beta</string>
-    <string name="apps_go_into_the_island_leave">Apps go into the island: leave your player or a running stopwatch, and the app itself pours into the pill. Pill style; the switch is in Motion.</string>
+    <string name="apps_go_into_the_island_leave">Apps go into the island (Beta): leave your player or a running stopwatch, and the app itself pours into the pill. Pill style; the switch is in Motion.</string>
     <string name="the_pill_splits_like_liquid_with">The pill splits like liquid: with two things going on, like music and a timer, its end stretches, snaps off and becomes a bubble with the second one. Tap the bubble to swap them, hold it to open its app.</string>
     <string name="the_split_has_character_the_pill">The split has character: the pill swells before it lets go, flicks a droplet that the bubble catches, recoils, and gulps when you swap. Covers roll out and keep turning. Personality in Motion sets how much.</string>
     <string name="stretch_and_gap_for_the_split">Stretch and Gap for the split are in Motion too, with a button that shows it on your pill. It works in the Pill style.</string>
@@ -437,17 +437,17 @@
     <string name="calm">Calm</string>
     <string name="jelly">Jelly</string>
     <string name="apps">Apps</string>
-    <string name="apps_go_into_the_island">Apps go into the island</string>
+    <string name="apps_go_into_the_island">Apps go into the island (Beta)</string>
     <string name="leave_your_player_or_a_running">Leave your player or a running stopwatch, and the app pours into the pill</string>
     <string name="for_this_it_keeps_a_picture">For this it keeps a picture of that app and of your home screen in memory while you use them. Nothing is saved or sent, and it all goes when the screen turns off.</string>
     <string name="dots">Dots</string>
-    <string name="split_like_liquid">Split like liquid</string>
-    <string name="with_more_than_one_thing_going">With more than one thing going on, each of the others snaps off the pill as its own small dot</string>
+    <string name="split_like_liquid">Split into dots</string>
+    <string name="with_more_than_one_thing_going">With more than one thing going on, each of the others snaps off the pill as its own dot</string>
     <string name="a_dot_for_everything">A dot for everything</string>
     <string name="torch_charging_screen_recording_new_notifications">Torch, charging, screen recording, new notifications and toggles too, not only music, calls and timers</string>
     <string name="dot_size">Dot size</string>
     <string name="tiny">Tiny</string>
-    <string name="like_the_pill">Like the pill</string>
+    <string name="like_the_pill">Same as the pill</string>
     <string name="personality">Personality</string>
     <string name="playful">Playful</string>
     <string name="stretch">Stretch</string>
@@ -458,7 +458,7 @@
     <string name="far">Far</string>
     <string name="show_me_on_the_pill">Show me on the pill</string>
     <string name="turn_the_island_on_first">Turn the island on first</string>
-    <string name="tap_a_dot_to_bring_it">Tap a dot to bring it into the pill. Hold it to open its app. Up to three show at a time; the rest wait for a free place.</string>
+    <string name="tap_a_dot_to_bring_it">Tap a dot to bring it into the pill. Hold it to open its app. As many show as fit before your status icons, two at full size and three when smaller; the rest wait.</string>
     <string name="these_work_in_the_pill_style">These work in the Pill style. Change Style on the Island page to use it.</string>
     <string name="close_the_record_after">Close the record after</string>
     <string name="unit_s">" s"</string>
@@ -704,6 +704,16 @@
     <string name="snappy">Snappy</string>
     <string name="gentle">Gentle</string>
     <string name="custom_curve">Custom curve</string>
+    <string name="cl_150_motion">Motion matched to the reference frame by frame: cards open in one go and close faster, what they show melts in and out of focus instead of cutting, and swaps have no pause in the middle.</string>
+    <string name="cl_150_dots">Dots move as one liquid row: they stretch as they travel, follow the pill a beat late like a wave, and their icons come into focus as they leave it. The wave through the pill stays.</string>
+    <string name="cl_150_speed">Full display speed while the island moves, also when you\'re not touching the screen (Android 15 and newer).</string>
+    <string name="cl_150_pour">Apps going into the island melt around the pill, which already shows what came in. This one is marked Beta: it covers the phone\'s own animation and depends on when the phone reports it.</string>
+    <string name="v1_4_1_beta" translatable="false">1.4.1 Beta</string>
+    <string name="cl_141_dots">Dots are as tall as the pill now. Dot size in Motion makes them smaller, which also makes room for a third one.</string>
+    <string name="cl_141_switches">The switches for \"Apps go into the island\" and \"Split into dots\" are on the main page too, right under Style.</string>
+    <string name="cl_141_pour">Apps going into the island: the app no longer jumps back to full size, shows a second island inside it, or flashes an old home screen page. It also skips the animation when the phone reports it too late.</string>
+    <string name="v1_6_0_beta" translatable="false">1.6.0 Beta</string>
+    <string name="split_summary_main">Everything else that is going on gets its own dot beside the pill</string>
     <plurals name="permissions_needed">
         <item quantity="one">%d permission still needed</item>
         <item quantity="other">%d permissions still needed</item>

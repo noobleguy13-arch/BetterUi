@@ -13,13 +13,37 @@ object Changelog {
 
     val ALL get() = listOf(
         Entry(
-            id = 10,
-            title = tr(R.string.v1_5_0_beta),
+            id = 12,
+            title = tr(R.string.v1_6_0_beta),
             added = listOf(
                 tr(R.string.betterui_core_speaks_russian_it_follows),
             ),
             better = emptyList(),
             fixed = emptyList(),
+        ),
+        Entry(
+            id = 11,
+            title = tr(R.string.v1_5_0_beta),
+            added = emptyList(),
+            better = listOf(
+                tr(R.string.cl_150_motion),
+                tr(R.string.cl_150_dots),
+                tr(R.string.cl_150_speed),
+                tr(R.string.cl_150_pour),
+            ),
+            fixed = emptyList(),
+        ),
+        Entry(
+            id = 10,
+            title = tr(R.string.v1_4_1_beta),
+            added = emptyList(),
+            better = listOf(
+                tr(R.string.cl_141_dots),
+                tr(R.string.cl_141_switches),
+            ),
+            fixed = listOf(
+                tr(R.string.cl_141_pour),
+            ),
         ),
         Entry(
             id = 9,

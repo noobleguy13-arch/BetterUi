@@ -318,6 +318,8 @@ class SetupActivity : Activity() {
             )
             if (prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) {
                 nav(it, tr(R.string.pill_size_and_position), if (prefs.getBoolean(Prefs.PILL_ALWAYS, true)) tr(R.string.always_shown_dp_long, prefs.getInt(Prefs.PILL_WIDTH, 104)) else tr(R.string.only_when_something_is_on)) { open(::pillPage) }
+                switch(it, tr(R.string.apps_go_into_the_island), tr(R.string.leave_your_player_or_a_running), Prefs.ISLAND_POUR, true)
+                switch(it, tr(R.string.split_like_liquid), tr(R.string.split_summary_main), Prefs.ISLAND_SPLIT, true)
             }
         }
         card(list) {
@@ -1340,7 +1342,7 @@ class SetupActivity : Activity() {
         card(list) {
             switch(it, tr(R.string.split_like_liquid), tr(R.string.with_more_than_one_thing_going), Prefs.ISLAND_SPLIT, true)
             switch(it, tr(R.string.a_dot_for_everything), tr(R.string.torch_charging_screen_recording_new_notifications), Prefs.ISLAND_DOT_ALL, true)
-            slider(it, tr(R.string.dot_size), Prefs.ISLAND_DOT_SIZE, 64, 45, 100, "%", tr(R.string.tiny), tr(R.string.like_the_pill))
+            slider(it, tr(R.string.dot_size), Prefs.ISLAND_DOT_SIZE, 100, 45, 100, "%", tr(R.string.tiny), tr(R.string.like_the_pill))
             slider(it, tr(R.string.personality), Prefs.ISLAND_SPLIT_PLAY, 70, 0, 100, "", tr(R.string.calm), tr(R.string.playful))
             slider(it, tr(R.string.stretch), Prefs.ISLAND_SPLIT_STRETCH, 65, 0, 100, "", tr(R.string.snaps_early), tr(R.string.stringy))
             slider(it, tr(R.string.gap), Prefs.ISLAND_SPLIT_GAP, 7, 3, 16, tr(R.string.unit_dp), tr(R.string.close), tr(R.string.far))

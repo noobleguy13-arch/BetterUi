@@ -28,12 +28,13 @@ import android.view.Choreographer
 import android.view.Display
 import android.view.View
 import android.view.WindowManager
+import java.util.concurrent.Executors
 
 /**
  * Going home from an app that has something in the island (the player, a running stopwatch): the
  * app itself pours into the pill. Rootless, so the phone's own close animation still runs; an
- * overlay covers it with two pictures, the app's and the home screen's, and hands over to the
- * live home screen as the app lands.
+ * overlay covers it with two pictures, the app's and a very soft one of the home screen, and hands
+ * over to the live home screen as the app lands.
  *
  * The pictures come from the accessibility screenshot API. They stay in memory, only for apps
  * that can pour, and go when the screen turns off.
@@ -63,14 +64,27 @@ class AppPour(
     private var leftAt = 0L
     private var view: PourView? = null
     private var pending = false
+    /**
+     * The newest picture, not trusted yet: one taken while an app opens or closes shows it half
+     * way, and the window event that says so only comes afterwards.
+     */
+    private var fresh: (() -> Unit)? = null
+    private val settle = Runnable {
+        fresh?.invoke()
+        fresh = null
+    }
+    private val worker = Executors.newSingleThreadExecutor()
 
     private val on get() = prefs.getBoolean(Prefs.ISLAND_POUR, true) && ready()
 
     /** Apps seen with something in the island: worth a picture before their event is up. */
     private fun known() = prefs.getStringSet(Prefs.ISLAND_POUR_APPS, null).orEmpty()
 
-    fun seen(pkg: String, isHome: Boolean) {
+    /** [at]: when the window event happened (uptime). */
+    fun seen(pkg: String, isHome: Boolean, at: Long) {
         if (pkg == front) return
+        fresh = null
+        handler.removeCallbacks(settle)
         val was = front
         val wasHome = frontIsHome
         front = pkg
@@ -83,7 +97,7 @@ class AppPour(
         }
         if (isHome && was != null && !wasHome) {
             left = was
-            leftAt = SystemClock.uptimeMillis()
+            leftAt = at
             tryPour()
         }
         handler.postDelayed(shoot, SETTLE_MS)
@@ -109,12 +123,14 @@ class AppPour(
             return
         }
         val id = ownedBy(pkg) ?: return
+        // Without both pictures the phone's own animation would show next to this one.
         val shot = app?.takeIf { appPkg == pkg && !it.isRecycled } ?: return
+        val behind = home ?: return
         left = null
         val target = pill() ?: return
         if (svc.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return
         finish()
-        val v = PourView(svc, shot, home?.takeIf { !it.isRecycled }, target) { finish() }
+        val v = PourView(svc, shot, behind, target) { finish() }
         if (runCatching { wm.addView(v, params()) }.isFailure) return
         view = v
         target.expect(id)
@@ -148,33 +164,58 @@ class AppPour(
 
     private fun take(pkg: String) {
         if (pending || svc.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return
+        // An open card would be in the picture.
+        if (pill()?.isOpen == true) return
         pending = true
+        val home = frontIsHome
         val ok = runCatching {
             svc.takeScreenshot(
                 Display.DEFAULT_DISPLAY,
-                { r -> handler.post(r) },
+                worker,
                 object : AccessibilityService.TakeScreenshotCallback {
                     override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
-                        pending = false
                         val buf = result.hardwareBuffer
-                        // Something else came up while it was taken: not a picture of [pkg].
-                        val b = if (front == pkg && view == null) Bitmap.wrapHardwareBuffer(buf, result.colorSpace) else null
+                        val shot = Bitmap.wrapHardwareBuffer(buf, result.colorSpace)
                         buf.close()
-                        if (b == null) return
-                        if (frontIsHome) home = b else {
-                            app = b
-                            appPkg = pkg
+                        val soft = if (home && shot != null) runCatching { soften(shot) }.getOrNull() else null
+                        handler.post {
+                            pending = false
+                            // Something else came up while it was taken: not a picture of [pkg].
+                            if (shot == null || front != pkg || view != null) return@post
+                            fresh = {
+                                if (!home) {
+                                    app = shot
+                                    appPkg = pkg
+                                } else if (soft != null) this@AppPour.home = soft
+                            }
+                            handler.removeCallbacks(settle)
+                            handler.postDelayed(settle, TRUST_MS)
                         }
                     }
                     // Too soon after another one, or a protected screen: the next round tries again.
-                    override fun onFailure(errorCode: Int) { pending = false }
+                    override fun onFailure(errorCode: Int) { handler.post { pending = false } }
                 },
             )
         }.isSuccess
         if (!ok) pending = false
     }
 
+    /**
+     * The home screen as a small, soft picture. It only has to hide the phone's own animation in
+     * the right colours; a sharp one gave itself away whenever the page had changed since.
+     */
+    private fun soften(shot: Bitmap): Bitmap? {
+        var b = shot.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+        // By halves, so every pixel counts.
+        while (b.width > 24) b = Bitmap.createScaledBitmap(b, b.width / 2, (b.height / 2).coerceAtLeast(1), true)
+        // Back up in small steps, or the few pixels left would show as squares.
+        repeat(3) { b = Bitmap.createScaledBitmap(b, b.width * 2, b.height * 2, true) }
+        return b
+    }
+
     private fun drop() {
+        fresh = null
+        handler.removeCallbacks(settle)
         app = null
         appPkg = null
         home = null
@@ -196,19 +237,22 @@ class AppPour(
     fun stop() {
         screenOff()
         handler.removeCallbacksAndMessages(null)
+        worker.shutdown()
     }
 
     private companion object {
         /** The window has finished opening by then. */
         const val SETTLE_MS = 700L
         const val REFRESH_MS = 3_000L
-        /** How late a stopwatch's notification may come and still bring its app along. */
-        const val LATE_MS = 700L
+        /** How late the news may come. After that the app would jump back up just to leave again. */
+        const val LATE_MS = 250L
+        /** Longer than it takes to swipe an app away. */
+        const val TRUST_MS = 600L
         const val GUARD_MS = 1_200L
     }
 }
 
-/** The app's picture on its way into the pill, over a picture of the home screen. */
+/** The app's picture on its way into the pill, over a soft picture of the home screen. */
 @SuppressLint("ViewConstructor")
 class PourView(
     context: Context,
@@ -219,21 +263,26 @@ class PourView(
 ) : View(context) {
     private val dp = resources.displayMetrics.density
     private val bmp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val black = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
     private val to = RectF()
     private val card = RectF()
     private val shape = Path()
     private val island = Path()
     private val m = Matrix()
     private val src = Rect()
+    /** The top of the app's picture, with the status bar and our own island in it, is left out. */
+    private val skip = run {
+        pill.bounds(to)
+        to.bottom + 6f * dp
+    }
     private val dst = RectF()
     private val node = if (Build.VERSION.SDK_INT >= 31) RenderNode("pour") else null
     private val loc = IntArray(2)
-    private val radii = FloatArray(8)
 
     private var t = 0f
     private var last = 0L
     private var landed = false
+    private var arrived = false
     private val tick: Choreographer.FrameCallback = Choreographer.FrameCallback { now ->
         val dt = if (last == 0L) 1f / 120f else ((now - last) / 1e9f).coerceIn(0f, 1f / 20f)
         last = now
@@ -242,6 +291,7 @@ class PourView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        if (Build.VERSION.SDK_INT >= 35) requestedFrameRate = REQUESTED_FRAME_RATE_CATEGORY_HIGH
         next()
     }
 
@@ -252,10 +302,12 @@ class PourView(
     /** Advances by [dt] seconds; false once it is over. */
     fun step(dt: Float): Boolean {
         t += dt * pill.pace
-        if (!landed && t >= LAND_S) {
-            landed = true
+        // The pill already shows what came in while the last of the app melts into it.
+        if (!arrived && t >= LAND_S * 0.72f) {
+            arrived = true
             pill.arrive()
         }
+        if (t >= LAND_S) landed = true
         invalidate()
         if (t < LAND_S + FADE_S) return true
         onDone()
@@ -273,10 +325,10 @@ class PourView(
         pill.outline(island)
         canvas.clipOutPath(island)
 
-        val gone = ((t - LAND_S) / FADE_S).coerceIn(0f, 1f)
+        val gone = ((t - LAND_S + 0.06f) / FADE_S).coerceIn(0f, 1f)
         if (home != null && gone < 1f) {
             // Not over the status bar: the picture's clock may be old.
-            bmp.alpha = (255 * (1f - gone) * CoreUi.seg(t, 0f, 0.04f)).toInt()
+            bmp.alpha = (255 * (1f - gone) * CoreUi.seg(t, 0f, 0.05f)).toInt()
             val bar = to.bottom.coerceAtMost(h * 0.1f) + 2f * dp
             src.set(0, (bar / h * home.height).toInt(), home.width, home.height)
             dst.set(0f, bar, w, h)
@@ -285,81 +337,77 @@ class PourView(
         if (landed) return
 
         // The sides and the bottom don't move together: the bottom hurries up, so the tall window
-        // goes square first (as in the reference video), then the rest slips in under the pill.
+        // goes square first, then melts around the pill (reference video, frame by frame).
         val p = (t / LAND_S).coerceIn(0f, 1f)
         val side = ease(p)
-        val rise = ease(CoreUi.seg(p, 0f, 0.92f))
-        val endW = to.width() * 0.62f
-        val cw = lerp(w * 0.94f, endW, side)
+        // By now the finger and the phone's own animation have it part of the way already.
+        val cw = lerp(w * START, to.width() * 0.8f, side)
         val cx = lerp(w / 2f, to.centerX(), side)
-        val top = lerp(h * 0.03f, to.centerY(), ease(CoreUi.seg(p, 0f, 0.55f)))
-        val bottom = lerp(h * 0.97f, to.bottom - 2f * dp, rise)
-        card.set(cx - cw / 2f, top, cx + cw / 2f, maxOf(bottom, top + 1f))
-        val r = minOf(lerp(30f * dp, 44f * dp, CoreUi.seg(p, 0f, 0.4f)), card.width() / 2f, card.height() / 2f)
+        val top = lerp(maxOf(h * 0.07f, to.centerY()), to.centerY(), ease(CoreUi.seg(p, 0f, 0.55f)))
+        val bottom = lerp(h * 0.9f, to.bottom + 4f * dp, ease(CoreUi.seg(p, 0f, 0.95f)))
+        // Never past the end of the picture, which is a little short without its top.
+        val end = top + (app.height - skip) * cw / app.width
+        card.set(cx - cw / 2f, top, cx + cw / 2f, bottom.coerceIn(top + 1f, maxOf(end, top + 1f)))
+        val r = minOf(lerp(36f * dp, 48f * dp, CoreUi.seg(p, 0f, 0.4f)), card.width() / 2f, card.height() / 2f)
         shape.reset()
-        // The top corners square up as the pill's width is reached, so it hangs straight out of the pill.
-        val rt = ((card.width() - to.width()) / 2f).coerceIn(0f, r)
-        radii.fill(rt, 0, 4)
-        radii.fill(r, 4, 8)
-        shape.addRoundRect(card, radii, Path.Direction.CW)
-        neck(p)
+        shape.addRoundRect(card, r, r, Path.Direction.CW)
 
-        // It turns into the island's black on the way, so what arrives is already part of it.
-        val dark = CoreUi.seg(p, 0.45f, 0.9f)
-        val blur = 26f * dp * CoreUi.seg(p, 0.12f, 0.8f)
-        canvas.save()
-        canvas.clipPath(shape)
-        if (dark < 1f) picture(canvas, blur)
-        black.color = Color.argb((255 * dark).toInt(), Color.red(pill.fill), Color.green(pill.fill), Color.blue(pill.fill))
-        canvas.drawPath(shape, black)
-        canvas.restore()
+        // Out of focus and see-through towards the end, edges and all, so nothing has to stop.
+        val out = CoreUi.seg(p, 0.2f, 0.95f)
+        val gonePart = CoreUi.seg(p, 0.55f, 1f)
+        picture(canvas, 20f * dp * out * out, CoreUi.seg(t, 0f, 0.06f) * (1f - gonePart * gonePart), 0.55f * CoreUi.seg(p, 0.35f, 0.85f))
     }
 
-    /** The app, as wide as the card and cut off at its bottom edge, blurring as it shrinks. */
-    private fun picture(canvas: Canvas, blur: Float) {
+    /** The app, as wide as the card and cut off at its bottom edge, [dark]ening towards the island. */
+    private fun picture(canvas: Canvas, blur: Float, alpha: Float, dark: Float) {
         val s = card.width() / app.width
         m.setScale(s, s)
-        m.postTranslate(card.left, card.top)
-        bmp.alpha = 255
-        if (node == null || blur < 0.5f || !canvas.isHardwareAccelerated || Build.VERSION.SDK_INT < 31) {
+        m.postTranslate(card.left, card.top - skip * s)
+        val f = pill.fill
+        if (node == null || !canvas.isHardwareAccelerated || Build.VERSION.SDK_INT < 31) {
+            canvas.save()
+            canvas.clipPath(shape)
+            bmp.alpha = (255 * alpha).toInt()
             canvas.drawBitmap(app, m, bmp)
+            shade.color = Color.argb((255 * dark * alpha).toInt(), Color.red(f), Color.green(f), Color.blue(f))
+            canvas.drawPath(shape, shade)
+            canvas.restore()
             return
         }
-        node.setPosition(0, 0, width, height)
+        // Half size and only as big as the card: a full-screen blur every frame drops frames.
+        val k = 0.5f
+        val pad = blur * 2f + 2f * dp
+        node.setPosition(0, 0, ((card.width() + pad * 2f) * k).toInt() + 1, ((card.height() + pad * 2f) * k).toInt() + 1)
         val rc = node.beginRecording()
+        rc.scale(k, k)
+        rc.translate(pad - card.left, pad - card.top)
+        rc.clipPath(shape)
+        bmp.alpha = 255
         rc.drawBitmap(app, m, bmp)
+        shade.color = Color.argb((255 * dark).toInt(), Color.red(f), Color.green(f), Color.blue(f))
+        rc.drawPath(shape, shade)
         node.endRecording()
-        // Clamped: the picture's edge is the card's edge, which must stay solid.
-        node.setRenderEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP))
+        node.setRenderEffect(if (blur < 0.5f) null else RenderEffect.createBlurEffect(blur * k, blur * k, Shader.TileMode.DECAL))
+        node.alpha = alpha
+        canvas.save()
+        canvas.translate(card.left - pad, card.top - pad)
+        canvas.scale(1f / k, 1f / k)
         canvas.drawRenderNode(node)
-    }
-
-    /** Once it is narrower than the pill it hangs from it like a drop: soft shoulders join them. */
-    private fun neck(p: Float) {
-        val room = (to.width() - card.width()) / 2f
-        val below = card.bottom - to.bottom
-        if (room <= 0f || below <= 1f || p < 0.4f) return
-        val f = minOf(room * 0.9f, below, 26f * dp)
-        if (f < 3f * dp) return
-        // Clockwise like the card, or the two would cancel out where they overlap.
-        shape.moveTo(card.right + f, to.bottom - 1f)
-        shape.quadTo(card.right, to.bottom, card.right, to.bottom + f)
-        shape.lineTo(card.left, to.bottom + f)
-        shape.quadTo(card.left, to.bottom, card.left - f, to.bottom - 1f)
-        shape.close()
+        canvas.restore()
     }
 
     private fun lerp(a: Float, b: Float, k: Float) = a + (b - a) * k
 
-    /** Slow off the mark, quickest just past the middle, and still moving when it lands. */
+    /** Already moving when it starts, quickest just past the middle, and still moving when it lands. */
     private fun ease(x: Float): Float {
         val s = x * x * (3f - 2f * x)
-        return s + (x * x - s) * 0.45f
+        return 0.2f * x + 0.45f * s + 0.35f * x * x
     }
 
     private companion object {
         /** Reference video: gone into the island in 8 frames at 30 fps, plus the start. */
-        const val LAND_S = 0.3f
-        const val FADE_S = 0.16f
+        const val LAND_S = 0.32f
+        const val FADE_S = 0.2f
+        const val START = 0.82f
     }
 }

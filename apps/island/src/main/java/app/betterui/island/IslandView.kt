@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Build
 import android.view.Choreographer
 import android.view.View
 import kotlin.math.abs
@@ -287,7 +288,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         pill.offX = p.getInt(Prefs.PILL_X, 0) * dp
         pill.offY = p.getInt(Prefs.PILL_Y, 0) * dp
         pill.splitOn = p.getBoolean(Prefs.ISLAND_SPLIT, true)
-        pill.setSplit(p.getInt(Prefs.ISLAND_SPLIT_STRETCH, 65) / 100f, p.getInt(Prefs.ISLAND_SPLIT_GAP, 7) * dp, p.getInt(Prefs.ISLAND_SPLIT_PLAY, 70) / 100f, p.getInt(Prefs.ISLAND_DOT_SIZE, 64) / 100f)
+        pill.setSplit(p.getInt(Prefs.ISLAND_SPLIT_STRETCH, 65) / 100f, p.getInt(Prefs.ISLAND_SPLIT_GAP, 7) * dp, p.getInt(Prefs.ISLAND_SPLIT_PLAY, 70) / 100f, p.getInt(Prefs.ISLAND_DOT_SIZE, 100) / 100f)
         pill.dotsForAll = p.getBoolean(Prefs.ISLAND_DOT_ALL, true)
         pill.retarget()
         onGeometryChanged()
@@ -488,6 +489,17 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         return 1f / hz.coerceIn(30f, 144f)
     }
 
+    /**
+     * Without a finger on the glass the display drops to 60 Hz or less, and that is when most of
+     * this plays: a dot leaving the pill, a card closing. Ask for the full rate while it moves.
+     */
+    private var fast = false
+    private fun fullSpeed(on: Boolean) {
+        if (Build.VERSION.SDK_INT < 35 || on == fast) return
+        fast = on
+        requestedFrameRate = if (on) REQUESTED_FRAME_RATE_CATEGORY_HIGH else REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+    }
+
     /** Steps one frame; returns [FRAME_NEXT], [FRAME_AMBIENT] or 0 (stop). */
     private fun frame(now: Long): Int {
         // The first frame of a motion steps one real frame: at 120 Hz a fixed 1/60 s made every
@@ -537,6 +549,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         if (sides == Sides.ACTION && action == ACTION_RECORD && sideR.value > 1f) ambient = true // pulsing dot
         if (pill.ticking) ambient = true
 
+        fullSpeed(moving)
         invalidate()
         return when {
             moving -> FRAME_NEXT
