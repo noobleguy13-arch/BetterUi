@@ -39,6 +39,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.annotation.TargetApi
+import androidx.annotation.StringRes
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -49,14 +50,15 @@ import kotlin.math.sin
  * The status bar icons the user can put a picture over. The battery's settings keep the names they
  * had when it was the only one.
  */
-enum class StatusSlot(val prefix: String, val title: String, val glyph: String, val x: Int) {
-    BATTERY("battery_", "Battery", Glyphs.BATTERY, 28),
-    WIFI("pic_wifi_", "Wi-Fi", Glyphs.WIFI, 76),
-    DATA("pic_data_", "Mobile data", Icons.SIGNAL, 56),
-    OTHER1("pic_other1_", "Another one", Icons.IMAGE, 100),
-    OTHER2("pic_other2_", "One more", Icons.IMAGE, 124),
-    OTHER3("pic_other3_", "And another", Icons.IMAGE, 148);
+enum class StatusSlot(val prefix: String, @param:StringRes private val titleRes: Int, val glyph: String, val x: Int) {
+    BATTERY("battery_", R.string.battery, Glyphs.BATTERY, 28),
+    WIFI("pic_wifi_", R.string.wi_fi, Glyphs.WIFI, 76),
+    DATA("pic_data_", R.string.mobile_data, Icons.SIGNAL, 56),
+    OTHER1("pic_other1_", R.string.another_one, Icons.IMAGE, 100),
+    OTHER2("pic_other2_", R.string.one_more, Icons.IMAGE, 124),
+    OTHER3("pic_other3_", R.string.and_another, Icons.IMAGE, 148);
 
+    val title get() = tr(titleRes)
     val on get() = prefix + "on"
     val version get() = prefix + "version"
     val size get() = prefix + "size"

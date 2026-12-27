@@ -45,7 +45,7 @@ class GestureDemo(context: Context, private val gesture: ShakeSense.Gesture) : V
     var clock = 0f
 
     init {
-        contentDescription = if (gesture == ShakeSense.Gesture.CHOP) "Animation: chop twice with the phone" else "Animation: twist your wrist twice"
+        contentDescription = if (gesture == ShakeSense.Gesture.CHOP) tr(R.string.animation_chop_twice_with_the_phone) else tr(R.string.animation_twist_your_wrist_twice)
     }
 
     private fun hit() {
@@ -129,7 +129,7 @@ class GestureDemo(context: Context, private val gesture: ShakeSense.Gesture) : V
             canvas.restore()
         }
         label.color = if (justHit) OneUi.BLUE else OneUi.SECONDARY
-        canvas.drawText(if (justHit) "Got it!" else "Try it now with your phone", cx, height - 14f * dp, label)
+        canvas.drawText(if (justHit) tr(R.string.got_it) else tr(R.string.try_it_now_with_your_phone), cx, height - 14f * dp, label)
     }
 
     /** The phone from behind, [wide] as seen while it turns; its light follows [light]. */

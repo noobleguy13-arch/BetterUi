@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The languages people can pick, in the app and in the phone's "App languages". Each needs a
+     res/values-xx/strings.xml (English is res/values). See docs/translating.md. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="ru" />
+</locale-config>

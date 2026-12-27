@@ -372,17 +372,17 @@ class CaptureService : Service() {
 
     private fun notification(): Notification {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "See-through glass", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, tr(R.string.see_through_glass), NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(
             this, 0, Intent(this, CaptureService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_island)
-            .setContentTitle("See-through glass is on")
-            .setContentText("The island reads the screen to bend it through the glass. Nothing is saved or sent.")
+            .setContentTitle(tr(R.string.see_through_glass_is_on))
+            .setContentText(tr(R.string.the_island_reads_the_screen_to))
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+            .addAction(Notification.Action.Builder(null, tr(R.string.stop), stop).build())
             .build()
     }
 

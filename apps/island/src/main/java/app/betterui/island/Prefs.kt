@@ -285,6 +285,8 @@ object Prefs {
     const val PILL_X = "pill_x"
     const val PILL_Y = "pill_y"
     // The app's own look (Customize).
+    /** The language picked in the app; only used before Android 13, see [Lang]. */
+    const val APP_LANGUAGE = "app_language"
     const val APP_ACCENT = "app_accent"
     const val APP_BG = "app_bg"
     /** The one-time move to the Smoke background has happened. */
