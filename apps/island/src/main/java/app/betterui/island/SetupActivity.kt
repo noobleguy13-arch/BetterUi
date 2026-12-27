@@ -67,6 +67,7 @@ class SetupActivity : Activity() {
         host.addView(pages, FrameLayout.LayoutParams(-1, -1))
         setContentView(host)
         CaptureHub.addStateListener(captureListener)
+        NativeBlur.onStopped = captureListener
         // The welcome tour shows on the very first start only.
         open(if (prefs.getBoolean(Prefs.WELCOME_DONE, false)) ::mainPage else ::welcomePage, animate = false)
         if (savedInstanceState == null) {
@@ -115,6 +116,7 @@ class SetupActivity : Activity() {
 
     override fun onDestroy() {
         CaptureHub.removeStateListener(captureListener)
+        if (NativeBlur.onStopped === captureListener) NativeBlur.onStopped = null
         if (Build.VERSION.SDK_INT >= 33 && backRegistered) {
             runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backCallback as android.window.OnBackInvokedCallback) }
         }
@@ -1321,6 +1323,7 @@ class SetupActivity : Activity() {
             }
         }
         if (prefs.getBoolean(Prefs.ISLAND_GLASS, true)) glassPreviewCard(list, GlassPreview.Shape.OPEN)
+        if (NativeBlur.possible) nativeBlurCard(list)
         tip(
             list,
             "Liquid glass needs Android's screen capture to see what's behind the island, so turning it on opens Android's prompt. " +
@@ -1328,6 +1331,64 @@ class SetupActivity : Activity() {
                 "Nothing is saved or sent. The punches and the small pill always stay pure black, so they read as part of the camera.",
         )
         return scroll(list)
+    }
+
+    /** The phone's own blur over the whole screen. Turning it on goes through the warnings. */
+    private fun nativeBlurCard(list: LinearLayout) {
+        caption(list, "Native blur (beta)")
+        val on = prefs.getBoolean(Prefs.BLUR_ON, false)
+        val engine = NativeBlur.engine(this)
+        if (!on && engine == NativeBlur.Engine.NONE) {
+            tip(
+                list,
+                "This phone isn't offering its blur to apps right now. Battery saver and \"Reduce transparency and blur\" (Accessibility settings) switch it off; " +
+                    "some phones never allow it.",
+            )
+            return
+        }
+        card(list) {
+            lateinit var sw: OneUiSwitch
+            sw = OneUiSwitch(this).apply {
+                setInitial(on)
+                onChange = { checked ->
+                    if (!checked) {
+                        prefs.edit().putBoolean(Prefs.BLUR_ON, false).apply()
+                        refreshPage()
+                    } else {
+                        sw.setInitial(false)
+                        if (IslandAccessibilityService.instance == null) {
+                            toast("Allow BetterUI Core in Accessibility first: see Permissions on the main page")
+                        } else {
+                            warnings(BLUR_WARNINGS, "Turn on Native blur") {
+                                prefs.edit().putBoolean(Prefs.BLUR_ON, true).apply()
+                                refreshPage()
+                            }
+                        }
+                    }
+                }
+            }
+            val row = rowBox { sw.toggle() }
+            row.addView(
+                titles("Blur the whole screen", when (engine) {
+                    NativeBlur.Engine.ANDROID -> "Every app, live, with Android's own blur"
+                    NativeBlur.Engine.SAMSUNG -> "Every app, live, with One UI's own blur"
+                    NativeBlur.Engine.NONE -> "Paused: the phone has switched its blur off"
+                }),
+                LinearLayout.LayoutParams(0, -2, 1f),
+            )
+            row.addView(sw)
+            it.addView(row)
+            if (on) {
+                slider(it, "Blur strength", Prefs.BLUR_STRENGTH, NativeBlur.STRENGTH, 5, 100, "%", "Soft", "Strong")
+                slider(it, "Blur transparency", Prefs.BLUR_TRANSPARENCY, NativeBlur.TRANSPARENCY, 0, NativeBlur.TRANSPARENCY_MAX, "%", "Solid", "Clear")
+            }
+        }
+        tip(
+            list,
+            "Can't see the screen? Press volume up and volume down together, or pull the \"Slide to turn blur off\" slider. " +
+                "The slider shows for 15 seconds each time the blur comes on, so locking and unlocking the phone brings it back. " +
+                "The lock screen is never blurred. The blur uses more battery.",
+        )
     }
 
     private fun motionPage(): View {
@@ -2027,8 +2088,8 @@ class SetupActivity : Activity() {
      * Burn-in and beta warnings before full AOD turns on. Each one has a countdown before its
      * button works, and a buzz when it appears. [onAccept] runs only after both.
      */
-    private fun aodWarnings(onAccept: () -> Unit) {
-        val steps = listOf(
+    private fun aodWarnings(onAccept: () -> Unit) = warnings(
+        listOf(
             Triple(
                 "Screen burn-in",
                 "AOD keeps your picture on the screen for hours. On an OLED panel a bright still image can leave a permanent ghost. " +
@@ -2041,7 +2102,13 @@ class SetupActivity : Activity() {
                     "tap Stop in its notification. It never takes your touches.",
                 3,
             ),
-        )
+        ),
+        "Turn on Fullscreen AOD",
+        onAccept,
+    )
+
+    /** Shows each step (title, text, seconds before its button works), then runs [onAccept]. */
+    private fun warnings(steps: List<Triple<String, String, Int>>, turnOn: String, onAccept: () -> Unit) {
         val scrim = FrameLayout(this).apply {
             setBackgroundColor(0xB3000000.toInt())
             isClickable = true
@@ -2102,7 +2169,7 @@ class SetupActivity : Activity() {
                         if (left < secs - 1) vibe(1)
                         return
                     }
-                    ok.text = if (i == steps.size - 1) "Turn on Fullscreen AOD" else "I understand"
+                    ok.text = if (i == steps.size - 1) turnOn else "I understand"
                     ok.animate().alpha(1f).setDuration(200).start()
                     ok.setOnClickListener {
                         handler.removeCallbacksAndMessages(null)
@@ -2140,5 +2207,19 @@ class SetupActivity : Activity() {
         const val REQUEST_BATTERY_CHARGING = 48
         const val REQUEST_BUDDY = 49
         const val REQUEST_WIDGET_SETUP = 46
+        val BLUR_WARNINGS = listOf(
+            Triple(
+                "It covers everything",
+                "The blur lies over every app, and text gets harder to read. Start with a low strength and a high transparency. " +
+                    "To turn it off at any time, press volume up and volume down together, or pull the \"Slide to turn blur off\" slider that appears with it.",
+                5,
+            ),
+            Triple(
+                "Beta feature",
+                "The phone has to blur the whole screen again on every frame. That uses more battery, can warm the phone up, and can make games and scrolling stutter. " +
+                    "It never takes your touches, and it stays off the lock screen.",
+                3,
+            ),
+        )
     }
 }

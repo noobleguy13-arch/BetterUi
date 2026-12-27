@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">BetterUI Core</string>
-    <string name="accessibility_description">Draws the BetterUI Core island next to the camera cutout. It takes pictures of the screen only for its unlock and app animations; they stay in memory and are never saved or sent.</string>
+    <string name="accessibility_description">Draws the BetterUI Core island next to the camera cutout. It takes pictures of the screen only for its unlock and app animations; they stay in memory and are never saved or sent. It looks at key presses only while Native blur is on, so that both volume buttons can turn it off.</string>
 </resources>

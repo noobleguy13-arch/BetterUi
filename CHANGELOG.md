@@ -2,6 +2,12 @@
 
 The app shows the same notes once after an update (`apps/island/.../Changelog.kt`). Keep the two in step.
 
+## 1.5.0 Beta
+
+**New**
+- Native blur (beta): your phone's own blur over the whole screen, live, with strength and transparency. It's in Look, under Liquid glass, on Android 12 and newer.
+- Two ways out if you can't see the screen: press volume up and volume down together, or pull the off slider that appears with the blur. The lock screen is never blurred.
+
 ## 1.4.1 Beta
 
 **Better**
