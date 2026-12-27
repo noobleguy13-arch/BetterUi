@@ -229,6 +229,7 @@ class PourView(
     private val dst = RectF()
     private val node = if (Build.VERSION.SDK_INT >= 31) RenderNode("pour") else null
     private val loc = IntArray(2)
+    private val radii = FloatArray(8)
 
     private var t = 0f
     private var last = 0L
@@ -296,7 +297,11 @@ class PourView(
         card.set(cx - cw / 2f, top, cx + cw / 2f, maxOf(bottom, top + 1f))
         val r = minOf(lerp(30f * dp, 44f * dp, CoreUi.seg(p, 0f, 0.4f)), card.width() / 2f, card.height() / 2f)
         shape.reset()
-        shape.addRoundRect(card, r, r, Path.Direction.CW)
+        // The top corners square up as the pill's width is reached, so it hangs straight out of the pill.
+        val rt = ((card.width() - to.width()) / 2f).coerceIn(0f, r)
+        radii.fill(rt, 0, 4)
+        radii.fill(r, 4, 8)
+        shape.addRoundRect(card, radii, Path.Direction.CW)
         neck(p)
 
         // It turns into the island's black on the way, so what arrives is already part of it.
@@ -335,6 +340,7 @@ class PourView(
         val below = card.bottom - to.bottom
         if (room <= 0f || below <= 1f || p < 0.4f) return
         val f = minOf(room * 0.9f, below, 26f * dp)
+        if (f < 3f * dp) return
         // Clockwise like the card, or the two would cancel out where they overlap.
         shape.moveTo(card.right + f, to.bottom - 1f)
         shape.quadTo(card.right, to.bottom, card.right, to.bottom + f)

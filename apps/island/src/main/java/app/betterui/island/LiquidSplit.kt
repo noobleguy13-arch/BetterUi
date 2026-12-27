@@ -231,7 +231,7 @@ class LiquidSplit(private val dp: Float) {
 
     /** Adds the bubble's outline to [path]. */
     fun outline(path: Path) {
-        if (out.value > 0.05f) path.addCircle(cx, cy, r, Path.Direction.CW)
+        if (out.value > 0.05f) path.addCircle(cx, cy, r * 0.92f, Path.Direction.CW)
     }
 
     /** True for a touch on the bubble while it is out. */
