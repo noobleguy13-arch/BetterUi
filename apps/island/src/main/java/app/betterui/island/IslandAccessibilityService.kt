@@ -166,7 +166,6 @@ class IslandAccessibilityService : AccessibilityService() {
         // quirk) crashed the whole service, and after repeated crashes Android/One UI can turn
         // the accessibility service off, so the island "just disappears". Now that part is
         // skipped, logged to the on-phone log, and the rest keeps working.
-        // First, so its window lies under all the others.
         CoreLog.guard(this, "native blur") { blur = NativeBlurOverlay(this).also { it.refresh() } }
         CoreLog.guard(this, "island windows") { addIslandWindows() }
         island?.applyConfig(prefs)
@@ -246,10 +245,10 @@ class IslandAccessibilityService : AccessibilityService() {
 
     /**
      * Window events are normally held back 200 ms and merged. The pour has to start with the
-     * phone's own close animation, so it asks for them at once.
+     * phone's own close animation, so it asks for them at once; so does the blur behind the panels.
      */
     private fun tuneEvents() {
-        val want = if (prefs.getBoolean(Prefs.ISLAND_POUR, true) && prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) 0L else 200L
+        val want = if (prefs.getBoolean(Prefs.BLUR_ON, false) || (prefs.getBoolean(Prefs.ISLAND_POUR, true) && prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL)) 0L else 200L
         val info = serviceInfo ?: return
         if (info.notificationTimeout == want) return
         info.notificationTimeout = want
@@ -280,11 +279,11 @@ class IslandAccessibilityService : AccessibilityService() {
     var pictures: StatusPictures? = null
         private set
 
-    /** The phone's own blur over the whole screen (beta). */
+    /** The phone's own blur behind the notification and control panels (beta). */
     var blur: NativeBlurOverlay? = null
         private set
 
-    /** Key presses are only watched while the blur is on, for its off switch. */
+    /** Key presses are only watched while the blur shows, for its off switch. */
     fun watchKeys(on: Boolean) {
         val flag = android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
         val info = serviceInfo ?: return
@@ -297,24 +296,6 @@ class IslandAccessibilityService : AccessibilityService() {
     override fun onKeyEvent(event: android.view.KeyEvent): Boolean {
         CoreLog.guard(this, "native blur keys") { blur?.onKey(event) }
         return false
-    }
-
-    /** Puts the overlays back on top, after a window that belongs under them was added. */
-    fun raiseWindows() {
-        for (v in listOfNotNull(island, touchView)) {
-            val lp = v.layoutParams
-            runCatching {
-                wm.removeViewImmediate(v)
-                wm.addView(v, lp)
-            }
-        }
-        CoreLog.guard(this, "raise") {
-            pictures?.stop()
-            pictures?.refresh()
-            buddy?.stop()
-            buddy?.refresh()
-            heal()
-        }
     }
 
     /** The little companion on the screen. */
@@ -417,6 +398,7 @@ class IslandAccessibilityService : AccessibilityService() {
                 UnlockEffect.onForeground(this, event.packageName?.toString())
                 UnlockEffect.onWindowEvent()
             }
+            CoreLog.guard(this, "native blur") { blur?.onWindow(event) }
             CoreLog.guard(this, "app pour") {
                 val pkg = event.packageName?.toString()
                 val recents = event.className?.contains("recents", ignoreCase = true) == true ||

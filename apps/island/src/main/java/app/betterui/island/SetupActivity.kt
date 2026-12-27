@@ -1327,12 +1327,18 @@ class SetupActivity : Activity() {
         return scroll(list)
     }
 
+    /** Android's own page for "display over other apps". */
+    private fun askOverlay() {
+        val i = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))
+        runCatching { startActivity(i) }
+    }
+
     private fun blurWarnings() = listOf(
         Triple(tr(R.string.blur_warn_cover_title), tr(R.string.blur_warn_cover), 5),
         Triple(tr(R.string.beta_feature), tr(R.string.blur_warn_beta), 3),
     )
 
-    /** The phone's own blur over the whole screen. Turning it on goes through the warnings. */
+    /** The phone's own blur behind the notification and control panels. Turning it on goes through the warnings. */
     private fun nativeBlurCard(list: LinearLayout) {
         caption(list, tr(R.string.native_blur_beta))
         val on = prefs.getBoolean(Prefs.BLUR_ON, false)
@@ -1360,6 +1366,7 @@ class SetupActivity : Activity() {
                             warnings(blurWarnings(), tr(R.string.blur_turn_on)) {
                                 prefs.edit().putBoolean(Prefs.BLUR_ON, true).apply()
                                 refreshPage()
+                                if (!NativeBlur.allowed(this@SetupActivity)) askOverlay()
                             }
                         }
                     }
@@ -1376,9 +1383,10 @@ class SetupActivity : Activity() {
             )
             row.addView(sw)
             it.addView(row)
+            if (on && !NativeBlur.allowed(this)) nav(it, tr(R.string.blur_allow_overlay), tr(R.string.blur_allow_overlay_why)) { askOverlay() }
             if (on) {
                 slider(it, tr(R.string.blur_strength), Prefs.BLUR_STRENGTH, NativeBlur.STRENGTH, 5, 100, "%", tr(R.string.blur_soft), tr(R.string.blur_strong))
-                slider(it, tr(R.string.blur_transparency), Prefs.BLUR_TRANSPARENCY, NativeBlur.TRANSPARENCY, 0, NativeBlur.TRANSPARENCY_MAX, "%", tr(R.string.blur_solid), tr(R.string.blur_clear))
+                slider(it, tr(R.string.blur_transparency), Prefs.BLUR_TRANSPARENCY, NativeBlur.TRANSPARENCY, NativeBlur.TRANSPARENCY_MIN, NativeBlur.TRANSPARENCY_MAX, "%", tr(R.string.blur_solid), tr(R.string.blur_clear))
             }
         }
         tip(

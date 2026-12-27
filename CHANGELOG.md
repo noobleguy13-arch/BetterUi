@@ -2,6 +2,11 @@
 
 The app shows the same notes once after an update (`apps/island/.../Changelog.kt`). Keep the two in step.
 
+## 1.8.0 Beta
+
+**Better**
+- Native blur is now only behind the notification panel and the control panel, not over the whole screen. It needs "Display over other apps".
+
 ## 1.7.0 Beta
 
 **New**

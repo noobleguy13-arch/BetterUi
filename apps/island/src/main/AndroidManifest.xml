@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Native blur: a window above the apps and below the notification panel. Asked for only then. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- The mute action in the pill (normal permission, granted at install). -->
@@ -14,6 +16,8 @@
 
     <!-- To list apps for the "Open an app" quick action and show notification app icons. -->
     <queries>
+        <!-- Native blur: the panels' names in the phone's language. -->
+        <package android:name="com.android.systemui" />
         <intent>
             <action android:name="android.service.wallpaper.WallpaperService" />
         </intent>

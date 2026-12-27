@@ -41,7 +41,7 @@ object Prefs {
     const val ISLAND_REFRACTION = "island_refraction"
     /** Pill glass: [GLASS_SMOKED] (no permissions) or [GLASS_CAPTURE] (see-through, uses screen capture). */
     const val ISLAND_GLASS_MODE = "island_glass_mode"
-    /** Native blur over the whole screen (beta): the phone's own, see [NativeBlur]. */
+    /** Native blur behind the notification and control panels (beta): the phone's own, see [NativeBlur]. */
     const val BLUR_ON = "blur_on"
     const val BLUR_STRENGTH = "blur_strength"
     const val BLUR_TRANSPARENCY = "blur_transparency"
