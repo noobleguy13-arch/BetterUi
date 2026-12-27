@@ -361,10 +361,10 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     fun demoSplit() {
         fun event(key: String, kind: IslandEvent.Kind, tint: Int, title: String) =
             Content.Event(IslandEvent(key, kind, null, tint, title, null, chronoBase = System.currentTimeMillis()))
-        val timer = event("demo-timer", IslandEvent.Kind.TIMER, 0xFFFF9F0A.toInt(), "Timer")
-        val call = event("demo-call", IslandEvent.Kind.CALL, 0xFF34C759.toInt(), "Call")
-        val torch = Content.Event(IslandEvent("demo-torch", IslandEvent.Kind.SYSTEM, null, 0xFFFFD60A.toInt(), "Torch", null, glyph = Symbols.FLASHLIGHT_ON))
-        val charger = Content.Event(IslandEvent("demo-charge", IslandEvent.Kind.CHARGING, null, 0xFF30D158.toInt(), "Charging", "72%", progress = 0.72f))
+        val timer = event("demo-timer", IslandEvent.Kind.TIMER, 0xFFFF9F0A.toInt(), tr(R.string.timer))
+        val call = event("demo-call", IslandEvent.Kind.CALL, 0xFF34C759.toInt(), tr(R.string.call))
+        val torch = Content.Event(IslandEvent("demo-torch", IslandEvent.Kind.SYSTEM, null, 0xFFFFD60A.toInt(), tr(R.string.torch), null, glyph = Symbols.FLASHLIGHT_ON))
+        val charger = Content.Event(IslandEvent("demo-charge", IslandEvent.Kind.CHARGING, null, 0xFF30D158.toInt(), tr(R.string.charging), "72%", progress = 0.72f))
         demoSteps.forEach { host.removeCallbacks(it) }
         demoSteps = listOf(
             Runnable { focus = null; demo = listOf(timer); retarget() },
@@ -1393,7 +1393,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         if (a < 0.01f) return
         songTitle.color = alphaOf(Color.WHITE, a)
         songArtist.color = alphaOf(quiet, a)
-        canvas.drawText(ellipsize(s.title ?: "Not playing", songTitle, avail), x, mid - 4f * dp, songTitle)
+        canvas.drawText(ellipsize(s.title ?: tr(R.string.not_playing), songTitle, avail), x, mid - 4f * dp, songTitle)
         canvas.drawText(ellipsize(s.artist ?: "", songArtist, avail), x, mid + 18f * dp, songArtist)
     }
 
@@ -1470,7 +1470,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         val name = ellipsize(e.title.toString(), small, leftRoom)
         val baseline = cy - (small.ascent() + small.descent()) / 2f
         canvas.drawText(name, ix + ir + 8f * dp, baseline, small)
-        val state = trailing(e) ?: if (e.off) "Off" else "On"
+        val state = trailing(e) ?: if (e.off) tr(R.string.off) else tr(R.string.on)
         val rightRoom = rect.right - 14f * dp - (host.punchX + pr + 10f * dp)
         small.color = alphaOf(if (e.off) 0x99FFFFFF.toInt() else e.tint, a)
         val st = ellipsize(state, small, rightRoom)
@@ -1604,8 +1604,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private fun actionColor(label: String): Int {
         val l = label.lowercase()
         return when {
-            listOf("decline", "reject", "hang", "end", "dismiss", "stop").any { it in l } -> 0xFFFF3B30.toInt()
-            listOf("answer", "accept").any { it in l } -> 0xFF34C759.toInt()
+            listOf("decline", "reject", "hang", "end", "dismiss", "stop", "отклон", "сброс", "заверш", "стоп", "останов").any { it in l } -> 0xFFFF3B30.toInt()
+            listOf("answer", "accept", "ответ", "принять").any { it in l } -> 0xFF34C759.toInt()
             else -> 0x33FFFFFF
         }
     }

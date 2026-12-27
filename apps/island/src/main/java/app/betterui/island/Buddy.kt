@@ -41,7 +41,7 @@ object Buddy {
     const val CAT = "cat"
     const val GHOST = "ghost"
     const val PICTURE = "picture"
-    val DRAWN = listOf(BLOB to "Blob", CAT to "Cat", GHOST to "Ghost")
+    val DRAWN get() = listOf(BLOB to tr(R.string.blob), CAT to tr(R.string.cat), GHOST to tr(R.string.ghost))
 
     const val SIZE = 56
     const val X = 60
@@ -526,7 +526,7 @@ class BuddyPicker(context: Context, private val prefs: SharedPreferences, privat
     private val rect = RectF()
     private val colorListener = SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k == Prefs.BUDDY_COLOR) invalidate() }
 
-    init { contentDescription = "Choose a companion: " + Buddy.DRAWN.joinToString { it.second } }
+    init { contentDescription = tr(R.string.choose_a_companion, Buddy.DRAWN.joinToString { it.second }) }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()

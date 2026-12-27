@@ -40,11 +40,11 @@ object SafeImport {
         }
     }.getOrNull()?.takeIf { it >= 0 }
 
-    /** User-friendly line for a failed [Result]. */
-    fun message(result: Result, what: String) = when (result) {
-        Result.TOO_LARGE -> "That $what is too large (max ${MAX_VIDEO_BYTES / (1024 * 1024)} MB)"
-        Result.NO_SPACE -> "Not enough free storage for that $what"
-        else -> "Couldn't use that $what"
+    /** User-friendly line for a failed [Result] of a video. */
+    fun message(result: Result) = when (result) {
+        Result.TOO_LARGE -> tr(R.string.that_video_is_too_large_max, MAX_VIDEO_BYTES / (1024 * 1024))
+        Result.NO_SPACE -> tr(R.string.not_enough_free_storage_for_that)
+        else -> tr(R.string.couldnt_use_that_video)
     }
 
     /** Copies a picked video into [target], within [maxBytes]. */

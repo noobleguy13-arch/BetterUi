@@ -24,6 +24,6 @@ object ScreenRecord {
         if ("screen_record" in ch || "screenrecord" in ch) return true
         val text = (n.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() ?: "").lowercase() + " " +
             (n.extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString() ?: "").lowercase()
-        return "screen record" in text
+        return "screen record" in text || "запись экрана" in text || "записи экрана" in text
     }
 }

@@ -134,8 +134,8 @@ class StandbyClock(context: Context) : View(context), Choreographer.FrameCallbac
         }
 
         val foot = buildList {
-            if (look.battery && battery >= 0) add(if (charging) "Charging $battery%" else "$battery%")
-            if (look.alarm && alarm > 0L) add("Alarm " + DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), if (DateFormat.is24HourFormat(context)) "EEEHHmm" else "EEEhmma"), alarm))
+            if (look.battery && battery >= 0) add(if (charging) tr(R.string.charging_2, battery) else "$battery%")
+            if (look.alarm && alarm > 0L) add(tr(R.string.alarm, DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), if (DateFormat.is24HourFormat(context)) "EEEHHmm" else "EEEhmma"), alarm)))
         }.joinToString("  ·  ")
         var y = base
         for ((i, line) in listOf(look.note, foot).filter { it.isNotEmpty() }.withIndex()) {

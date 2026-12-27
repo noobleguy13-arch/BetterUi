@@ -41,13 +41,13 @@ class StandbyLook(p: SharedPreferences) {
     val sideY = p.getInt(Prefs.STANDBY_SIDE_Y, 0)
 
     fun face(weight: Int): Typeface =
-        Typeface.create(if (font == FONTS[0].first) Typeface.DEFAULT else Typeface.create(font, Typeface.NORMAL), weight, false)
+        Typeface.create(if (font.isEmpty()) Typeface.DEFAULT else Typeface.create(font, Typeface.NORMAL), weight, false)
 
     companion object {
         const val CLOCK_COLOR = 0xFFF2F2F2.toInt()
-        val FONTS = listOf(
-            "" to "Your phone's font", "sans-serif-condensed" to "Narrow", "serif" to "Serif",
-            "monospace" to "Typewriter", "cursive" to "Handwritten",
+        val FONTS get() = listOf(
+            "" to tr(R.string.your_phones_font), "sans-serif-condensed" to tr(R.string.narrow), "serif" to tr(R.string.serif),
+            "monospace" to tr(R.string.typewriter), "cursive" to tr(R.string.handwritten),
         )
 
         /** [first] is the usual colour of that part; the rest suit a dark room, red most of all. */
@@ -118,7 +118,7 @@ class StandbyPreview(context: Context, private val prefs: SharedPreferences) : F
             cornerRadius = 18 * dp
         }
         clipToOutline = true
-        contentDescription = "Preview of standby. Drag the clock or what is beside it to move it"
+        contentDescription = tr(R.string.preview_of_standby_drag_the_clock)
         addView(board, LayoutParams(fullW, fullH))
         board.clock.battery = 80
         board.pivotX = 0f
@@ -129,7 +129,7 @@ class StandbyPreview(context: Context, private val prefs: SharedPreferences) : F
     private fun side(): View? = when (prefs.getString(Prefs.STANDBY_SIDE, Prefs.STANDBY_CALENDAR)) {
         Prefs.STANDBY_NOTHING -> null
         Prefs.STANDBY_WIDGET -> TextView(context).apply {
-            text = "Your widget"
+            text = tr(R.string.your_widget)
             textSize = 24f
             gravity = Gravity.CENTER
             setTextColor(OneUi.SECONDARY)

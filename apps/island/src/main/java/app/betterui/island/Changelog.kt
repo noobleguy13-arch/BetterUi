@@ -11,66 +11,75 @@ package app.betterui.island
 object Changelog {
     class Entry(val id: Int, val title: String, val added: List<String>, val better: List<String>, val fixed: List<String>)
 
-    val ALL = listOf(
+    val ALL get() = listOf(
+        Entry(
+            id = 10,
+            title = tr(R.string.v1_5_0_beta),
+            added = listOf(
+                tr(R.string.betterui_core_speaks_russian_it_follows),
+            ),
+            better = emptyList(),
+            fixed = emptyList(),
+        ),
         Entry(
             id = 9,
-            title = "1.4.0 Beta",
+            title = tr(R.string.v1_4_0_beta),
             added = listOf(
-                "Every event gets its own small dot: music, calls, timers, navigation, downloads, torch, charging, screen recording and new notifications snap off the pill one by one, up to three at a time. Tap a dot to bring it into the pill, hold it to open it. Pill style.",
-                "Toggles like Wi-Fi or Bluetooth pass by as a dot while the pill is busy, instead of taking it over.",
-                "Dot size, and a switch for which events get a dot, in Motion. At 100% a dot is as tall as the pill, like before.",
+                tr(R.string.every_event_gets_its_own_small),
+                tr(R.string.toggles_like_wi_fi_or_bluetooth),
+                tr(R.string.dot_size_and_a_switch_for),
             ),
             better = emptyList(),
             fixed = emptyList(),
         ),
         Entry(
             id = 8,
-            title = "1.3.0 Beta",
+            title = tr(R.string.v1_3_0_beta),
             added = listOf(
-                "Apps go into the island: leave your player or a running stopwatch, and the app itself pours into the pill. Pill style; the switch is in Motion.",
-                "The pill splits like liquid: with two things going on, like music and a timer, its end stretches, snaps off and becomes a bubble with the second one. Tap the bubble to swap them, hold it to open its app.",
-                "The split has character: the pill swells before it lets go, flicks a droplet that the bubble catches, recoils, and gulps when you swap. Covers roll out and keep turning. Personality in Motion sets how much.",
-                "Stretch and Gap for the split are in Motion too, with a button that shows it on your pill. It works in the Pill style.",
+                tr(R.string.apps_go_into_the_island_leave),
+                tr(R.string.the_pill_splits_like_liquid_with),
+                tr(R.string.the_split_has_character_the_pill),
+                tr(R.string.stretch_and_gap_for_the_split),
             ),
             better = listOf(
-                "The pill can hold two live events at once, for example a call and a timer. Before, only the most important one showed.",
+                tr(R.string.the_pill_can_hold_two_live),
             ),
             fixed = emptyList(),
         ),
         Entry(
             id = 6,
-            title = "December 2026",
+            title = tr(R.string.december_2026),
             added = listOf(
-                "Shake actions: chop twice or flick your wrist twice for the torch, or pick another action. Each move has its own sensitivity, and the page shows it so you can try it first. A long vibration means on, a short one off.",
-                "Shake actions can leave the app they opened: do the move again to close it or go back a page. You can turn that off.",
-                "Torch button: use BetterUI's own \"Torch (fade)\" in your control panel, not the phone's Flashlight button. Add it from the new Torch page.",
-                "Status icons: put pictures of yours over the battery, Wi-Fi, mobile data and up to three others, and drag each exactly where you want it. Rotate them, choose which way they drain, and give the battery another picture while charging.",
-                "Companion: a little blob, cat, ghost or picture of yours, anywhere on your screen. It hops while charging and naps when the battery is low.",
-                "Standby: a dim clock with a calendar or your own widget, that comes up by itself when you tilt the phone on its side, and covers the normal clock. It can also follow the charger. Choose the fonts, sizes, colours and text, and drag the parts where you want them. Pixel shift protects the screen.",
-                "The player takes the colours of the album cover. Turn it off in Look.",
-                "Join Telegram: SuleTech's Telegram and TikTok are at the bottom of the main page.",
-                "This page. It opens once after an update.",
+                tr(R.string.shake_actions_chop_twice_or_flick),
+                tr(R.string.shake_actions_can_leave_the_app),
+                tr(R.string.torch_button_use_betteruis_own_torch),
+                tr(R.string.status_icons_put_pictures_of_yours),
+                tr(R.string.companion_a_little_blob_cat_ghost),
+                tr(R.string.standby_a_dim_clock_with_a),
+                tr(R.string.the_player_takes_the_colours_of),
+                tr(R.string.join_telegram_suletechs_telegram_and_tiktok),
+                tr(R.string.this_page_it_opens_once_after),
             ),
             better = listOf(
-                "New motion for the island: it follows the speed of your flick, and turns around smoothly if you change your mind.",
-                "Opening the pill melts the small row into the card instead of cutting to it.",
-                "The cover and the meter fly from the pill into the player, songs slide the way you skip, and buttons react.",
-                "Side punches and the record settle quickly. Raise Bounciness in Motion for more wobble.",
-                "Pages, rows and switches in this app spring too.",
-                "A cleaner app: clearer cards and grouping, and two new backgrounds: Smoke, the new default, and Silk in your accent colour.",
+                tr(R.string.new_motion_for_the_island_it),
+                tr(R.string.opening_the_pill_melts_the_small),
+                tr(R.string.the_cover_and_the_meter_fly),
+                tr(R.string.side_punches_and_the_record_settle),
+                tr(R.string.pages_rows_and_switches_in_this),
+                tr(R.string.a_cleaner_app_clearer_cards_and),
             ),
             fixed = listOf(
-                "The torch now fades out as well as in.",
-                "The battery icon picture shows up now. It was invisible before.",
-                "Standby starts when you tilt the phone on Always On Display, and its clock no longer freezes.",
-                "The Liquid glass player switch works right away, and turning it off also ends the screen capture.",
-                "Changes to the companion and to the Wi-Fi, data and other pictures show right away, not only after you move them.",
-                "The long vibration of a shake is no longer cut off when the torch or an app comes on.",
-                "Pressing volume down three times no longer turns Fullscreen AOD off. Use Stop in its notification or on its page.",
-                "Opening two pages quickly no longer leaves one stuck underneath.",
+                tr(R.string.the_torch_now_fades_out_as),
+                tr(R.string.the_battery_icon_picture_shows_up),
+                tr(R.string.standby_starts_when_you_tilt_the),
+                tr(R.string.the_liquid_glass_player_switch_works),
+                tr(R.string.changes_to_the_companion_and_to),
+                tr(R.string.the_long_vibration_of_a_shake),
+                tr(R.string.pressing_volume_down_three_times_no),
+                tr(R.string.opening_two_pages_quickly_no_longer),
             ),
         ),
     )
 
-    val LATEST = ALL.first().id
+    val LATEST get() = ALL.first().id
 }

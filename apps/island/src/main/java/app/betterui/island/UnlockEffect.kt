@@ -725,7 +725,7 @@ object UnlockEffect {
                 v.snapshot === homeSnap -> "home"
                 v.snapshot === bg -> "wallpaper"
                 v.snapshot === freshSnap() -> "fresh"
-                else -> "kept " + (SystemClock.uptimeMillis() - snapAt) / 1000 + " s"
+                else -> "kept " + (SystemClock.uptimeMillis() - snapAt) / 1000 + tr(R.string.unit_s)
             }
             AodLog.log(context, "unlock vortex: lock=$lockSrc home=" + (if (v.home != null) "yes" else "no (homeAtSleep=$homeAtSleep)") + " bubble=$fromBubble")
         }
@@ -1531,14 +1531,14 @@ object UnlockCurve {
     const val GENTLE = "gentle"
     const val CUSTOM = "custom"
 
-    val choices = listOf(
-        LINEAR to "As designed (linear)",
-        EASE_OUT to "Ease out (fast start)",
-        EASE_IN to "Ease in (slow start)",
-        EASE_IN_OUT to "Ease in and out",
-        SNAPPY to "Snappy",
-        GENTLE to "Gentle",
-        CUSTOM to "Custom curve",
+    val choices get() = listOf(
+        LINEAR to tr(R.string.as_designed_linear),
+        EASE_OUT to tr(R.string.ease_out_fast_start),
+        EASE_IN to tr(R.string.ease_in_slow_start),
+        EASE_IN_OUT to tr(R.string.ease_in_and_out),
+        SNAPPY to tr(R.string.snappy),
+        GENTLE to tr(R.string.gentle),
+        CUSTOM to tr(R.string.custom_curve),
     )
 
     fun of(context: Context): android.animation.TimeInterpolator {

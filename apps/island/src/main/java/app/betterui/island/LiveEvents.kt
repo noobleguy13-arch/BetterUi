@@ -101,7 +101,7 @@ class LiveEvents(
         kind = IslandEvent.Kind.CHARGING,
         icon = null,
         tint = if (level <= 20) 0xFFFF453A.toInt() else 0xFF30D158.toInt(),
-        title = "Charging",
+        title = tr(R.string.charging),
         text = "$level%",
         progress = level / 100f,
         shortText = "$level%",
