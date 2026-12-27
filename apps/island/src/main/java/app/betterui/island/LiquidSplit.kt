@@ -56,6 +56,15 @@ class LiquidSplit(private val dp: Float) {
     var size = 1f
     /** How far the dots nearer to the pill push this one out (px). */
     private val shift = Spring(0f, epsilon = 0.3f)
+    /**
+     * The pill's end as this dot feels it. A free dot follows it a moment late, the further out
+     * the later, so a pull at the pill runs down the row like a wave.
+     */
+    private val anchor = Spring(0f, epsilon = 0.3f)
+    /** Its place in the row, 0 next to the pill. */
+    var rank = 0
+    /** The dot's sideways speed over the usual way out, as [out] would have it. */
+    private var pace = 0f
     /** The neck just broke. */
     var onSnap: (() -> Unit)? = null
 
@@ -75,7 +84,7 @@ class LiquidSplit(private val dp: Float) {
     val amount get() = out.value.coerceIn(0f, 1f)
     val cutAmount get() = cut.value.coerceIn(0f, 1f)
     val isOut get() = out.target == 1f
-    val isAbsorbed get() = out.target == 0f && out.value < 0.06f
+    val isAbsorbed get() = out.target == 0f && out.value < 0.14f
 
     /** [scale] sets response and bounce on a spring under the user's Speed and Bounciness. */
     fun tune(scale: (Spring, Float, Float) -> Unit) {
@@ -84,7 +93,8 @@ class LiquidSplit(private val dp: Float) {
         scale(wobble, 0.24f + 0.05f * play, 0.62f + 0.13f * play)
         scale(swell, 0.2f, 0.35f)
         scale(tips, 0.15f, 0f)
-        scale(shift, 0.34f, 0.2f + 0.14f * play)
+        scale(shift, 0.3f + 0.05f * rank, 0.2f + 0.14f * play)
+        scale(anchor, 0.15f + 0.06f * rank, 0.2f + 0.2f * play)
     }
 
     /** The room one dot and its gap take, beside a resting pill of [height]. */
@@ -93,6 +103,11 @@ class LiquidSplit(private val dp: Float) {
     fun place(px: Float, now: Boolean = false) {
         if (now) shift.snapTo(px)
         shift.target = px
+    }
+
+    /** The pill's end is at [px] now; [now] when nothing is out to lag behind it. */
+    fun follow(px: Float, now: Boolean) {
+        if (now) anchor.snapTo(px) else anchor.target = px
     }
 
     fun release() {
@@ -119,13 +134,13 @@ class LiquidSplit(private val dp: Float) {
             if (drop == 1f) wobble.velocity += 2.2f * play
         }
         if (gulp < 1f) gulp = (gulp + dt / GULP_S).coerceAtMost(1f)
-        return out.step(dt) or cut.step(dt) or wobble.step(dt) or tips.step(dt) or swell.step(dt) or shift.step(dt) or flying
+        return out.step(dt) or cut.step(dt) or wobble.step(dt) or tips.step(dt) or swell.step(dt) or shift.step(dt) or anchor.step(dt) or flying
     }
 
     /** How far the bubble still has to roll, in turns of its travel; the icon rolls with it. */
     val roll get() = (1f - out.value) * play
     /** The icon lags behind the bubble's motion (px). */
-    val lag get() = (-out.velocity * 0.32f * dp * play).coerceIn(-3.5f * dp, 3.5f * dp)
+    val lag get() = (-pace * 0.32f * dp * play).coerceIn(-3.5f * dp, 3.5f * dp)
 
     /** Pulls the pill's right end in. [height] is the resting pill's height. */
     fun trim(pill: RectF, height: Float) {
@@ -141,7 +156,10 @@ class LiquidSplit(private val dp: Float) {
         val rest = height * size / 2f
         cy = pill.top + height / 2f
         val t = out.value.coerceAtLeast(0f)
-        cx = pill.right - rest + t * (pitch(height) + shift.value)
+        val span = pitch(height)
+        val late = ((anchor.value - pill.right) * CoreUi.seg(t, 0.5f, 1f)).coerceIn(-gap * 0.6f, 14f * dp)
+        cx = pill.right - rest + t * (span + shift.value) + late
+        pace = out.velocity + (shift.velocity + anchor.velocity * 0.6f) / span
         r = rest * (0.72f + 0.28f * CoreUi.seg(t, 0f, 0.8f))
         free = hypot(cx - capX, cy - capY) - capR - r
         if (isOut) {
@@ -203,7 +221,7 @@ class LiquidSplit(private val dp: Float) {
     /** Neck and bubble. Drawn before the pill, which covers what is still inside it. */
     fun draw(canvas: Canvas, fill: Paint) {
         if (r < 0.5f || out.value <= 0.01f) return
-        val speed = (abs(out.velocity) * 0.022f * (0.4f + 1.2f * stretch)).coerceAtMost(0.24f)
+        val speed = (abs(pace) * 0.022f * (0.4f + 1.2f * stretch)).coerceAtMost(0.24f)
         val sx = 1f + speed + wobble.value
         val sy = 1f - speed * 0.45f - wobble.value * 0.8f
         val rn = r * minOf(sx, sy, 1f)

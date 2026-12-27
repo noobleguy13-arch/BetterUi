@@ -263,7 +263,7 @@ class PourView(
 ) : View(context) {
     private val dp = resources.displayMetrics.density
     private val bmp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val black = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
     private val to = RectF()
     private val card = RectF()
     private val shape = Path()
@@ -278,11 +278,11 @@ class PourView(
     private val dst = RectF()
     private val node = if (Build.VERSION.SDK_INT >= 31) RenderNode("pour") else null
     private val loc = IntArray(2)
-    private val radii = FloatArray(8)
 
     private var t = 0f
     private var last = 0L
     private var landed = false
+    private var arrived = false
     private val tick: Choreographer.FrameCallback = Choreographer.FrameCallback { now ->
         val dt = if (last == 0L) 1f / 120f else ((now - last) / 1e9f).coerceIn(0f, 1f / 20f)
         last = now
@@ -291,6 +291,7 @@ class PourView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        if (Build.VERSION.SDK_INT >= 35) requestedFrameRate = REQUESTED_FRAME_RATE_CATEGORY_HIGH
         next()
     }
 
@@ -301,10 +302,12 @@ class PourView(
     /** Advances by [dt] seconds; false once it is over. */
     fun step(dt: Float): Boolean {
         t += dt * pill.pace
-        if (!landed && t >= LAND_S) {
-            landed = true
+        // The pill already shows what came in while the last of the app melts into it.
+        if (!arrived && t >= LAND_S * 0.72f) {
+            arrived = true
             pill.arrive()
         }
+        if (t >= LAND_S) landed = true
         invalidate()
         if (t < LAND_S + FADE_S) return true
         onDone()
@@ -334,79 +337,63 @@ class PourView(
         if (landed) return
 
         // The sides and the bottom don't move together: the bottom hurries up, so the tall window
-        // goes square first (as in the reference video), then the rest slips in under the pill.
+        // goes square first, then melts around the pill (reference video, frame by frame).
         val p = (t / LAND_S).coerceIn(0f, 1f)
         val side = ease(p)
-        val rise = ease(CoreUi.seg(p, 0f, 0.92f))
-        val endW = to.width() * 0.62f
         // By now the finger and the phone's own animation have it part of the way already.
-        val cw = lerp(w * START, endW, side)
+        val cw = lerp(w * START, to.width() * 0.8f, side)
         val cx = lerp(w / 2f, to.centerX(), side)
         val top = lerp(maxOf(h * 0.07f, to.centerY()), to.centerY(), ease(CoreUi.seg(p, 0f, 0.55f)))
-        val bottom = lerp(h * 0.9f, to.bottom - 2f * dp, rise)
+        val bottom = lerp(h * 0.9f, to.bottom + 4f * dp, ease(CoreUi.seg(p, 0f, 0.95f)))
         // Never past the end of the picture, which is a little short without its top.
         val end = top + (app.height - skip) * cw / app.width
         card.set(cx - cw / 2f, top, cx + cw / 2f, bottom.coerceIn(top + 1f, maxOf(end, top + 1f)))
-        val r = minOf(lerp(36f * dp, 44f * dp, CoreUi.seg(p, 0f, 0.4f)), card.width() / 2f, card.height() / 2f)
+        val r = minOf(lerp(36f * dp, 48f * dp, CoreUi.seg(p, 0f, 0.4f)), card.width() / 2f, card.height() / 2f)
         shape.reset()
-        // The top corners square up as the pill's width is reached, so it hangs straight out of the pill.
-        val rt = ((card.width() - to.width()) / 2f).coerceIn(0f, r)
-        radii.fill(rt, 0, 4)
-        radii.fill(r, 4, 8)
-        shape.addRoundRect(card, radii, Path.Direction.CW)
-        neck(p)
+        shape.addRoundRect(card, r, r, Path.Direction.CW)
 
-        // It turns into the island's black on the way, so what arrives is already part of it.
-        val dark = CoreUi.seg(p, 0.45f, 0.9f)
-        val blur = 26f * dp * CoreUi.seg(p, 0.12f, 0.8f)
-        canvas.save()
-        canvas.clipPath(shape)
-        if (dark < 1f) picture(canvas, blur, CoreUi.seg(t, 0f, 0.06f))
-        black.color = Color.argb((255 * dark).toInt(), Color.red(pill.fill), Color.green(pill.fill), Color.blue(pill.fill))
-        canvas.drawPath(shape, black)
-        canvas.restore()
+        // Out of focus and see-through towards the end, edges and all, so nothing has to stop.
+        val out = CoreUi.seg(p, 0.2f, 0.95f)
+        val gonePart = CoreUi.seg(p, 0.55f, 1f)
+        picture(canvas, 20f * dp * out * out, CoreUi.seg(t, 0f, 0.06f) * (1f - gonePart * gonePart), 0.55f * CoreUi.seg(p, 0.35f, 0.85f))
     }
 
-    /** The app, as wide as the card and cut off at its bottom edge, blurring as it shrinks. */
-    private fun picture(canvas: Canvas, blur: Float, alpha: Float) {
+    /** The app, as wide as the card and cut off at its bottom edge, [dark]ening towards the island. */
+    private fun picture(canvas: Canvas, blur: Float, alpha: Float, dark: Float) {
         val s = card.width() / app.width
-        bmp.alpha = (255 * alpha).toInt()
-        if (node == null || blur < 0.5f || !canvas.isHardwareAccelerated || Build.VERSION.SDK_INT < 31) {
-            m.setScale(s, s)
-            m.postTranslate(card.left, card.top - skip * s)
+        m.setScale(s, s)
+        m.postTranslate(card.left, card.top - skip * s)
+        val f = pill.fill
+        if (node == null || !canvas.isHardwareAccelerated || Build.VERSION.SDK_INT < 31) {
+            canvas.save()
+            canvas.clipPath(shape)
+            bmp.alpha = (255 * alpha).toInt()
             canvas.drawBitmap(app, m, bmp)
+            shade.color = Color.argb((255 * dark * alpha).toInt(), Color.red(f), Color.green(f), Color.blue(f))
+            canvas.drawPath(shape, shade)
+            canvas.restore()
             return
         }
         // Half size and only as big as the card: a full-screen blur every frame drops frames.
         val k = 0.5f
-        m.setScale(s * k, s * k)
-        m.postTranslate(0f, -skip * s * k)
-        node.setPosition(0, 0, (card.width() * k).toInt() + 1, (card.height() * k).toInt() + 1)
+        val pad = blur * 2f + 2f * dp
+        node.setPosition(0, 0, ((card.width() + pad * 2f) * k).toInt() + 1, ((card.height() + pad * 2f) * k).toInt() + 1)
         val rc = node.beginRecording()
+        rc.scale(k, k)
+        rc.translate(pad - card.left, pad - card.top)
+        rc.clipPath(shape)
+        bmp.alpha = 255
         rc.drawBitmap(app, m, bmp)
+        shade.color = Color.argb((255 * dark).toInt(), Color.red(f), Color.green(f), Color.blue(f))
+        rc.drawPath(shape, shade)
         node.endRecording()
-        // Clamped: the picture's edge is the card's edge, which must stay solid.
-        node.setRenderEffect(RenderEffect.createBlurEffect(blur * k, blur * k, Shader.TileMode.CLAMP))
+        node.setRenderEffect(if (blur < 0.5f) null else RenderEffect.createBlurEffect(blur * k, blur * k, Shader.TileMode.DECAL))
+        node.alpha = alpha
         canvas.save()
-        canvas.translate(card.left, card.top)
+        canvas.translate(card.left - pad, card.top - pad)
         canvas.scale(1f / k, 1f / k)
         canvas.drawRenderNode(node)
         canvas.restore()
-    }
-
-    /** Once it is narrower than the pill it hangs from it like a drop: soft shoulders join them. */
-    private fun neck(p: Float) {
-        val room = (to.width() - card.width()) / 2f
-        val below = card.bottom - to.bottom
-        if (room <= 0f || below <= 1f || p < 0.4f) return
-        val f = minOf(room * 0.9f, below, 26f * dp)
-        if (f < 3f * dp) return
-        // Clockwise like the card, or the two would cancel out where they overlap.
-        shape.moveTo(card.right + f, to.bottom - 1f)
-        shape.quadTo(card.right, to.bottom, card.right, to.bottom + f)
-        shape.lineTo(card.left, to.bottom + f)
-        shape.quadTo(card.left, to.bottom, card.left - f, to.bottom - 1f)
-        shape.close()
     }
 
     private fun lerp(a: Float, b: Float, k: Float) = a + (b - a) * k

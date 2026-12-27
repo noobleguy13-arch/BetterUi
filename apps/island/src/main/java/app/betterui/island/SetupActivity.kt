@@ -311,7 +311,7 @@ class SetupActivity : Activity() {
             )
             if (prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) {
                 nav(it, "Pill size and position", if (prefs.getBoolean(Prefs.PILL_ALWAYS, true)) "Always shown · ${prefs.getInt(Prefs.PILL_WIDTH, 104)} dp long" else "Only when something is on") { open(::pillPage) }
-                switch(it, "Apps go into the island", "Leave your player or a running stopwatch, and the app pours into the pill", Prefs.ISLAND_POUR, true)
+                switch(it, "Apps go into the island (Beta)", "Leave your player or a running stopwatch, and the app pours into the pill", Prefs.ISLAND_POUR, true)
                 switch(it, "Split into dots", "Everything else that is going on gets its own dot beside the pill", Prefs.ISLAND_SPLIT, true)
             }
         }
@@ -1340,7 +1340,7 @@ class SetupActivity : Activity() {
         }
         caption(list, "Apps")
         card(list) {
-            switch(it, "Apps go into the island", "Leave your player or a running stopwatch, and the app pours into the pill", Prefs.ISLAND_POUR, true)
+            switch(it, "Apps go into the island (Beta)", "Leave your player or a running stopwatch, and the app pours into the pill", Prefs.ISLAND_POUR, true)
         }
         tip(list, "For this it keeps a picture of that app and of your home screen in memory while you use them. Nothing is saved or sent, and it all goes when the screen turns off.")
         caption(list, "Dots")

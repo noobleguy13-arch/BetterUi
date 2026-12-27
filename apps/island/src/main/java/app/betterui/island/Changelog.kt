@@ -13,6 +13,18 @@ object Changelog {
 
     val ALL = listOf(
         Entry(
+            id = 11,
+            title = "1.5.0 Beta",
+            added = emptyList(),
+            better = listOf(
+                "Motion matched to the reference frame by frame: cards open in one go and close faster, what they show melts in and out of focus instead of cutting, and swaps have no pause in the middle.",
+                "Dots move as one liquid row: they stretch as they travel, follow the pill a beat late like a wave, and their icons come into focus as they leave it. The wave through the pill stays.",
+                "Full display speed while the island moves, also when you're not touching the screen (Android 15 and newer).",
+                "Apps going into the island melt around the pill, which already shows what came in. This one is marked Beta: it covers the phone's own animation and depends on when the phone reports it.",
+            ),
+            fixed = emptyList(),
+        ),
+        Entry(
             id = 10,
             title = "1.4.1 Beta",
             added = emptyList(),
@@ -39,7 +51,7 @@ object Changelog {
             id = 8,
             title = "1.3.0 Beta",
             added = listOf(
-                "Apps go into the island: leave your player or a running stopwatch, and the app itself pours into the pill. Pill style; the switch is in Motion.",
+                "Apps go into the island (Beta): leave your player or a running stopwatch, and the app itself pours into the pill. Pill style; the switch is in Motion.",
                 "The pill splits like liquid: with two things going on, like music and a timer, its end stretches, snaps off and becomes a bubble with the second one. Tap the bubble to swap them, hold it to open its app.",
                 "The split has character: the pill swells before it lets go, flicks a droplet that the bubble catches, recoils, and gulps when you swap. Covers roll out and keep turning. Personality in Motion sets how much.",
                 "Stretch and Gap for the split are in Motion too, with a button that shows it on your pill. It works in the Pill style.",
