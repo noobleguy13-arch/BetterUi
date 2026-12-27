@@ -29,6 +29,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.annotation.StringRes
 
 /**
  * Short system events for the island, all rootless: public broadcasts, settings observers,
@@ -36,7 +37,13 @@ import android.provider.Settings
  * an icon and a line of text, and each has its own switch (System events page).
  */
 class SystemEvents(private val context: Context, private val onFlash: (IslandEvent) -> Unit) {
-    class Def(val id: String, val group: String, val title: String, val summary: String, val glyph: String, val tint: Int, val off: Boolean = false)
+    class Def(
+        val id: String, @param:StringRes val group: Int, @param:StringRes private val titleRes: Int, @param:StringRes private val summaryRes: Int,
+        val glyph: String, val tint: Int, val off: Boolean = false,
+    ) {
+        val title get() = tr(titleRes)
+        val summary get() = tr(summaryRes)
+    }
 
     companion object {
         private const val TEAL = 0xFF4FD8C8.toInt()
@@ -47,35 +54,35 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
         private const val GREY = 0xFFD6D6D6.toInt()
 
         val ALL = listOf(
-            Def("unlock", "Device", "Device unlock", "After you unlock your device", Symbols.LOCK_OPEN, TEAL),
-            Def("charge_off", "Battery", "Charging stopped", "When you disconnect the charger", Symbols.BOLT, GREEN, off = true),
-            Def("low_battery", "Battery", "Low battery warning", "When the battery drops to 5 percent", Symbols.BATTERY_ALERT, 0xFFFF6B5E.toInt()),
-            Def("saver_on", "Battery Saver", "Battery Saver enabled", "When Battery Saver turns on", Symbols.ENERGY_SAVINGS_LEAF, GREEN),
-            Def("saver_off", "Battery Saver", "Battery Saver disabled", "When Battery Saver turns off", Symbols.ENERGY_SAVINGS_LEAF, GREEN, off = true),
-            Def("wifi_on", "Wi-Fi", "Wi-Fi connected", "When a Wi-Fi network connects", Symbols.WIFI, PINK),
-            Def("wifi_off", "Wi-Fi", "Wi-Fi disconnected", "When the Wi-Fi network disconnects", Symbols.WIFI_OFF, PINK, off = true),
-            Def("hotspot_on", "Hotspot", "Hotspot enabled", "When mobile hotspot turns on", Symbols.WIFI_TETHERING, PINK),
-            Def("hotspot_off", "Hotspot", "Hotspot disabled", "When mobile hotspot turns off", Symbols.WIFI_TETHERING_OFF, PINK, off = true),
-            Def("vpn_on", "VPN", "VPN enabled", "When a VPN connects", Symbols.VPN_KEY, PINK),
-            Def("vpn_off", "VPN", "VPN disabled", "When the VPN disconnects", Symbols.VPN_KEY_OFF, PINK, off = true),
-            Def("headphones_on", "Bluetooth", "Headphones connected", "Bluetooth, USB or wired; no extra permission", Symbols.HEADPHONES, CYAN),
-            Def("headphones_off", "Bluetooth", "Headphones disconnected", "When they disconnect", Symbols.HEADSET_OFF, CYAN, off = true),
-            Def("bt_on", "Bluetooth", "Bluetooth enabled", "When Bluetooth turns on", Symbols.BLUETOOTH, CYAN),
-            Def("bt_off", "Bluetooth", "Bluetooth disabled", "When Bluetooth turns off", Symbols.BLUETOOTH_DISABLED, CYAN, off = true),
-            Def("airplane_on", "Airplane mode", "Airplane mode turned on", "When Airplane mode turns on", Symbols.AIRPLANEMODE_ACTIVE, CYAN),
-            Def("airplane_off", "Airplane mode", "Airplane mode turned off", "When Airplane mode turns off", Symbols.AIRPLANEMODE_INACTIVE, CYAN, off = true),
-            Def("location_on", "Location", "Location enabled", "When device location turns on", Symbols.LOCATION_ON, CYAN),
-            Def("location_off", "Location", "Location disabled", "When device location turns off", Symbols.LOCATION_OFF, CYAN, off = true),
-            Def("sound_mode", "Sound", "Sound mode", "When you switch between sound, vibrate and mute", Symbols.VIBRATION, ORANGE),
-            Def("dnd_on", "Sound", "Do not disturb enabled", "When Do not disturb turns on", Symbols.DO_NOT_DISTURB_ON, ORANGE),
-            Def("dnd_off", "Sound", "Do not disturb disabled", "When Do not disturb turns off", Symbols.DO_NOT_DISTURB_OFF, ORANGE, off = true),
-            Def("auto_brightness", "Display", "Adaptive brightness", "When you turn adaptive brightness on or off", Symbols.BRIGHTNESS_AUTO, ORANGE),
-            Def("dark_theme", "Display", "Dark mode", "When you switch between light and dark mode", Symbols.DARK_MODE, ORANGE),
-            Def("rotate_on", "Display rotation", "Auto rotate enabled", "When auto rotate turns on", Symbols.SCREEN_ROTATION, GREY),
-            Def("rotate_off", "Display rotation", "Auto rotate disabled", "When auto rotate turns off", Symbols.SCREEN_LOCK_ROTATION, GREY, off = true),
-            Def("usb_on", "USB device", "USB device connected", "When you connect a USB device or drive", Symbols.USB, GREY),
-            Def("usb_off", "USB device", "USB device disconnected", "When you disconnect it", Symbols.USB_OFF, GREY, off = true),
-            Def("torch_off", "Flashlight", "Flashlight off", "When the torch turns off (turning on opens the flashlight card)", Symbols.FLASHLIGHT_OFF, 0xFFFFD54F.toInt(), off = true),
+            Def("unlock", R.string.device, R.string.device_unlock, R.string.after_you_unlock_your_device, Symbols.LOCK_OPEN, TEAL),
+            Def("charge_off", R.string.battery, R.string.charging_stopped, R.string.when_you_disconnect_the_charger, Symbols.BOLT, GREEN, off = true),
+            Def("low_battery", R.string.battery, R.string.low_battery_warning, R.string.when_the_battery_drops_to_5, Symbols.BATTERY_ALERT, 0xFFFF6B5E.toInt()),
+            Def("saver_on", R.string.battery_saver, R.string.battery_saver_enabled, R.string.when_battery_saver_turns_on, Symbols.ENERGY_SAVINGS_LEAF, GREEN),
+            Def("saver_off", R.string.battery_saver, R.string.battery_saver_disabled, R.string.when_battery_saver_turns_off, Symbols.ENERGY_SAVINGS_LEAF, GREEN, off = true),
+            Def("wifi_on", R.string.wi_fi, R.string.wi_fi_connected, R.string.when_a_wi_fi_network_connects, Symbols.WIFI, PINK),
+            Def("wifi_off", R.string.wi_fi, R.string.wi_fi_disconnected, R.string.when_the_wi_fi_network_disconnects, Symbols.WIFI_OFF, PINK, off = true),
+            Def("hotspot_on", R.string.hotspot, R.string.hotspot_enabled, R.string.when_mobile_hotspot_turns_on, Symbols.WIFI_TETHERING, PINK),
+            Def("hotspot_off", R.string.hotspot, R.string.hotspot_disabled, R.string.when_mobile_hotspot_turns_off, Symbols.WIFI_TETHERING_OFF, PINK, off = true),
+            Def("vpn_on", R.string.vpn, R.string.vpn_enabled, R.string.when_a_vpn_connects, Symbols.VPN_KEY, PINK),
+            Def("vpn_off", R.string.vpn, R.string.vpn_disabled, R.string.when_the_vpn_disconnects, Symbols.VPN_KEY_OFF, PINK, off = true),
+            Def("headphones_on", R.string.bluetooth, R.string.headphones_connected, R.string.bluetooth_usb_or_wired_no_extra, Symbols.HEADPHONES, CYAN),
+            Def("headphones_off", R.string.bluetooth, R.string.headphones_disconnected, R.string.when_they_disconnect, Symbols.HEADSET_OFF, CYAN, off = true),
+            Def("bt_on", R.string.bluetooth, R.string.bluetooth_enabled, R.string.when_bluetooth_turns_on, Symbols.BLUETOOTH, CYAN),
+            Def("bt_off", R.string.bluetooth, R.string.bluetooth_disabled, R.string.when_bluetooth_turns_off, Symbols.BLUETOOTH_DISABLED, CYAN, off = true),
+            Def("airplane_on", R.string.airplane_mode, R.string.airplane_mode_turned_on, R.string.when_airplane_mode_turns_on, Symbols.AIRPLANEMODE_ACTIVE, CYAN),
+            Def("airplane_off", R.string.airplane_mode, R.string.airplane_mode_turned_off, R.string.when_airplane_mode_turns_off, Symbols.AIRPLANEMODE_INACTIVE, CYAN, off = true),
+            Def("location_on", R.string.location, R.string.location_enabled, R.string.when_device_location_turns_on, Symbols.LOCATION_ON, CYAN),
+            Def("location_off", R.string.location, R.string.location_disabled, R.string.when_device_location_turns_off, Symbols.LOCATION_OFF, CYAN, off = true),
+            Def("sound_mode", R.string.sound, R.string.sound_mode, R.string.when_you_switch_between_sound_vibrate, Symbols.VIBRATION, ORANGE),
+            Def("dnd_on", R.string.sound, R.string.do_not_disturb_enabled, R.string.when_do_not_disturb_turns_on, Symbols.DO_NOT_DISTURB_ON, ORANGE),
+            Def("dnd_off", R.string.sound, R.string.do_not_disturb_disabled, R.string.when_do_not_disturb_turns_off, Symbols.DO_NOT_DISTURB_OFF, ORANGE, off = true),
+            Def("auto_brightness", R.string.display, R.string.adaptive_brightness, R.string.when_you_turn_adaptive_brightness_on, Symbols.BRIGHTNESS_AUTO, ORANGE),
+            Def("dark_theme", R.string.display, R.string.dark_mode, R.string.when_you_switch_between_light_and, Symbols.DARK_MODE, ORANGE),
+            Def("rotate_on", R.string.display_rotation, R.string.auto_rotate_enabled, R.string.when_auto_rotate_turns_on, Symbols.SCREEN_ROTATION, GREY),
+            Def("rotate_off", R.string.display_rotation, R.string.auto_rotate_disabled, R.string.when_auto_rotate_turns_off, Symbols.SCREEN_LOCK_ROTATION, GREY, off = true),
+            Def("usb_on", R.string.usb_device, R.string.usb_device_connected, R.string.when_you_connect_a_usb_device, Symbols.USB, GREY),
+            Def("usb_off", R.string.usb_device, R.string.usb_device_disconnected, R.string.when_you_disconnect_it, Symbols.USB_OFF, GREY, off = true),
+            Def("torch_off", R.string.flashlight, R.string.flashlight_off, R.string.when_the_torch_turns_off_turning, Symbols.FLASHLIGHT_OFF, 0xFFFFD54F.toInt(), off = true),
         )
         private val byId = ALL.associateBy { it.id }
     }
@@ -101,7 +108,7 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
                 title = title ?: d.title,
                 text = text,
                 progress = progress,
-                shortText = text ?: if (d.off) "Off" else "On",
+                shortText = text ?: if (d.off) tr(R.string.off) else tr(R.string.on),
                 glyph = glyph ?: d.glyph,
                 off = d.off,
             ),
@@ -111,7 +118,7 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
     /** The torch went off (from anywhere): a short "Flashlight off" pop-up, like the other toggles. */
     fun torchOff() {
         if (!prefs.getBoolean(Prefs.EV_FLASHLIGHT, true)) return
-        fire("torch_off", "Off")
+        fire("torch_off", tr(R.string.off))
     }
 
     // ---- broadcasts ---------------------------------------------------------------------------
@@ -148,9 +155,9 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
                     val mode = i.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1)
                     if (!sticky && lastRinger != -1 && mode != lastRinger) {
                         when (mode) {
-                            AudioManager.RINGER_MODE_NORMAL -> fire("sound_mode", "Sound", glyph = Symbols.NOTIFICATIONS_ACTIVE)
-                            AudioManager.RINGER_MODE_VIBRATE -> fire("sound_mode", "Vibrate", glyph = Symbols.VIBRATION)
-                            AudioManager.RINGER_MODE_SILENT -> fire("sound_mode", "Mute", glyph = Symbols.NOTIFICATIONS_OFF)
+                            AudioManager.RINGER_MODE_NORMAL -> fire("sound_mode", tr(R.string.sound), glyph = Symbols.NOTIFICATIONS_ACTIVE)
+                            AudioManager.RINGER_MODE_VIBRATE -> fire("sound_mode", tr(R.string.vibrate), glyph = Symbols.VIBRATION)
+                            AudioManager.RINGER_MODE_SILENT -> fire("sound_mode", tr(R.string.mute), glyph = Symbols.NOTIFICATIONS_OFF)
                         }
                     }
                     lastRinger = mode
@@ -176,8 +183,8 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
                 }
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> fire("usb_on", deviceName(i))
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> fire("usb_off", deviceName(i))
-                Intent.ACTION_MEDIA_MOUNTED -> fire("usb_on", "Storage")
-                Intent.ACTION_MEDIA_UNMOUNTED, Intent.ACTION_MEDIA_REMOVED -> fire("usb_off", "Storage")
+                Intent.ACTION_MEDIA_MOUNTED -> fire("usb_on", tr(R.string.storage))
+                Intent.ACTION_MEDIA_UNMOUNTED, Intent.ACTION_MEDIA_REMOVED -> fire("usb_off", tr(R.string.storage))
                 "android.media.VOLUME_CHANGED_ACTION" -> volume(i)
             }
         }
@@ -208,7 +215,7 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
         onFlash(
             IslandEvent(
                 key = "sys_volume", kind = IslandEvent.Kind.SYSTEM, icon = null, tint = 0xFFC9A7FF.toInt(),
-                title = "Volume", text = "$pct%", progress = v / max.toFloat(), shortText = "$pct%",
+                title = tr(R.string.volume), text = "$pct%", progress = v / max.toFloat(), shortText = "$pct%",
                 glyph = if (v == 0) Symbols.NO_SOUND else Symbols.VOLUME_UP, off = v == 0,
             ),
         )
@@ -240,7 +247,7 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
             when (u) {
                 bluetooth -> fire(if (v == 1) "bt_on" else "bt_off")
                 airplane -> fire(if (v == 1) "airplane_on" else "airplane_off")
-                brightness -> fire("auto_brightness", if (v == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC) "On" else "Off")
+                brightness -> fire("auto_brightness", if (v == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC) tr(R.string.on) else tr(R.string.off))
                 rotation -> fire(if (v == 1) "rotate_on" else "rotate_off")
             }
         }
@@ -251,7 +258,7 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
     private val config = object : ComponentCallbacks {
         override fun onConfigurationChanged(c: Configuration) {
             val n = c.uiMode and Configuration.UI_MODE_NIGHT_MASK
-            if (night != -1 && n != night) fire("dark_theme", if (n == Configuration.UI_MODE_NIGHT_YES) "Dark" else "Light", glyph = if (n == Configuration.UI_MODE_NIGHT_YES) Symbols.DARK_MODE else Symbols.LIGHT_MODE)
+            if (night != -1 && n != night) fire("dark_theme", if (n == Configuration.UI_MODE_NIGHT_YES) tr(R.string.dark) else tr(R.string.light), glyph = if (n == Configuration.UI_MODE_NIGHT_YES) Symbols.DARK_MODE else Symbols.LIGHT_MODE)
             night = n
         }
 
@@ -295,7 +302,7 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
             for (d in added) {
                 if (!d.isSink || d.type !in headphoneTypes) continue
-                val name = d.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Headphones"
+                val name = d.productName?.toString()?.takeIf { it.isNotBlank() } ?: tr(R.string.headphones)
                 if (connected.add(name)) fire("headphones_on", name)
             }
         }
@@ -303,7 +310,7 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
             for (d in removed) {
                 if (!d.isSink || d.type !in headphoneTypes) continue
-                val name = d.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Headphones"
+                val name = d.productName?.toString()?.takeIf { it.isNotBlank() } ?: tr(R.string.headphones)
                 if (connected.remove(name)) fire("headphones_off", name)
             }
         }
@@ -361,7 +368,7 @@ class SystemEvents(private val context: Context, private val onFlash: (IslandEve
         }
         // Headphones already connected are reported right away; remember them without popping.
         am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.type in headphoneTypes }
-            .forEach { connected.add(it.productName?.toString()?.takeIf { n -> n.isNotBlank() } ?: "Headphones") }
+            .forEach { connected.add(it.productName?.toString()?.takeIf { n -> n.isNotBlank() } ?: tr(R.string.headphones)) }
         am.registerAudioDeviceCallback(audioCb, main)
     }
 

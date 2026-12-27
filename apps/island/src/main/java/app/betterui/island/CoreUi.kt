@@ -31,7 +31,7 @@ import kotlin.math.sin
  * island's player card. Everything here is drawn at runtime; no outside artwork.
  */
 object CoreUi {
-    const val VERSION_LABEL = "BetterUI Core v1.5.0 BETA"
+    const val VERSION_LABEL = "BetterUI Core v1.7.0 BETA"
 
     /** The three lights drifting behind the glass. */
     val BLOBS = intArrayOf(0xFF2F5BFF.toInt(), 0xFF8A3BFF.toInt(), 0xFF00B3A4.toInt())
@@ -525,7 +525,7 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
         paint.color = Color.argb((255 * o).toInt(), 255, 255, 255)
         paint.textSize = 15f * dp
         paint.typeface = Typeface.create(Typeface.DEFAULT, 700, false)
-        canvas.drawText("Now playing", ax + art + 12f * dp, ay + 22f * dp, paint)
+        canvas.drawText(tr(R.string.now_playing), ax + art + 12f * dp, ay + 22f * dp, paint)
         paint.color = Color.argb((150 * o).toInt(), 255, 255, 255)
         paint.textSize = 13f * dp
         paint.typeface = Typeface.DEFAULT
@@ -776,9 +776,9 @@ class SplashView(context: Context, private val onDone: () -> Unit) : View(contex
     }
 
     private fun stepLabel(p: Float) = when {
-        p < 0.3f -> "Waking the island"
-        p < 0.6f -> "Polishing the glass"
-        p < 0.9f -> "Checking permissions"
-        else -> "Ready"
+        p < 0.3f -> tr(R.string.waking_the_island)
+        p < 0.6f -> tr(R.string.polishing_the_glass)
+        p < 0.9f -> tr(R.string.checking_permissions)
+        else -> tr(R.string.ready)
     }
 }

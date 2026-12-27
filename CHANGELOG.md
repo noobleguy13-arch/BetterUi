@@ -2,11 +2,24 @@
 
 The app shows the same notes once after an update (`apps/island/.../Changelog.kt`). Keep the two in step.
 
-## 1.5.0 Beta
+## 1.7.0 Beta
 
 **New**
 - Native blur (beta): your phone's own blur over the whole screen, live, with strength and transparency. It's in Look, under Liquid glass, on Android 12 and newer.
 - Two ways out if you can't see the screen: press volume up and volume down together, or pull the off slider that appears with the blur. The lock screen is never blurred.
+
+## 1.6.0 Beta
+
+**New**
+- BetterUI Core speaks Russian. It follows your phone's language, or pick one yourself with Language on the main page.
+
+## 1.5.0 Beta
+
+**Better**
+- Motion matched to the reference frame by frame: cards open in one go and close faster, what they show melts in and out of focus instead of cutting, and swaps have no pause in the middle.
+- Dots move as one liquid row: they stretch as they travel, follow the pill a beat late like a wave, and their icons come into focus as they leave it. The wave through the pill stays.
+- Full display speed while the island moves, also when you're not touching the screen (Android 15 and newer).
+- Apps going into the island melt around the pill, which already shows what came in. This one is marked Beta: it covers the phone's own animation and depends on when the phone reports it.
 
 ## 1.4.1 Beta
 
@@ -27,7 +40,7 @@ The app shows the same notes once after an update (`apps/island/.../Changelog.kt
 ## 1.3.0 Beta
 
 **New**
-- Apps go into the island: leave your player or a running stopwatch, and the app itself pours into the pill. Pill style; the switch is in Motion.
+- Apps go into the island (Beta): leave your player or a running stopwatch, and the app itself pours into the pill. Pill style; the switch is in Motion.
 - The pill splits like liquid: with two things going on, like music and a timer, its end stretches, snaps off and becomes a bubble with the second one. Tap the bubble to swap them, hold it to open its app.
 - The split has character: the pill swells before it lets go, flicks a droplet that the bubble catches, recoils, and gulps when you swap. Covers roll out and keep turning. Personality in Motion sets how much.
 - Stretch and Gap for the split are in Motion too, with a button that shows it on your pill. It works in the Pill style.

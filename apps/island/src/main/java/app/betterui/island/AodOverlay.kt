@@ -505,17 +505,17 @@ class AodOverlay(private val service: IslandAccessibilityService) {
             nm.cancel(NOTIFICATION_ID)
             return
         }
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Fullscreen AOD (beta)", NotificationManager.IMPORTANCE_MIN))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, tr(R.string.aod_title), NotificationManager.IMPORTANCE_MIN))
         val stop = PendingIntent.getBroadcast(
             service, 0, Intent(service, AodStopReceiver::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = Notification.Builder(service, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_gallery)
-            .setContentTitle("Fullscreen AOD is on (beta)")
-            .setContentText("Tap Stop to turn it off")
+            .setContentTitle(tr(R.string.fullscreen_aod_is_on_beta))
+            .setContentText(tr(R.string.tap_stop_to_turn_it_off))
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+            .addAction(Notification.Action.Builder(null, tr(R.string.stop), stop).build())
             .build()
         runCatching { nm.notify(NOTIFICATION_ID, n) }
     }

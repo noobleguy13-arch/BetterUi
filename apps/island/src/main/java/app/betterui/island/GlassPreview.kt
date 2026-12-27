@@ -17,6 +17,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.view.View
 import android.view.animation.PathInterpolator
+import androidx.annotation.StringRes
 
 /**
  * A live sample of the liquid glass settings: a colourful made-up screen with one glass surface
@@ -25,7 +26,11 @@ import android.view.animation.PathInterpolator
  * it works without screen capture and follows every slider as it moves.
  */
 class GlassPreview(context: Context) : View(context) {
-    enum class Shape(val label: String) { PILL("Pill"), OPEN("Expanded"), CARD("Flashlight") }
+    enum class Shape(@param:StringRes private val labelRes: Int) {
+        PILL(R.string.pill), OPEN(R.string.expanded), CARD(R.string.flashlight);
+
+        val label get() = tr(labelRes)
+    }
 
     private val dp = resources.displayMetrics.density
     private val prefs = Prefs.get(context)

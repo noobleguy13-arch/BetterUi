@@ -13,6 +13,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.view.View
+import androidx.annotation.StringRes
 import java.io.File
 import java.util.WeakHashMap
 
@@ -24,16 +25,18 @@ import java.util.WeakHashMap
  * cards refract that drawing directly (see [AppGlass]).
  */
 object AppTheme {
-    class Accent(val id: String, val name: String, val color: Int)
+    class Accent(val id: String, @param:StringRes private val label: Int, val color: Int) {
+        val name get() = tr(label)
+    }
 
     /** Muted, deliberate colours; each has a matching launcher icon. */
     val ACCENTS = listOf(
-        Accent("blue", "Blue", 0xFF3E7BF6.toInt()),
-        Accent("violet", "Violet", 0xFF7C5CE6.toInt()),
-        Accent("teal", "Teal", 0xFF14A394.toInt()),
-        Accent("amber", "Amber", 0xFFE0892B.toInt()),
-        Accent("rose", "Rose", 0xFFD9466A.toInt()),
-        Accent("graphite", "Graphite", 0xFF7D8590.toInt()),
+        Accent("blue", R.string.blue, 0xFF3E7BF6.toInt()),
+        Accent("violet", R.string.violet, 0xFF7C5CE6.toInt()),
+        Accent("teal", R.string.teal, 0xFF14A394.toInt()),
+        Accent("amber", R.string.amber, 0xFFE0892B.toInt()),
+        Accent("rose", R.string.rose, 0xFFD9466A.toInt()),
+        Accent("graphite", R.string.graphite, 0xFF7D8590.toInt()),
     )
 
     /** The app's design language. */
@@ -41,8 +44,8 @@ object AppTheme {
     const val STYLE_ONEUI = "oneui"
     const val STYLE_MATERIAL = "material"
     const val STYLE_OWN = "own"
-    val STYLES = listOf(
-        STYLE_GLASS to "Liquid glass",
+    val STYLES get() = listOf(
+        STYLE_GLASS to tr(R.string.liquid_glass),
         STYLE_ONEUI to "One UI",
         STYLE_MATERIAL to "Material 3 Expressive",
         STYLE_OWN to "BetterUI",

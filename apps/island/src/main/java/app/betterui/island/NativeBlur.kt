@@ -70,7 +70,7 @@ object NativeBlur {
         Prefs.get(context).edit().putBoolean(Prefs.BLUR_ON, false).apply()
         // Now, not after the settings debounce.
         IslandAccessibilityService.instance?.blur?.refresh()
-        android.widget.Toast.makeText(context, "Native blur is off", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(context, tr(R.string.blur_is_off), android.widget.Toast.LENGTH_SHORT).show()
         onStopped?.invoke()
     }
 }
@@ -307,7 +307,7 @@ class OffSlider(context: Context, private val held: (Boolean) -> Unit, private v
     private val travel get() = (width - height).toFloat().coerceAtLeast(1f)
 
     init {
-        contentDescription = "Turn native blur off"
+        contentDescription = tr(R.string.blur_turn_off)
         isClickable = true
     }
 
@@ -357,7 +357,7 @@ class OffSlider(context: Context, private val held: (Boolean) -> Unit, private v
         paint.color = 0xF2151519.toInt()
         canvas.drawRoundRect(0f, 0f, width.toFloat(), h, h / 2f, h / 2f, paint)
         label.alpha = (255 * (1f - pos)).toInt()
-        canvas.drawText("Slide to turn blur off", (width + h) / 2f - 6f * dp, h / 2f - (label.ascent() + label.descent()) / 2f, label)
+        canvas.drawText(tr(R.string.blur_slide_off), (width + h) / 2f - 6f * dp, h / 2f - (label.ascent() + label.descent()) / 2f, label)
         paint.color = Color.WHITE
         val cx = h / 2f + pos * travel
         canvas.drawCircle(cx, h / 2f, h / 2f - 6f * dp, paint)

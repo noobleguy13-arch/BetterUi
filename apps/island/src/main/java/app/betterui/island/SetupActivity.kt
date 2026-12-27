@@ -114,6 +114,13 @@ class SetupActivity : Activity() {
         if (stack.isNotEmpty() && !isDestroyed) show(stack[stack.size - 1], 0)
     }
 
+    /** Only the language comes here (see the manifest): the page on show is rebuilt in it. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        Lang.reload()
+        refreshPage()
+    }
+
     override fun onDestroy() {
         CaptureHub.removeStateListener(captureListener)
         if (NativeBlur.onStopped === captureListener) NativeBlur.onStopped = null
@@ -268,7 +275,7 @@ class SetupActivity : Activity() {
             gravity = Gravity.CENTER
             letterSpacing = -0.02f
         })
-        header.addView(text("by SuleTech and S23_hype", 13.5f, 400, 0x99FFFFFF.toInt()).apply {
+        header.addView(text(tr(R.string.by_suletech_and_s23_hype), 13.5f, 400, 0x99FFFFFF.toInt()).apply {
             gravity = Gravity.CENTER
             setPadding(0, px(2f), 0, 0)
         })
@@ -296,57 +303,58 @@ class SetupActivity : Activity() {
 
         // Master switch, first thing on the page.
         card(list) {
-            switch(it, "BetterUI Core", if (Prefs.master(prefs)) "On. Turn off to pause every feature at once" else "Everything is off. Turn on to bring your settings back", Prefs.MASTER, true) { }
+            switch(it, "BetterUI Core", if (Prefs.master(prefs)) tr(R.string.on_turn_off_to_pause_every) else tr(R.string.everything_is_off_turn_on_to), Prefs.MASTER, true) { }
         }
         val missing = permissions().count { !it.second }
         if (missing > 0) {
             card(list) {
-                nav(it, "Finish setting up", "$missing permission${if (missing > 1) "s" else ""} still needed", Icons.SHIELD) { open(::permissionsPage) }
+                nav(it, tr(R.string.finish_setting_up), Lang.plural(R.plurals.permissions_needed, missing), Icons.SHIELD) { open(::permissionsPage) }
             }
         }
-        caption(list, "Island")
+        caption(list, tr(R.string.island))
         card(list) {
-            switch(it, "Dynamic punch", "The island around your camera", Prefs.ISLAND_ENABLED, true)
+            switch(it, tr(R.string.dynamic_punch), tr(R.string.the_island_around_your_camera), Prefs.ISLAND_ENABLED, true)
             choice(
-                it, "Style", Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH,
-                listOf(Prefs.STYLE_PUNCH to "Camera punches", Prefs.STYLE_PILL to "Pill"),
+                it, tr(R.string.style), Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH,
+                listOf(Prefs.STYLE_PUNCH to tr(R.string.camera_punches), Prefs.STYLE_PILL to tr(R.string.pill)),
             )
             if (prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) {
-                nav(it, "Pill size and position", if (prefs.getBoolean(Prefs.PILL_ALWAYS, true)) "Always shown · ${prefs.getInt(Prefs.PILL_WIDTH, 104)} dp long" else "Only when something is on") { open(::pillPage) }
-                switch(it, "Apps go into the island", "Leave your player or a running stopwatch, and the app pours into the pill", Prefs.ISLAND_POUR, true)
-                switch(it, "Split into dots", "Everything else that is going on gets its own dot beside the pill", Prefs.ISLAND_SPLIT, true)
+                nav(it, tr(R.string.pill_size_and_position), if (prefs.getBoolean(Prefs.PILL_ALWAYS, true)) tr(R.string.always_shown_dp_long, prefs.getInt(Prefs.PILL_WIDTH, 104)) else tr(R.string.only_when_something_is_on)) { open(::pillPage) }
+                switch(it, tr(R.string.apps_go_into_the_island), tr(R.string.leave_your_player_or_a_running), Prefs.ISLAND_POUR, true)
+                switch(it, tr(R.string.split_like_liquid), tr(R.string.split_summary_main), Prefs.ISLAND_SPLIT, true)
             }
         }
         card(list) {
-            nav(it, "Look", "Colours, album art, liquid glass, refraction", Icons.PALETTE) { open(::lookPage) }
-            nav(it, "Motion", "Speed ${prefs.getInt(Prefs.ISLAND_SPEED, 50)} · Bounciness ${prefs.getInt(Prefs.ISLAND_BOUNCE, 50)}", Icons.MOTION) { open(::motionPage) }
-            nav(it, "Live events", eventsSummary(), Glyphs.BOLT) { open(::eventsPage) }
-            nav(it, "Quick actions", "Double tap: " + Actions.label(prefs.getString(Prefs.ACTION_DOUBLE_TAP, Actions.default(Prefs.ACTION_DOUBLE_TAP))!!), Icons.TOUCH) { open(::actionsPage) }
-            nav(it, "Torch", "Its own button, the fade and the card", Glyphs.TORCH) { open(::torchPage) }
-            nav(it, "Shake actions", shakeLabel(), Icons.SHAKE) { open(::shakePage) }
-            nav(it, "Status icons", picturesLabel(), Glyphs.BATTERY) { open(::picturesPage) }
-            nav(it, "Companion", if (prefs.getBoolean(Prefs.BUDDY_ON, false)) "On your screen" else "A little friend, anywhere on your screen", Glyphs.HEART) { open(::buddyPage) }
-            nav(it, "Camera punch", "Three cameras, calibrate, or make it bigger", Icons.PUNCHES) { open(::punchPage) }
+            nav(it, tr(R.string.look), tr(R.string.colours_album_art_liquid_glass_refraction), Icons.PALETTE) { open(::lookPage) }
+            nav(it, tr(R.string.motion), tr(R.string.speed_bounciness, prefs.getInt(Prefs.ISLAND_SPEED, 50), prefs.getInt(Prefs.ISLAND_BOUNCE, 50)), Icons.MOTION) { open(::motionPage) }
+            nav(it, tr(R.string.live_events), eventsSummary(), Glyphs.BOLT) { open(::eventsPage) }
+            nav(it, tr(R.string.quick_actions), tr(R.string.double_tap, Actions.label(prefs.getString(Prefs.ACTION_DOUBLE_TAP, Actions.default(Prefs.ACTION_DOUBLE_TAP))!!)), Icons.TOUCH) { open(::actionsPage) }
+            nav(it, tr(R.string.torch), tr(R.string.its_own_button_the_fade_and), Glyphs.TORCH) { open(::torchPage) }
+            nav(it, tr(R.string.shake_actions), shakeLabel(), Icons.SHAKE) { open(::shakePage) }
+            nav(it, tr(R.string.status_icons), picturesLabel(), Glyphs.BATTERY) { open(::picturesPage) }
+            nav(it, tr(R.string.companion), if (prefs.getBoolean(Prefs.BUDDY_ON, false)) tr(R.string.on_your_screen) else tr(R.string.a_little_friend_anywhere_on_your), Glyphs.HEART) { open(::buddyPage) }
+            nav(it, tr(R.string.camera_punch), tr(R.string.three_cameras_calibrate_or_make_it), Icons.PUNCHES) { open(::punchPage) }
         }
-        caption(list, "Screen")
+        caption(list, tr(R.string.screen))
         card(list) {
-            nav(it, "Super wallpaper", if (SuperWallpaperService.videoFile(this).exists()) "Your video, lock to home" else "A live wallpaper from your own video", Icons.IMAGE) { open(::superPage) }
-            nav(it, "Fullscreen AOD (beta)", if (prefs.getBoolean(Prefs.AOD_ENABLED, false)) "On" else "A picture of yours on Always On Display", Glyphs.MOON) { open(::aodPage) }
-            nav(it, "Standby", standbyLabel(), Glyphs.TIMER) { open(::standbyPage) }
-            nav(it, "Unlock animation", unlockLabel(), Icons.LOCK_OPEN) { open(::unlockPage) }
+            nav(it, tr(R.string.super_wallpaper), if (SuperWallpaperService.videoFile(this).exists()) tr(R.string.your_video_lock_to_home) else tr(R.string.a_live_wallpaper_from_your_own), Icons.IMAGE) { open(::superPage) }
+            nav(it, tr(R.string.aod_title), if (prefs.getBoolean(Prefs.AOD_ENABLED, false)) tr(R.string.on) else tr(R.string.a_picture_of_yours_on_always), Glyphs.MOON) { open(::aodPage) }
+            nav(it, tr(R.string.standby), standbyLabel(), Glyphs.TIMER) { open(::standbyPage) }
+            nav(it, tr(R.string.unlock_animation), unlockLabel(), Icons.LOCK_OPEN) { open(::unlockPage) }
         }
-        caption(list, "App")
+        caption(list, tr(R.string.app))
         card(list) {
-            nav(it, "Permissions", "${permissions().size - missing} of ${permissions().size} allowed", Icons.SHIELD) { open(::permissionsPage) }
-            nav(it, "What's new", Changelog.ALL.first().title, Icons.INFO) { open(::changelogPage) }
-            nav(it, "Credits", "The people behind BetterUI Core", Glyphs.HEART) { open(::creditsPage) }
-            nav(it, "Customize app", AppTheme.STYLES.first { s -> s.first == AppTheme.style }.second + " · " + AppTheme.accent.name, Icons.BRUSH) { open(::customizePage) }
+            nav(it, tr(R.string.permissions), tr(R.string.of_allowed, permissions().size - missing, permissions().size), Icons.SHIELD) { open(::permissionsPage) }
+            languageRow(it)
+            nav(it, tr(R.string.whats_new), Changelog.ALL.first().title, Icons.INFO) { open(::changelogPage) }
+            nav(it, tr(R.string.credits), tr(R.string.the_people_behind_betterui_core), Glyphs.HEART) { open(::creditsPage) }
+            nav(it, tr(R.string.customize_app), AppTheme.STYLES.first { s -> s.first == AppTheme.style }.second + " · " + AppTheme.accent.name, Icons.BRUSH) { open(::customizePage) }
         }
         card(list) {
-            nav(it, "About BetterUI Core", "Version ${runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""} · Open source, GPL-3.0 · No root", Icons.INFO) {
+            nav(it, tr(R.string.about_betterui_core), tr(R.string.version_open_source_gpl_3_0, runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""), Icons.INFO) {
                 openLink("https://github.com/noobleguy13-arch/BetterUi")
             }
-            nav(it, "Report a problem", "Opens a bug report on GitHub. Attach the log from Fullscreen AOD > Diagnostics", Icons.BUG) {
+            nav(it, tr(R.string.report_a_problem), tr(R.string.opens_a_bug_report_on_github), Icons.BUG) {
                 openLink("https://github.com/noobleguy13-arch/BetterUi/issues/new")
             }
         }
@@ -358,10 +366,10 @@ class SetupActivity : Activity() {
     private fun changelogPage(): View {
         prefs.edit().putInt(Prefs.CHANGELOG_SEEN, Changelog.LATEST).apply()
         val list = pageList()
-        titleBar(list, "What's new")
+        titleBar(list, tr(R.string.whats_new))
         for (e in Changelog.ALL) {
             tip(list, e.title)
-            for ((name, items) in listOf("New" to e.added, "Better" to e.better, "Fixed" to e.fixed)) {
+            for ((name, items) in listOf(tr(R.string.new_label) to e.added, tr(R.string.better) to e.better, tr(R.string.fixed) to e.fixed)) {
                 if (items.isEmpty()) continue
                 caption(list, name)
                 card(list) { c ->
@@ -371,17 +379,17 @@ class SetupActivity : Activity() {
                 }
             }
         }
-        card(list) { button(it, "Continue") { onBackPressed() } }
+        card(list) { button(it, tr(R.string.continue_label)) { onBackPressed() } }
         followCard(list)
         return scroll(list)
     }
 
     /** Where to find SuleTech, at the bottom of the main page, What's new and Credits. */
     private fun followCard(list: LinearLayout) {
-        caption(list, "Follow SuleTech")
+        caption(list, tr(R.string.follow_suletech))
         card(list) {
             nav(it, "TikTok", "@s23plus_hype2323", Glyphs.NOTE, value = true) { openLink(Links.TIKTOK) }
-            nav(it, "Join Telegram", "t.me/SuleTech23", Icons.SEND, value = true) { openLink(Links.TELEGRAM) }
+            nav(it, tr(R.string.join_telegram), "t.me/SuleTech23", Icons.SEND, value = true) { openLink(Links.TELEGRAM) }
         }
     }
 
@@ -390,17 +398,17 @@ class SetupActivity : Activity() {
     }
 
     private val unlockEffects get() = listOf(
-        Prefs.UNLOCK_NONE to "None",
-        Prefs.UNLOCK_FINGERPRINT to "Fingerprint vortex",
-        Prefs.UNLOCK_FADE to "Fade from dark",
-        Prefs.UNLOCK_IRIS to "Iris from the fingerprint",
-        Prefs.UNLOCK_CURTAIN to "Curtain lift",
-        Prefs.UNLOCK_GLOW to "Glow",
+        Prefs.UNLOCK_NONE to tr(R.string.none),
+        Prefs.UNLOCK_FINGERPRINT to tr(R.string.fingerprint_vortex),
+        Prefs.UNLOCK_FADE to tr(R.string.fade_from_dark),
+        Prefs.UNLOCK_IRIS to tr(R.string.iris_from_the_fingerprint),
+        Prefs.UNLOCK_CURTAIN to tr(R.string.curtain_lift),
+        Prefs.UNLOCK_GLOW to tr(R.string.glow),
     )
 
     private fun unlockLabel(): String {
         val k = prefs.getString(Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE) ?: Prefs.UNLOCK_NONE
-        return if (k == Prefs.UNLOCK_NONE) "Off" else unlockEffects.firstOrNull { it.first == k }?.second ?: ""
+        return if (k == Prefs.UNLOCK_NONE) tr(R.string.off) else unlockEffects.firstOrNull { it.first == k }?.second ?: ""
     }
 
     /**
@@ -409,49 +417,48 @@ class SetupActivity : Activity() {
      */
     private fun unlockPage(): View {
         val list = pageList()
-        titleBar(list, "Unlock animation")
+        titleBar(list, tr(R.string.unlock_animation))
         val k = prefs.getString(Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE) ?: Prefs.UNLOCK_NONE
         card(list) {
-            choice(it, "Effect", Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE, unlockEffects)
+            choice(it, tr(R.string.effect), Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE, unlockEffects)
         }
         if (k != Prefs.UNLOCK_NONE) {
-            caption(list, "Timing")
+            caption(list, tr(R.string.timing))
             card(list) {
                 val base = UnlockEffect.durationOf(k)
                 slider(
-                    it, "Duration", Prefs.UNLOCK_DURATION_PREFIX + k, durationMs(this, k, base).toInt(),
-                    (base / 2).toInt(), (base * 2).toInt(), " ms", "Quicker", "Longer",
+                    it, tr(R.string.duration), Prefs.UNLOCK_DURATION_PREFIX + k, durationMs(this, k, base).toInt(),
+                    (base / 2).toInt(), (base * 2).toInt(), tr(R.string.unit_ms), tr(R.string.quicker), tr(R.string.longer),
                 )
-                choice(it, "Easing", Prefs.UNLOCK_CURVE, UnlockCurve.LINEAR, UnlockCurve.choices)
+                choice(it, tr(R.string.easing), Prefs.UNLOCK_CURVE, UnlockCurve.LINEAR, UnlockCurve.choices)
                 if (prefs.getString(Prefs.UNLOCK_CURVE, UnlockCurve.LINEAR) == UnlockCurve.CUSTOM) {
-                    slider(it, "Start handle, time", Prefs.UNLOCK_CURVE_X1, 25, 0, 100, "%")
-                    slider(it, "Start handle, progress", Prefs.UNLOCK_CURVE_Y1, 10, 0, 100, "%")
-                    slider(it, "End handle, time", Prefs.UNLOCK_CURVE_X2, 25, 0, 100, "%")
-                    slider(it, "End handle, progress", Prefs.UNLOCK_CURVE_Y2, 100, 0, 100, "%")
+                    slider(it, tr(R.string.start_handle_time), Prefs.UNLOCK_CURVE_X1, 25, 0, 100, "%")
+                    slider(it, tr(R.string.start_handle_progress), Prefs.UNLOCK_CURVE_Y1, 10, 0, 100, "%")
+                    slider(it, tr(R.string.end_handle_time), Prefs.UNLOCK_CURVE_X2, 25, 0, 100, "%")
+                    slider(it, tr(R.string.end_handle_progress), Prefs.UNLOCK_CURVE_Y2, 100, 0, 100, "%")
                 }
             }
             tip(
                 list,
-                "Easing bends the effect's own timeline: Ease out rushes the start and lingers at the end, Ease in does the opposite. " +
-                    "Custom is a cubic-bezier curve, like in CSS: two handles, each a time and a progress.",
+                tr(R.string.easing_bends_the_effects_own_timeline),
             )
         }
         if (k == Prefs.UNLOCK_FINGERPRINT) {
-            caption(list, "Look")
+            caption(list, tr(R.string.look))
             card(list) {
-                slider(it, "Intensity", Prefs.UNLOCK_INTENSITY, 100, 25, 200, "%", "Subtle", "Dramatic")
-                slider(it, "Twist amount", Prefs.UNLOCK_TWIST, 100, 0, 300, "%", "No twist", "Tight spiral")
-                slider(it, "Rim light", Prefs.UNLOCK_RIM, 100, 0, 200, "%", "None", "Bright")
-                slider(it, "Halo glow", Prefs.UNLOCK_HALO, 100, 0, 200, "%", "None", "Strong")
-                slider(it, "Swirl streaks", Prefs.UNLOCK_SWIRL, 100, 0, 300, "%", "None", "Bold")
-                slider(it, "Colour fringe", Prefs.UNLOCK_FRINGE, 100, 0, 300, "%", "Clean", "Prism")
-                slider(it, "Glass rim width", Prefs.UNLOCK_BAND, 100, 50, 200, "%", "Thin", "Wide")
-                slider(it, "Bubble size", Prefs.UNLOCK_SIZE, 100, 50, 150, "%", "Small", "Large")
+                slider(it, tr(R.string.intensity), Prefs.UNLOCK_INTENSITY, 100, 25, 200, "%", tr(R.string.subtle), tr(R.string.dramatic))
+                slider(it, tr(R.string.twist_amount), Prefs.UNLOCK_TWIST, 100, 0, 300, "%", tr(R.string.no_twist), tr(R.string.tight_spiral))
+                slider(it, tr(R.string.rim_light), Prefs.UNLOCK_RIM, 100, 0, 200, "%", tr(R.string.none), tr(R.string.bright))
+                slider(it, tr(R.string.halo_glow), Prefs.UNLOCK_HALO, 100, 0, 200, "%", tr(R.string.none), tr(R.string.strong))
+                slider(it, tr(R.string.swirl_streaks), Prefs.UNLOCK_SWIRL, 100, 0, 300, "%", tr(R.string.none), tr(R.string.bold))
+                slider(it, tr(R.string.colour_fringe), Prefs.UNLOCK_FRINGE, 100, 0, 300, "%", tr(R.string.clean), tr(R.string.prism))
+                slider(it, tr(R.string.glass_rim_width), Prefs.UNLOCK_BAND, 100, 50, 200, "%", tr(R.string.thin), tr(R.string.wide))
+                slider(it, tr(R.string.bubble_size), Prefs.UNLOCK_SIZE, 100, 50, 150, "%", tr(R.string.small), tr(R.string.large))
             }
         }
         if (k != Prefs.UNLOCK_NONE) {
             card(list) {
-                button(it, "Reset to default") {
+                button(it, tr(R.string.reset_to_default)) {
                     val e = prefs.edit()
                     listOf(
                         Prefs.UNLOCK_SPEED, Prefs.UNLOCK_CURVE, Prefs.UNLOCK_CURVE_X1, Prefs.UNLOCK_CURVE_Y1,
@@ -468,20 +475,20 @@ class SetupActivity : Activity() {
         }
         if (k == Prefs.UNLOCK_FINGERPRINT || k == Prefs.UNLOCK_IRIS || k == Prefs.UNLOCK_GLOW) {
             card(list) {
-                slider(it, "Fingerprint sensor height", Prefs.UNLOCK_SENSOR_Y, 83, 60, 95, "%", "Higher", "Lower")
+                slider(it, tr(R.string.fingerprint_sensor_height), Prefs.UNLOCK_SENSOR_Y, 83, 60, 95, "%", tr(R.string.higher), tr(R.string.lower))
                 if (k == Prefs.UNLOCK_FINGERPRINT) {
                     switch(
-                        it, "Bubble on touch (experimental)",
-                        "The bubble starts as the finger lands and shrinks away if it doesn't match. Catches that one touch over the sensor; turn off if unlocking gets worse",
+                        it, tr(R.string.bubble_on_touch_experimental),
+                        tr(R.string.the_bubble_starts_as_the_finger),
                         Prefs.UNLOCK_TOUCH_BUBBLE, false,
                     )
                 }
             }
             if (k == Prefs.UNLOCK_FINGERPRINT) {
                 val hasBg = prefs.getLong(Prefs.UNLOCK_BG_VERSION, 0L) != 0L && UnlockEffect.bgFile(this).exists()
-                caption(list, "Wallpaper to twist")
+                caption(list, tr(R.string.wallpaper_to_twist))
                 card(list) {
-                    button(it, if (hasBg) "Change wallpaper picture" else "Choose your wallpaper picture") {
+                    button(it, if (hasBg) tr(R.string.change_wallpaper_picture) else tr(R.string.choose_your_wallpaper_picture)) {
                         val pick = if (Build.VERSION.SDK_INT >= 33) {
                             Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*")
                         } else {
@@ -490,7 +497,7 @@ class SetupActivity : Activity() {
                         runCatching { startActivityForResult(pick, REQUEST_VORTEX_BG) }
                     }
                     if (hasBg) {
-                        button(it, "Remove picture") {
+                        button(it, tr(R.string.remove_picture)) {
                             UnlockEffect.clearBackground(this)
                             show(::unlockPage, 0)
                         }
@@ -498,15 +505,13 @@ class SetupActivity : Activity() {
                 }
                 tip(
                     list,
-                    "Unlocking straight from AOD leaves no time to take a picture of the lock screen. Pick the same picture " +
-                        "your lock screen uses and the vortex always has the real wallpaper to twist. Apps can't read the system wallpaper without extra permissions.",
+                    tr(R.string.unlocking_straight_from_aod_leaves_no),
                 )
             }
         }
         tip(
             list,
-            "The effect plays on top of the phone's own unlock, from the first frame the lock screen starts going away. " +
-                "Needs the accessibility permission. The pictures of your lock screen and home screen that the vortex warps are kept in memory only, never saved.",
+            tr(R.string.the_effect_plays_on_top_of),
         )
         return scroll(list)
     }
@@ -522,55 +527,56 @@ class SetupActivity : Activity() {
             gravity = Gravity.CENTER
         }
         header.addView(IslandPreview(this), LinearLayout.LayoutParams(-1, -2))
-        header.addView(text("Welcome", 32f, 400, Color.WHITE).apply { gravity = Gravity.CENTER })
+        header.addView(text(tr(R.string.welcome), 32f, 400, Color.WHITE).apply { gravity = Gravity.CENTER })
         header.addView(text(CoreUi.VERSION_LABEL, 14f, 400, OneUi.SECONDARY).apply {
             gravity = Gravity.CENTER
             setPadding(0, px(6f), 0, 0)
         })
         list.addView(header, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(20f); bottomMargin = px(24f) })
-        tip(list, "Tap any section for a quick visual guide, or skip straight to the app.")
+        card(list) { languageRow(it) }
+        tip(list, tr(R.string.tap_any_section_for_a_quick))
 
-        expander(list, "Overview", "What BetterUI Core does") { c ->
+        expander(list, tr(R.string.overview), tr(R.string.what_betterui_core_does)) { c ->
             c.addView(FrameLayout(this).apply {
                 addView(IslandPreview(this@SetupActivity), FrameLayout.LayoutParams(-1, -2))
             })
-            step(c, 1, "Dynamic punch", "Your camera hole comes alive: music grows extra punches and a spinning record.")
-            step(c, 2, "Live events", "Calls, timers, charging and screen recording show up around the camera.")
-            step(c, 3, "Super wallpaper and Fullscreen AOD", "Your own live wallpaper, and your picture on Always On Display.")
-            step(c, 4, "No root", "Everything works with normal Android permissions. Open source and never sold.")
+            step(c, 1, tr(R.string.dynamic_punch), tr(R.string.your_camera_hole_comes_alive_music))
+            step(c, 2, tr(R.string.live_events), tr(R.string.calls_timers_charging_and_screen_recording))
+            step(c, 3, tr(R.string.super_wallpaper_and_fullscreen_aod), tr(R.string.your_own_live_wallpaper_and_your))
+            step(c, 4, tr(R.string.no_root), tr(R.string.everything_works_with_normal_android_permissions))
         }
-        expander(list, "How to give permissions", "Four steps, about a minute") { c ->
-            step(c, 1, "Try Accessibility first", "Installed apps, BetterUI Core, tap the switch. Android blocks it with a \"Restricted setting\" message: that's expected. Tap OK. Until you've tried once, the option in step 2 doesn't show.")
-            welcomeButton(c, "Open Accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-            step(c, 2, "Allow restricted settings", "Now open App info, tap the ⋮ menu at the top right, then Allow restricted settings. Apps from outside the Play Store need this once.")
-            welcomeButton(c, "Open App info") {
+        expander(list, tr(R.string.how_to_give_permissions), tr(R.string.four_steps_about_a_minute)) { c ->
+            step(c, 1, tr(R.string.try_accessibility_first), tr(R.string.installed_apps_betterui_core_tap_the))
+            welcomeButton(c, tr(R.string.open_accessibility)) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            step(c, 2, tr(R.string.allow_restricted_settings), tr(R.string.now_open_app_info_tap_the))
+            welcomeButton(c, tr(R.string.open_app_info)) {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
-            step(c, 3, "Accessibility again", "Back to Installed apps, BetterUI Core, turn it on. It works this time. It lets the island draw over the status bar; it doesn't read your screen.")
-            welcomeButton(c, "Open Accessibility") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-            step(c, 4, "Notification access", "Lets the island see music, calls and timers. Find BetterUI Core and turn it on.")
-            welcomeButton(c, "Open notification access") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            step(c, 3, tr(R.string.accessibility_again), tr(R.string.back_to_installed_apps_betterui_core))
+            welcomeButton(c, tr(R.string.open_accessibility)) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            step(c, 4, tr(R.string.notification_access), tr(R.string.lets_the_island_see_music_calls))
+            welcomeButton(c, tr(R.string.open_notification_access)) { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }
-        expander(list, "How to use", "Taps and swipes on the island") { c ->
-            step(c, 1, "Tap the camera", "With music playing, a record drops out. Tap it to play or pause, tap the camera again to put it back.")
-            step(c, 2, "Swipe across the island", "Right for the next song, left for the previous one.")
-            step(c, 3, "Torch and recording", "When something runs, the right punch shows it. For the torch, use BetterUI's own button in the control panel: Torch (fade).")
-            step(c, 4, "Make it yours", "Look, Motion, Live events and Quick actions are on the main page. The big switch at the top turns everything off and back on.")
+        expander(list, tr(R.string.how_to_use), tr(R.string.taps_and_swipes_on_the_island)) { c ->
+            step(c, 1, tr(R.string.tap_the_camera), tr(R.string.with_music_playing_a_record_drops))
+            step(c, 2, tr(R.string.swipe_across_the_island), tr(R.string.right_for_the_next_song_left))
+            step(c, 3, tr(R.string.torch_and_recording), tr(R.string.when_something_runs_the_right_punch))
+            step(c, 4, tr(R.string.make_it_yours), tr(R.string.look_motion_live_events_and_quick))
         }
-        expander(list, "Make it yours", "Style, colour and liquid glass for this app") { c ->
+        expander(list, tr(R.string.make_it_yours), tr(R.string.style_colour_and_liquid_glass_for)) { c ->
             appLookRows(c)
         }
-        expander(list, "Credits", "Who made this") { c ->
-            step(c, 1, "SuleTech", "The whole app, animations and system integrations, with the help of Claude. TikTok @s23plus_hype2323")
-            step(c, 2, "S23_hype", "The liquid glass framework, and beta tester. TikTok @s23_hype55")
-            c.addView(text("Built on Lawnchair and AOSP Launcher3. Open source under GPL-3.0.", 13.5f, 400, OneUi.SECONDARY).apply {
+        expander(list, tr(R.string.credits), tr(R.string.who_made_this)) { c ->
+            step(c, 1, "SuleTech", tr(R.string.the_whole_app_animations_and_system))
+            step(c, 2, "S23_hype", tr(R.string.the_liquid_glass_framework_and_beta))
+            c.addView(text(tr(R.string.built_on_lawnchair_and_aosp_launcher3), 13.5f, 400, OneUi.SECONDARY).apply {
                 setPadding(px(22f), px(4f), px(22f), px(16f))
             })
         }
 
         // Let's go.
         val go = TextView(this).apply {
-            text = "Let's go"
+            text = tr(R.string.lets_go)
             textSize = 18f
             setTextColor(Color.WHITE)
             typeface = Typeface.create(Typeface.DEFAULT, 700, false)
@@ -665,28 +671,28 @@ class SetupActivity : Activity() {
     /** The app's own look: style, colour (and icon), background, liquid glass. */
     private fun customizePage(): View {
         val list = pageList()
-        titleBar(list, "Customize app")
+        titleBar(list, tr(R.string.customize_app))
         list.addView(FrameLayout(this).apply {
             background = AppTheme.card(dp)
             setPadding(0, px(8f), 0, px(8f))
             addView(IslandPreview(this@SetupActivity), FrameLayout.LayoutParams(-1, -2))
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
         card(list) { appLookRows(it) }
-        caption(list, "Background")
+        caption(list, tr(R.string.background))
         card(list) {
             choice(
-                it, "Background", Prefs.APP_BG, AppTheme.BG_SMOKE,
+                it, tr(R.string.background), Prefs.APP_BG, AppTheme.BG_SMOKE,
                 listOf(
-                    AppTheme.BG_SMOKE to "Smoke",
-                    AppTheme.BG_SILK to "Silk, in your colour",
-                    AppTheme.BG_BOKEH to "City bokeh",
-                    AppTheme.BG_NIGHT to "Night",
-                    AppTheme.BG_AURORA to "Aurora",
-                    AppTheme.BG_BLACK to "Black",
-                    AppTheme.BG_PICTURE to "Your picture",
+                    AppTheme.BG_SMOKE to tr(R.string.smoke),
+                    AppTheme.BG_SILK to tr(R.string.silk_in_your_colour),
+                    AppTheme.BG_BOKEH to tr(R.string.city_bokeh),
+                    AppTheme.BG_NIGHT to tr(R.string.night),
+                    AppTheme.BG_AURORA to tr(R.string.aurora),
+                    AppTheme.BG_BLACK to tr(R.string.black),
+                    AppTheme.BG_PICTURE to tr(R.string.your_picture),
                 ),
             )
-            nav(it, "Choose picture", if (AppTheme.hasPicture(this)) "Tap to change" else "Any photo; it is darkened behind the cards") {
+            nav(it, tr(R.string.choose_picture), if (AppTheme.hasPicture(this)) tr(R.string.tap_to_change) else tr(R.string.any_photo_it_is_darkened_behind)) {
                 val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "image/*"
@@ -696,24 +702,24 @@ class SetupActivity : Activity() {
             }
         }
         if (AppTheme.glass) {
-            caption(list, "Liquid glass")
+            caption(list, tr(R.string.liquid_glass))
             card(list) {
-                slider(it, "Refraction", Prefs.APP_REFRACT, 60, 0, 100, "%", "Flat", "Deep")
-                slider(it, "Frost", Prefs.APP_FROST, 40, 0, 100, "%", "Clear", "Frosted")
+                slider(it, tr(R.string.refraction), Prefs.APP_REFRACT, 60, 0, 100, "%", tr(R.string.flat), tr(R.string.deep))
+                slider(it, tr(R.string.frost), Prefs.APP_FROST, 40, 0, 100, "%", tr(R.string.clear), tr(R.string.frosted))
             }
-            tip(list, "The app's glass bends the app's own background, so it never needs screen capture. Screen capture is only for the island, which sits over other apps.")
+            tip(list, tr(R.string.the_apps_glass_bends_the_apps))
         }
-        caption(list, "App icon")
+        caption(list, tr(R.string.app_icon))
         card(list) {
-            switch(it, "Match icon to colour", "Your home screen icon takes the colour you pick", Prefs.APP_ICON_MATCH, true)
+            switch(it, tr(R.string.match_icon_to_colour), tr(R.string.your_home_screen_icon_takes_the), Prefs.APP_ICON_MATCH, true)
         }
-        tip(list, "Changing the icon can take a few seconds. Some launchers, One UI Home among them, remove the home screen shortcut when the icon changes; add it again from the app drawer.")
+        tip(list, tr(R.string.changing_the_icon_can_take_a))
         return scroll(list)
     }
 
     /** Style and colour rows, shared by Customize and the welcome tour. */
     private fun appLookRows(c: LinearLayout) {
-        choice(c, "Style", Prefs.APP_STYLE, AppTheme.STYLE_GLASS, AppTheme.STYLES)
+        choice(c, tr(R.string.style), Prefs.APP_STYLE, AppTheme.STYLE_GLASS, AppTheme.STYLES)
         val box = FrameLayout(this).apply { setPadding(px(14f), px(4f), px(14f), px(10f)) }
         val colors = AppTheme.ACCENTS.map { it.color }.toIntArray()
         box.addView(ColorDots(this, colors, AppTheme.accent.color) { picked ->
@@ -725,10 +731,10 @@ class SetupActivity : Activity() {
 
     private fun aodPage(): View {
         val list = pageList()
-        titleBar(list, "Fullscreen AOD (beta)")
+        titleBar(list, tr(R.string.aod_title))
         val has = AodOverlay.mediaFile(this).exists()
         card(list) {
-            button(it, if (has) "Change picture" else "Choose picture") {
+            button(it, if (has) tr(R.string.change_picture) else tr(R.string.choose_picture)) {
                 // Pictures only: the system doesn't draw new frames during AOD, so videos froze.
                 val pick = if (Build.VERSION.SDK_INT >= 33) {
                     Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*")
@@ -744,45 +750,42 @@ class SetupActivity : Activity() {
             }
             card(list) {
                 choice(
-                    it, "Brightness", Prefs.AOD_LEVEL, Prefs.AOD_MID,
-                    listOf(Prefs.AOD_AUTO to "Auto, from the light sensor", Prefs.AOD_LOW to "Low, for night", Prefs.AOD_MID to "Medium", Prefs.AOD_HIGH to "High, for indoor light"),
+                    it, tr(R.string.brightness), Prefs.AOD_LEVEL, Prefs.AOD_MID,
+                    listOf(Prefs.AOD_AUTO to tr(R.string.auto_from_the_light_sensor), Prefs.AOD_LOW to tr(R.string.low_for_night), Prefs.AOD_MID to tr(R.string.medium), Prefs.AOD_HIGH to tr(R.string.high_for_indoor_light)),
                 )
-                slider(it, "Size", Prefs.AOD_SIZE, 100, 40, 100, "%", "Room for the clock", "Full screen")
-                slider(it, "Fade duration", Prefs.AOD_FADE, 450, 0, 2000, " ms", "Instant", "Slow")
+                slider(it, tr(R.string.size), Prefs.AOD_SIZE, 100, 40, 100, "%", tr(R.string.room_for_the_clock), tr(R.string.full_screen))
+                slider(it, tr(R.string.fade_duration), Prefs.AOD_FADE, 450, 0, 2000, tr(R.string.unit_ms), tr(R.string.instant), tr(R.string.slow))
             }
-            caption(list, "Burn-in care")
+            caption(list, tr(R.string.burn_in_care))
             card(list) {
-                switch(it, "Pixel shift", "Moves the picture a few pixels every minute", Prefs.AOD_SHIFT, true)
-                switch(it, "Timeout", "Take the picture off AOD after a while; off keeps it until you wake the phone", Prefs.AOD_TIMEOUT_ON, false)
-                slider(it, "Turn off after", Prefs.AOD_TIMEOUT, 30, 1, 240, " min", "1 min", "4 h")
+                switch(it, tr(R.string.pixel_shift), tr(R.string.moves_the_picture_a_few_pixels), Prefs.AOD_SHIFT, true)
+                switch(it, tr(R.string.timeout), tr(R.string.take_the_picture_off_aod_after), Prefs.AOD_TIMEOUT_ON, false)
+                slider(it, tr(R.string.turn_off_after), Prefs.AOD_TIMEOUT, 30, 1, 240, tr(R.string.unit_min), tr(R.string.n1_min), tr(R.string.n4_h))
             }
         }
-        caption(list, "Emergency stop")
+        caption(list, tr(R.string.emergency_stop))
         card(list) {
-            button(it, "Stop now") {
+            button(it, tr(R.string.stop_now)) {
                 AodOverlay.emergencyStop(this)
-                android.widget.Toast.makeText(this, "Fullscreen AOD is off", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this, tr(R.string.fullscreen_aod_is_off), android.widget.Toast.LENGTH_SHORT).show()
                 show(::aodPage, 0)
             }
         }
-        caption(list, "Diagnostics (beta)")
+        caption(list, tr(R.string.diagnostics_beta))
         card(list) {
-            button(it, "Copy diagnostic log") {
+            button(it, tr(R.string.copy_diagnostic_log)) {
                 val cm = getSystemService(android.content.ClipboardManager::class.java)
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("BetterUi AOD log", AodLog.text(this).ifEmpty { "(empty)" }))
-                android.widget.Toast.makeText(this, "Log copied. Paste it into your bug report.", android.widget.Toast.LENGTH_SHORT).show()
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("BetterUi AOD log", AodLog.text(this).ifEmpty { tr(R.string.empty) }))
+                android.widget.Toast.makeText(this, tr(R.string.log_copied_paste_it_into_your), android.widget.Toast.LENGTH_SHORT).show()
             }
-            button(it, "Clear log") {
+            button(it, tr(R.string.clear_log)) {
                 AodLog.clear(this)
-                android.widget.Toast.makeText(this, "Log cleared", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this, tr(R.string.log_cleared), android.widget.Toast.LENGTH_SHORT).show()
             }
         }
         tip(
             list,
-            "If the picture ever stays on top of your screen, tap Stop in its notification or Stop now on this page. " +
-                "The picture never takes your touches, and it goes away as soon as the screen turns on. " +
-                "Want motion? Use a super wallpaper: AOD shows its frame and the lock screen plays on from there. " +
-                "A still picture on AOD can burn into an OLED screen over time, so it moves by a few pixels every minute.",
+            tr(R.string.if_the_picture_ever_stays_on),
         )
         return scroll(list)
     }
@@ -790,29 +793,28 @@ class SetupActivity : Activity() {
     private fun picturesLabel(): String {
         val on = StatusSlot.entries.filter { prefs.getBoolean(it.on, false) && StatusOverlay.file(this, it).exists() }
         return when (on.size) {
-            0 -> "Your own pictures over battery, Wi-Fi, data and more"
-            1 -> "Your picture over " + if (on[0].isOther) "one icon" else on[0].title.replaceFirstChar { c -> if (on[0] == StatusSlot.WIFI) c else c.lowercaseChar() }
-            else -> "${on.size} pictures of yours"
+            0 -> tr(R.string.your_own_pictures_over_battery_wi)
+            1 -> if (on[0].isOther) tr(R.string.your_picture_over_one_icon) else tr(R.string.your_picture_over, on[0].title.replaceFirstChar { c -> if (on[0] == StatusSlot.WIFI) c else c.lowercaseChar() })
+            else -> Lang.plural(R.plurals.pictures_of_yours, on.size)
         }
     }
 
     /** One row for each icon; "another one" only offers the next free place. */
     private fun picturesPage(): View {
         val list = pageList()
-        titleBar(list, "Status icons")
+        titleBar(list, tr(R.string.status_icons))
         fun has(s: StatusSlot) = StatusOverlay.file(this, s).exists()
         card(list) {
             for (s in StatusSlot.entries.filter { s -> !s.isOther || has(s) }) {
-                nav(it, s.title, if (!has(s)) "Add a picture" else if (prefs.getBoolean(s.on, false)) "Your picture" else "Off", s.glyph) { open({ picturePage(s) }) }
+                nav(it, s.title, if (!has(s)) tr(R.string.add_a_picture) else if (prefs.getBoolean(s.on, false)) tr(R.string.your_picture) else tr(R.string.off), s.glyph) { open({ picturePage(s) }) }
             }
             StatusSlot.entries.firstOrNull { s -> s.isOther && !has(s) }?.let { s ->
-                button(it, "Add one for another icon") { open({ picturePage(s) }) }
+                button(it, tr(R.string.add_one_for_another_icon)) { open({ picturePage(s) }) }
             }
         }
         tip(
             list,
-            "Each picture has its own place, size, rotation and drain. Android moves the icons when one comes or goes (an alarm, Bluetooth, silent mode), " +
-                "and your pictures can't follow. The battery stays in its corner; the others may need the \"Black\" background or a new place.",
+            tr(R.string.each_picture_has_its_own_place),
         )
         return scroll(list)
     }
@@ -821,32 +823,32 @@ class SetupActivity : Activity() {
         editingPicture = slot
         val battery = slot == StatusSlot.BATTERY
         val list = pageList()
-        titleBar(list, if (battery) "Battery icon" else if (slot.isOther) slot.title else slot.title + " icon")
+        titleBar(list, if (battery) tr(R.string.battery_icon) else if (slot.isOther) slot.title else tr(R.string.icon, slot.title))
         val has = StatusOverlay.file(this, slot).exists()
         val hasCharging = battery && StatusOverlay.file(this, slot, true).exists()
         fun overlay() = IslandAccessibilityService.instance?.pictures?.get(slot)
         card(list) {
             if (!isAccessibilityEnabled()) {
-                nav(it, "Turn on Accessibility first", "Your picture can't show without it") { open(::permissionsPage) }
+                nav(it, tr(R.string.turn_on_accessibility_first), tr(R.string.your_picture_cant_show_without_it)) { open(::permissionsPage) }
             }
-            if (has) switch(it, "Show my picture", if (slot.isOther) "Over an icon in the status bar" else "Covers the ${if (battery) "battery" else slot.title} icon in the status bar", slot.on, false)
-            nav(it, "Picture", if (has) "Tap to change it" else "Choose one. PNGs with a transparent background work best") { pickPicture(REQUEST_PICTURE + slot.ordinal) }
-            if (has && slot.isSignal) switch(it, "Only while connected", "Android hides its icon without a connection, so your picture goes too", slot.connected, true)
+            if (has) switch(it, tr(R.string.show_my_picture), if (slot.isOther) tr(R.string.over_an_icon_in_the_status) else if (battery) tr(R.string.covers_the_battery_icon_in_the) else tr(R.string.covers_the_icon_in_the_status, slot.title), slot.on, false)
+            nav(it, tr(R.string.picture), if (has) tr(R.string.tap_to_change_it) else tr(R.string.choose_one_pngs_with_a_transparent)) { pickPicture(REQUEST_PICTURE + slot.ordinal) }
+            if (has && slot.isSignal) switch(it, tr(R.string.only_while_connected), tr(R.string.android_hides_its_icon_without_a), slot.connected, true)
             if (battery && has) {
-                nav(it, "While charging", if (hasCharging) "Its own picture. Tap to change it" else "The same picture. Tap to choose another") { pickPicture(REQUEST_BATTERY_CHARGING) }
+                nav(it, tr(R.string.while_charging), if (hasCharging) tr(R.string.its_own_picture_tap_to_change) else tr(R.string.the_same_picture_tap_to_choose)) { pickPicture(REQUEST_BATTERY_CHARGING) }
             }
         }
         if (has) {
-            caption(list, "Position")
+            caption(list, tr(R.string.position))
             card(list) {
-                val pad = MovePad(this, "Drag here to move your picture")
+                val pad = MovePad(this, tr(R.string.drag_here_to_move_your_picture))
                 it.addView(pad, LinearLayout.LayoutParams(-1, px(150f)).apply { setMargins(px(14f), px(10f), px(14f), px(6f)) })
-                val across = slider(it, "Left and right", slot.placeX, slot.x, 0, resources.configuration.screenWidthDp, " dp", "Right edge", "Left edge")
-                val down = slider(it, "Up and down", slot.placeY, 0, -24, 60, " dp", "Up", "Down")
-                slider(it, "Size", slot.size, 18, 8, 48, " dp", "Small", "Big")
-                val turn = slider(it, "Rotate", slot.turn, 0, -180, 180, "°", "Left", "Right")
-                button(it, "Turn a quarter") { turn.set(if (turn.value >= 180) -90 else (turn.value + 90).let { d -> if (d > 180) d - 360 else d }) }
-                button(it, "Reset position and rotation") {
+                val across = slider(it, tr(R.string.left_and_right), slot.placeX, slot.x, 0, resources.configuration.screenWidthDp, tr(R.string.unit_dp), tr(R.string.right_edge), tr(R.string.left_edge))
+                val down = slider(it, tr(R.string.up_and_down), slot.placeY, 0, -24, 60, tr(R.string.unit_dp), tr(R.string.up), tr(R.string.down))
+                slider(it, tr(R.string.size), slot.size, 18, 8, 48, tr(R.string.unit_dp), tr(R.string.small), tr(R.string.big))
+                val turn = slider(it, tr(R.string.rotate), slot.turn, 0, -180, 180, "°", tr(R.string.left), tr(R.string.right))
+                button(it, tr(R.string.turn_a_quarter)) { turn.set(if (turn.value >= 180) -90 else (turn.value + 90).let { d -> if (d > 180) d - 360 else d }) }
+                button(it, tr(R.string.reset_position_and_rotation)) {
                     turn.set(0)
                     across.set(slot.x)
                     down.set(0)
@@ -870,29 +872,29 @@ class SetupActivity : Activity() {
                 }
             }
             card(list) {
-                if (slot.isSignal) switch(it, "Drain with the signal", "The picture empties as the signal gets weaker", slot.drain, false) { on -> if (on) overlay()?.playDrain() }
-                else switch(it, "Drain with the battery", "The picture empties as the battery goes down", slot.drain, false) { on -> if (on) overlay()?.playDrain() }
+                if (slot.isSignal) switch(it, tr(R.string.drain_with_the_signal), tr(R.string.the_picture_empties_as_the_signal), slot.drain, false) { on -> if (on) overlay()?.playDrain() }
+                else switch(it, tr(R.string.drain_with_the_battery), tr(R.string.the_picture_empties_as_the_battery), slot.drain, false) { on -> if (on) overlay()?.playDrain() }
                 if (prefs.getBoolean(slot.drain, false)) {
                     choice(
-                        it, "Direction", slot.from, Prefs.BATTERY_FROM_TOP,
+                        it, tr(R.string.direction), slot.from, Prefs.BATTERY_FROM_TOP,
                         listOf(
-                            Prefs.BATTERY_FROM_TOP to "Empties from the top down",
-                            Prefs.BATTERY_FROM_BOTTOM to "Empties from the bottom up",
-                            Prefs.BATTERY_FROM_RIGHT to "Empties from right to left",
-                            Prefs.BATTERY_FROM_LEFT to "Empties from left to right",
+                            Prefs.BATTERY_FROM_TOP to tr(R.string.empties_from_the_top_down),
+                            Prefs.BATTERY_FROM_BOTTOM to tr(R.string.empties_from_the_bottom_up),
+                            Prefs.BATTERY_FROM_RIGHT to tr(R.string.empties_from_right_to_left),
+                            Prefs.BATTERY_FROM_LEFT to tr(R.string.empties_from_left_to_right),
                         ),
                     ) { overlay()?.playDrain() }
-                    button(it, "Show me") { overlay()?.playDrain() }
+                    button(it, tr(R.string.show_me)) { overlay()?.playDrain() }
                 }
                 choice(
-                    it, "Behind the picture", slot.back, Prefs.BATTERY_BACK_NONE,
-                    listOf(Prefs.BATTERY_BACK_NONE to "Nothing", Prefs.BATTERY_BACK_BLACK to "Black", Prefs.BATTERY_BACK_WHITE to "White"),
+                    it, tr(R.string.behind_the_picture), slot.back, Prefs.BATTERY_BACK_NONE,
+                    listOf(Prefs.BATTERY_BACK_NONE to tr(R.string.nothing), Prefs.BATTERY_BACK_BLACK to tr(R.string.black), Prefs.BATTERY_BACK_WHITE to tr(R.string.white)),
                 )
-                if (hasCharging) button(it, "Remove the charging picture") {
+                if (hasCharging) button(it, tr(R.string.remove_the_charging_picture)) {
                     StatusOverlay.clear(this, slot, true)
                     refreshPage()
                 }
-                button(it, "Remove this picture") {
+                button(it, tr(R.string.remove_this_picture)) {
                     prefs.edit().putBoolean(slot.on, false).apply()
                     StatusOverlay.clear(this, slot, false)
                     refreshPage()
@@ -901,24 +903,23 @@ class SetupActivity : Activity() {
         }
         tip(
             list,
-            "Android doesn't let an app change the status bar icons, so your picture sits on top. " +
-                "Where a picture is see-through, the icon shows behind it. It hides in landscape, but stays in upright full-screen apps: Android doesn't tell it when the status bar goes away.",
+            tr(R.string.android_doesnt_let_an_app_change),
         )
         return scroll(list)
     }
 
     private fun buddyPage(): View {
         val list = pageList()
-        titleBar(list, "Companion")
+        titleBar(list, tr(R.string.companion))
         val on = prefs.getBoolean(Prefs.BUDDY_ON, false)
         val who = Buddy.who(prefs)
         card(list) {
             if (!isAccessibilityEnabled()) {
-                nav(it, "Turn on Accessibility first", "Your companion can't show without it") { open(::permissionsPage) }
+                nav(it, tr(R.string.turn_on_accessibility_first), tr(R.string.your_companion_cant_show_without_it)) { open(::permissionsPage) }
             }
-            switch(it, "Companion", "A little friend on your screen. It hops while the phone charges and naps when the battery is low", Prefs.BUDDY_ON, false) { }
+            switch(it, tr(R.string.companion), tr(R.string.a_little_friend_on_your_screen), Prefs.BUDDY_ON, false) { }
         }
-        caption(list, "Who")
+        caption(list, tr(R.string.who))
         card(list) {
             it.addView(
                 BuddyPicker(this, prefs) { pick ->
@@ -927,20 +928,20 @@ class SetupActivity : Activity() {
                 },
                 LinearLayout.LayoutParams(-1, px(128f)),
             )
-            nav(it, "Your own picture", if (who == Buddy.PICTURE) "In use. Tap to change it" else "Use a sticker, a pet or a character of yours") { pickPicture(REQUEST_BUDDY) }
+            nav(it, tr(R.string.your_own_picture), if (who == Buddy.PICTURE) tr(R.string.in_use_tap_to_change_it) else tr(R.string.use_a_sticker_a_pet_or)) { pickPicture(REQUEST_BUDDY) }
             if (who != Buddy.PICTURE) colors(it, Prefs.BUDDY_COLOR, Buddy.COLORS[0], Buddy.COLORS)
         }
         if (on) {
-            caption(list, "Position")
+            caption(list, tr(R.string.position))
             card(list) {
-                val pad = MovePad(this, "Drag here to move your companion", 1.6f)
+                val pad = MovePad(this, tr(R.string.drag_here_to_move_your_companion), 1.6f)
                 it.addView(pad, LinearLayout.LayoutParams(-1, px(190f)).apply { setMargins(px(14f), px(10f), px(14f), px(6f)) })
                 val screen = Buddy.screenDp(this)
-                val across = slider(it, "Left and right", Prefs.BUDDY_X, Buddy.X, 0, screen.first, " dp", "Left edge", "Right edge")
-                val down = slider(it, "Up and down", Prefs.BUDDY_Y, Buddy.Y, 0, screen.second, " dp", "Top", "Bottom")
-                slider(it, "Size", Prefs.BUDDY_SIZE, Buddy.SIZE, 16, 160, " dp", "Small", "Big")
-                val turn = slider(it, "Rotate", Prefs.BUDDY_TURN, 0, -180, 180, "°", "Left", "Right")
-                button(it, "Reset position and rotation") {
+                val across = slider(it, tr(R.string.left_and_right), Prefs.BUDDY_X, Buddy.X, 0, screen.first, tr(R.string.unit_dp), tr(R.string.left_edge), tr(R.string.right_edge))
+                val down = slider(it, tr(R.string.up_and_down), Prefs.BUDDY_Y, Buddy.Y, 0, screen.second, tr(R.string.unit_dp), tr(R.string.top), tr(R.string.bottom))
+                slider(it, tr(R.string.size), Prefs.BUDDY_SIZE, Buddy.SIZE, 16, 160, tr(R.string.unit_dp), tr(R.string.small), tr(R.string.big))
+                val turn = slider(it, tr(R.string.rotate), Prefs.BUDDY_TURN, 0, -180, 180, "°", tr(R.string.left), tr(R.string.right))
+                button(it, tr(R.string.reset_position_and_rotation)) {
                     across.set(Buddy.X)
                     down.set(Buddy.Y)
                     turn.set(0)
@@ -963,12 +964,12 @@ class SetupActivity : Activity() {
                 }
             }
             card(list) {
-                switch(it, "Moves", "Blinks, looks around and hops now and then. Off keeps it still", Prefs.BUDDY_MOVES, true)
+                switch(it, tr(R.string.moves), tr(R.string.blinks_looks_around_and_hops_now), Prefs.BUDDY_MOVES, true)
             }
         }
         tip(
             list,
-            "Touches go straight through your companion, so it never blocks a button. It hides in landscape, on Always On Display and in standby, but stays in upright full-screen apps.",
+            tr(R.string.touches_go_straight_through_your_companion),
         )
         return scroll(list)
     }
@@ -983,14 +984,14 @@ class SetupActivity : Activity() {
     }
 
     private fun standbyLabel() = when {
-        !prefs.getBoolean(Prefs.STANDBY_ON, false) -> "A clock with a calendar or widget, for the bedside or desk"
+        !prefs.getBoolean(Prefs.STANDBY_ON, false) -> tr(R.string.a_clock_with_a_calendar_or)
         else -> standbyWhen.first { it.first == (prefs.getString(Prefs.STANDBY_WHEN, null) ?: Prefs.STANDBY_WHEN_DEFAULT) }.second
     }
 
     private val standbyWhen get() = listOf(
-        Prefs.STANDBY_TILT to "When tilted on its side",
-        Prefs.STANDBY_BOTH to "When tilted and charging",
-        Prefs.STANDBY_CHARGING to "Whenever it charges",
+        Prefs.STANDBY_TILT to tr(R.string.when_tilted_on_its_side),
+        Prefs.STANDBY_BOTH to tr(R.string.when_tilted_and_charging),
+        Prefs.STANDBY_CHARGING to tr(R.string.whenever_it_charges),
     )
 
     private fun widgetName(): String? {
@@ -1000,66 +1001,63 @@ class SetupActivity : Activity() {
 
     private fun standbyPage(): View {
         val list = pageList()
-        titleBar(list, "Standby")
+        titleBar(list, tr(R.string.standby))
         card(list) {
-            switch(it, "Standby", "A dim clock takes over from Always On Display and covers the normal clock. Tap it to close", Prefs.STANDBY_ON, false)
-            choice(it, "Show it", Prefs.STANDBY_WHEN, Prefs.STANDBY_WHEN_DEFAULT, standbyWhen)
+            switch(it, tr(R.string.standby), tr(R.string.a_dim_clock_takes_over_from), Prefs.STANDBY_ON, false)
+            choice(it, tr(R.string.show_it), Prefs.STANDBY_WHEN, Prefs.STANDBY_WHEN_DEFAULT, standbyWhen)
             if (prefs.getString(Prefs.STANDBY_WHEN, Prefs.STANDBY_WHEN_DEFAULT) == Prefs.STANDBY_TILT) {
-                slider(it, "On battery, turn off after", Prefs.STANDBY_BATTERY_MIN, 10, 1, 120, " min")
+                slider(it, tr(R.string.on_battery_turn_off_after), Prefs.STANDBY_BATTERY_MIN, 10, 1, 120, tr(R.string.unit_min))
             }
         }
-        caption(list, "Drag the parts to move them")
+        caption(list, tr(R.string.drag_the_parts_to_move_them))
         list.addView(StandbyPreview(this, prefs), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(12f) })
         card(list) {
-            button(it, "Try it full screen") { startActivity(Intent(this, StandbyActivity::class.java).putExtra(StandbyActivity.EXTRA_PREVIEW, true)) }
-            button(it, "Reset positions") {
+            button(it, tr(R.string.try_it_full_screen)) { startActivity(Intent(this, StandbyActivity::class.java).putExtra(StandbyActivity.EXTRA_PREVIEW, true)) }
+            button(it, tr(R.string.reset_positions)) {
                 prefs.edit().remove(Prefs.STANDBY_CLOCK_X).remove(Prefs.STANDBY_CLOCK_Y).remove(Prefs.STANDBY_SIDE_X).remove(Prefs.STANDBY_SIDE_Y).apply()
             }
         }
-        caption(list, "Clock")
+        caption(list, tr(R.string.clock))
         card(list) {
-            choice(it, "Font", Prefs.STANDBY_FONT, "", StandbyLook.FONTS)
-            slider(it, "Thickness", Prefs.STANDBY_WEIGHT, 500, 100, 900, "", "Thin", "Bold")
-            slider(it, "Size", Prefs.STANDBY_CLOCK_SIZE, 100, 40, 100, "%", "Small", "Big")
+            choice(it, tr(R.string.font), Prefs.STANDBY_FONT, "", StandbyLook.FONTS)
+            slider(it, tr(R.string.thickness), Prefs.STANDBY_WEIGHT, 500, 100, 900, "", tr(R.string.thin), tr(R.string.font_bold))
+            slider(it, tr(R.string.size), Prefs.STANDBY_CLOCK_SIZE, 100, 40, 100, "%", tr(R.string.small), tr(R.string.big))
             colors(it, Prefs.STANDBY_CLOCK_COLOR, StandbyLook.CLOCK_COLOR, StandbyLook.colors(StandbyLook.CLOCK_COLOR))
         }
-        caption(list, "Text")
+        caption(list, tr(R.string.text))
         card(list) {
-            switch(it, "Date", null, Prefs.STANDBY_DATE, true)
-            switch(it, "Battery", null, Prefs.STANDBY_BATTERY, true)
-            switch(it, "Next alarm", null, Prefs.STANDBY_ALARM, true)
-            nav(it, "Your own text", prefs.getString(Prefs.STANDBY_NOTE, "").orEmpty().ifEmpty { "None" }) { editNote() }
-            slider(it, "Size", Prefs.STANDBY_TEXT_SIZE, 100, 60, 180, "%", "Small", "Big")
+            switch(it, tr(R.string.date), null, Prefs.STANDBY_DATE, true)
+            switch(it, tr(R.string.battery), null, Prefs.STANDBY_BATTERY, true)
+            switch(it, tr(R.string.next_alarm), null, Prefs.STANDBY_ALARM, true)
+            nav(it, tr(R.string.your_own_text), prefs.getString(Prefs.STANDBY_NOTE, "").orEmpty().ifEmpty { tr(R.string.none) }) { editNote() }
+            slider(it, tr(R.string.size), Prefs.STANDBY_TEXT_SIZE, 100, 60, 180, "%", tr(R.string.small), tr(R.string.big))
             colors(it, Prefs.STANDBY_TEXT_COLOR, OneUi.SUMMARY, StandbyLook.colors(OneUi.SUMMARY))
         }
-        caption(list, "Beside the clock")
+        caption(list, tr(R.string.beside_the_clock))
         card(list) {
             val side = prefs.getString(Prefs.STANDBY_SIDE, Prefs.STANDBY_CALENDAR)
             choice(
-                it, "Show", Prefs.STANDBY_SIDE, Prefs.STANDBY_CALENDAR,
-                listOf(Prefs.STANDBY_CALENDAR to "Calendar", Prefs.STANDBY_WIDGET to "A widget of yours", Prefs.STANDBY_NOTHING to "Nothing, only the clock"),
+                it, tr(R.string.show), Prefs.STANDBY_SIDE, Prefs.STANDBY_CALENDAR,
+                listOf(Prefs.STANDBY_CALENDAR to tr(R.string.calendar), Prefs.STANDBY_WIDGET to tr(R.string.a_widget_of_yours), Prefs.STANDBY_NOTHING to tr(R.string.nothing_only_the_clock)),
             )
-            if (side == Prefs.STANDBY_WIDGET) nav(it, "Widget", widgetName() ?: "None yet. Tap to choose one") { pickWidget() }
-            if (side != Prefs.STANDBY_NOTHING) switch(it, "Clock on the right", null, Prefs.STANDBY_SWAP, false)
-            if (side == Prefs.STANDBY_CALENDAR) slider(it, "Calendar size", Prefs.STANDBY_MONTH_SIZE, 100, 50, 100, "%", "Small", "Big")
+            if (side == Prefs.STANDBY_WIDGET) nav(it, tr(R.string.widget), widgetName() ?: tr(R.string.none_yet_tap_to_choose_one)) { pickWidget() }
+            if (side != Prefs.STANDBY_NOTHING) switch(it, tr(R.string.clock_on_the_right), null, Prefs.STANDBY_SWAP, false)
+            if (side == Prefs.STANDBY_CALENDAR) slider(it, tr(R.string.calendar_size), Prefs.STANDBY_MONTH_SIZE, 100, 50, 100, "%", tr(R.string.small), tr(R.string.big))
         }
         if (prefs.getString(Prefs.STANDBY_SIDE, Prefs.STANDBY_CALENDAR) == Prefs.STANDBY_CALENDAR) {
-            caption(list, "Calendar text colour")
+            caption(list, tr(R.string.calendar_text_colour))
             card(list) { colors(it, Prefs.STANDBY_MONTH_COLOR, Color.WHITE, StandbyLook.colors(Color.WHITE)) }
-            caption(list, "Today's colour")
+            caption(list, tr(R.string.todays_colour))
             card(list) { colors(it, Prefs.STANDBY_TODAY_COLOR, OneUi.BLUE, StandbyLook.colors(OneUi.BLUE)) }
         }
-        caption(list, "Screen care")
+        caption(list, tr(R.string.screen_care))
         card(list) {
-            switch(it, "Pixel shift", "Moves everything a few pixels each minute, so the clock doesn't burn into the screen", Prefs.STANDBY_SHIFT, true) { }
-            if (prefs.getBoolean(Prefs.STANDBY_SHIFT, true)) slider(it, "How far", Prefs.STANDBY_SHIFT_RANGE, PixelShift.RANGE, 2, PixelShift.MAX, " dp", "Barely", "More")
+            switch(it, tr(R.string.pixel_shift), tr(R.string.moves_everything_a_few_pixels_each), Prefs.STANDBY_SHIFT, true) { }
+            if (prefs.getBoolean(Prefs.STANDBY_SHIFT, true)) slider(it, tr(R.string.how_far), Prefs.STANDBY_SHIFT_RANGE, PixelShift.RANGE, 2, PixelShift.MAX, tr(R.string.unit_dp), tr(R.string.barely), tr(R.string.more))
         }
         tip(
             list,
-            "Stand the phone on its side with the screen off and standby comes up by itself in a few seconds. It stays on the lock screen " +
-                "at the lowest brightness, so the clock keeps running, and goes away when you pick the phone up. " +
-                "Watching for the tilt uses some battery; \"When tilted and charging\" uses none off the charger. " +
-                "The power button sends it away until you tilt the phone again.",
+            tr(R.string.stand_the_phone_on_its_side),
         )
         return scroll(list)
     }
@@ -1076,13 +1074,13 @@ class SetupActivity : Activity() {
             addView(field)
         }
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Your own text")
+            .setTitle(tr(R.string.your_own_text))
             .setView(box)
-            .setPositiveButton("Save") { _, _ ->
+            .setPositiveButton(tr(R.string.save)) { _, _ ->
                 prefs.edit().putString(Prefs.STANDBY_NOTE, field.text.toString().trim()).apply()
                 show(stack[stack.size - 1], 0)
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(tr(R.string.cancel), null)
             .show()
     }
 
@@ -1098,7 +1096,7 @@ class SetupActivity : Activity() {
         runCatching { startActivityForResult(i, REQUEST_WIDGET) }.onFailure {
             widgetHost.deleteAppWidgetId(pendingWidget)
             pendingWidget = 0
-            android.widget.Toast.makeText(this, "This phone has no widget picker for apps", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(this, tr(R.string.this_phone_has_no_widget_picker), android.widget.Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1126,30 +1124,30 @@ class SetupActivity : Activity() {
 
     private fun superPage(): View {
         val list = pageList()
-        titleBar(list, "Super wallpaper")
+        titleBar(list, tr(R.string.super_wallpaper))
         val has = SuperWallpaperService.videoFile(this).exists()
         card(list) {
-            button(it, if (has) "Change video" else "Choose video") {
+            button(it, if (has) tr(R.string.change_video) else tr(R.string.choose_video)) {
                 val pick = Intent(Intent.ACTION_GET_CONTENT).setType("video/*")
                 runCatching { startActivityForResult(pick, REQUEST_SUPER_VIDEO) }
             }
         }
         if (has) {
             card(list) {
-                slider(it, "AOD frame", Prefs.SUPER_AOD, 15, 0, 60, "%", "First frame", "Later")
-                slider(it, "Unlock point", Prefs.SUPER_SPLIT, 50, 5, 95, "%", "Early", "Late")
-                switch(it, "Keep playing on the home screen", "The part after the unlock point loops; off holds its last frame", Prefs.SUPER_LOOP, true)
+                slider(it, tr(R.string.aod_frame), Prefs.SUPER_AOD, 15, 0, 60, "%", tr(R.string.first_frame), tr(R.string.later))
+                slider(it, tr(R.string.unlock_point), Prefs.SUPER_SPLIT, 50, 5, 95, "%", tr(R.string.early), tr(R.string.late))
+                switch(it, tr(R.string.keep_playing_on_the_home_screen), tr(R.string.the_part_after_the_unlock_point), Prefs.SUPER_LOOP, true)
             }
             card(list) {
-                button(it, if (SuperWallpaperService.linkedToAod(this)) "Playing on AOD too" else "Use on AOD too") {
+                button(it, if (SuperWallpaperService.linkedToAod(this)) tr(R.string.playing_on_aod_too) else tr(R.string.use_on_aod_too)) {
                     Thread {
                         val ok = SuperWallpaperService.linkAod(this)
                         runOnUiThread {
-                            android.widget.Toast.makeText(this, if (ok) "AOD now starts this wallpaper" else "Couldn't read the video", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(this, if (ok) tr(R.string.aod_now_starts_this_wallpaper) else tr(R.string.couldnt_read_the_video), android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }.start()
                 }
-                button(it, "Set as wallpaper") {
+                button(it, tr(R.string.set_as_wallpaper)) {
                     val set = Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
                         android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
                         android.content.ComponentName(this, SuperWallpaperService::class.java),
@@ -1166,10 +1164,10 @@ class SetupActivity : Activity() {
         }.getOrDefault(emptyList())
             .filter { it.serviceInfo.packageName != packageName }
             .sortedBy { it.loadLabel(packageManager).toString().lowercase() }
-        caption(list, "Installed live wallpapers and ports")
+        caption(list, tr(R.string.installed_live_wallpapers_and_ports))
         card(list) { c ->
             if (ports.isEmpty()) {
-                nav(c, "None found", "Install a super wallpaper port and it shows up here") {}
+                nav(c, tr(R.string.none_found), tr(R.string.install_a_super_wallpaper_port_and)) {}
             }
             ports.forEach { r ->
                 val si = r.serviceInfo
@@ -1181,7 +1179,7 @@ class SetupActivity : Activity() {
                         runOnUiThread {
                             android.widget.Toast.makeText(
                                 this,
-                                if (linked) "AOD set from this wallpaper" else "This port has no AOD picture of its own; choose one under Fullscreen AOD",
+                                if (linked) tr(R.string.aod_set_from_this_wallpaper) else tr(R.string.this_port_has_no_aod_picture),
                                 android.widget.Toast.LENGTH_LONG,
                             ).show()
                         }
@@ -1196,9 +1194,7 @@ class SetupActivity : Activity() {
         }
         tip(
             list,
-            "AOD shows one frame of the video (the AOD frame slider picks it). Turn the screen on and the lock screen carries on from that frame to the unlock point. Unlock and it plays on into the home screen, so AOD, lock and home are one motion. " +
-                "The unlock effect plays on top of the system's own unlock animation. " +
-                "When you set it, choose Home and lock screens. The video stays on your phone; nothing is uploaded. Ports are their own apps: BetterUi lists and applies them, it doesn't ship any.",
+            tr(R.string.aod_shows_one_frame_of_the),
         )
         return scroll(list)
     }
@@ -1222,7 +1218,7 @@ class SetupActivity : Activity() {
                         if (picture != null) prefs.edit().putBoolean(picture.on, true).apply()
                         if (requestCode == REQUEST_BUDDY) prefs.edit().putBoolean(Prefs.BUDDY_ON, true).putString(Prefs.BUDDY_WHO, Buddy.PICTURE).apply()
                     } else {
-                        android.widget.Toast.makeText(this, "Couldn't use that picture", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(this, tr(R.string.couldnt_use_that_picture), android.widget.Toast.LENGTH_SHORT).show()
                     }
                     if (stack.isNotEmpty()) show(stack[stack.size - 1], 0)
                 }
@@ -1233,7 +1229,7 @@ class SetupActivity : Activity() {
             Thread {
                 val ok = UnlockEffect.importBackground(this, uri)
                 runOnUiThread {
-                    if (!ok) android.widget.Toast.makeText(this, "Couldn't use that picture", android.widget.Toast.LENGTH_SHORT).show()
+                    if (!ok) android.widget.Toast.makeText(this, tr(R.string.couldnt_use_that_picture), android.widget.Toast.LENGTH_SHORT).show()
                     if (stack.isNotEmpty()) show(stack[stack.size - 1], 0)
                 }
             }.start()
@@ -1248,7 +1244,7 @@ class SetupActivity : Activity() {
                         // Same value as before still needs the new picture shown.
                         backdrop.reload()
                     } else {
-                        android.widget.Toast.makeText(this, "Couldn't use that picture", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(this, tr(R.string.couldnt_use_that_picture), android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
             }.start()
@@ -1259,7 +1255,7 @@ class SetupActivity : Activity() {
                 val r = SuperWallpaperService.importVideo(this, uri)
                 runOnUiThread {
                     if (r == SafeImport.Result.OK) show(::superPage, 0)
-                    else android.widget.Toast.makeText(this, SafeImport.message(r, "video"), android.widget.Toast.LENGTH_LONG).show()
+                    else android.widget.Toast.makeText(this, SafeImport.message(r), android.widget.Toast.LENGTH_LONG).show()
                 }
             }.start()
             return
@@ -1279,7 +1275,7 @@ class SetupActivity : Activity() {
                     }
                     show(::aodPage, 0)
                 } else {
-                    android.widget.Toast.makeText(this, "Couldn't use that file", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(this, tr(R.string.couldnt_use_that_file), android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }.start()
@@ -1287,62 +1283,64 @@ class SetupActivity : Activity() {
 
     private fun lookPage(): View {
         val list = pageList()
-        titleBar(list, "Look")
+        titleBar(list, tr(R.string.look))
         previewCard(list)
-        caption(list, "Island colour")
+        caption(list, tr(R.string.island_colour))
         card(list) {
             colors(it, Prefs.ISLAND_COLOR, Color.BLACK, intArrayOf(Color.BLACK, 0xFF1C1C1E.toInt(), 0xFF0B1A33.toInt(), 0xFF2A0F1C.toInt(), 0xFF0E2416.toInt(), 0xFF2B2B2B.toInt()))
         }
-        caption(list, "Accent colour")
+        caption(list, tr(R.string.accent_colour))
         card(list) {
-            switch(it, "Album art colours", "The player takes the colours of the cover. Off, it uses the colour below", Prefs.ART_THEME, true)
+            switch(it, tr(R.string.album_art_colours), tr(R.string.the_player_takes_the_colours_of_2), Prefs.ART_THEME, true)
             colors(it, Prefs.ISLAND_ACCENT, Color.WHITE, intArrayOf(Color.WHITE, 0xFF3E7BF6.toInt(), 0xFF34C759.toInt(), 0xFFFF9F0A.toInt(), 0xFFFF375F.toInt(), 0xFFBF5AF2.toInt()))
         }
         card(list) {
-            switch(it, "Show album art", "On the side punch, the record and the pill", Prefs.SHOW_ART, true)
-            slider(it, "Record size", Prefs.RECORD_SIZE, 100, 70, 140, "%")
+            switch(it, tr(R.string.show_album_art), tr(R.string.on_the_side_punch_the_record), Prefs.SHOW_ART, true)
+            slider(it, tr(R.string.record_size), Prefs.RECORD_SIZE, 100, 70, 140, "%")
         }
-        caption(list, "Open island design")
+        caption(list, tr(R.string.open_island_design))
         card(list) {
-            switch(it, "Liquid glass player", "The open island shows the screen behind it, frosted and bent at the edges", Prefs.ISLAND_GLASS, true) { on ->
+            switch(it, tr(R.string.liquid_glass_player), tr(R.string.the_open_island_shows_the_screen), Prefs.ISLAND_GLASS, true) { on ->
                 // Glass needs the capture, and the capture is only there for the glass.
                 if (!on && CaptureHub.running) CaptureService.stop(this)
                 if (on && !CaptureHub.running) startGlass()
             }
             if (prefs.getBoolean(Prefs.ISLAND_GLASS, true)) {
                 choice(
-                    it, "Glass on", Prefs.ISLAND_GLASS_WHERE, Prefs.GLASS_OPEN,
-                    listOf(Prefs.GLASS_OPEN to "The open island", Prefs.GLASS_ALWAYS to "Also the small pill: black over the camera, glass towards the sides"),
+                    it, tr(R.string.glass_on), Prefs.ISLAND_GLASS_WHERE, Prefs.GLASS_OPEN,
+                    listOf(Prefs.GLASS_OPEN to tr(R.string.the_open_island), Prefs.GLASS_ALWAYS to tr(R.string.also_the_small_pill_black_over)),
                 )
                 choice(
-                    it, "Live glass refresh rate", Prefs.GLASS_FPS, "60",
-                    listOf("60" to "60 fps (saves battery)", "90" to "90 fps", "120" to "120 fps (needs the screen at 120 Hz)"),
+                    it, tr(R.string.live_glass_refresh_rate), Prefs.GLASS_FPS, "60",
+                    listOf("60" to tr(R.string.n60_fps_saves_battery), "90" to tr(R.string.n90_fps), "120" to tr(R.string.n120_fps_needs_the_screen_at)),
                 )
                 captureButton(it)
-                nav(it, "Glass style", "Blur, refraction, reflection, rim and shadow") { open(::glassStylePage) }
+                nav(it, tr(R.string.glass_style), tr(R.string.blur_refraction_reflection_rim_and_shadow)) { open(::glassStylePage) }
             }
         }
         if (prefs.getBoolean(Prefs.ISLAND_GLASS, true)) glassPreviewCard(list, GlassPreview.Shape.OPEN)
         if (NativeBlur.possible) nativeBlurCard(list)
         tip(
             list,
-            "Liquid glass needs Android's screen capture to see what's behind the island, so turning it on opens Android's prompt. " +
-                "Android asks each time it starts, shows its recording icon, and stops it when the phone locks; until it runs, the open island is solid black. " +
-                "Nothing is saved or sent. The punches and the small pill always stay pure black, so they read as part of the camera.",
+            tr(R.string.liquid_glass_needs_androids_screen_capture),
         )
         return scroll(list)
     }
 
+    private fun blurWarnings() = listOf(
+        Triple(tr(R.string.blur_warn_cover_title), tr(R.string.blur_warn_cover), 5),
+        Triple(tr(R.string.beta_feature), tr(R.string.blur_warn_beta), 3),
+    )
+
     /** The phone's own blur over the whole screen. Turning it on goes through the warnings. */
     private fun nativeBlurCard(list: LinearLayout) {
-        caption(list, "Native blur (beta)")
+        caption(list, tr(R.string.native_blur_beta))
         val on = prefs.getBoolean(Prefs.BLUR_ON, false)
         val engine = NativeBlur.engine(this)
         if (!on && engine == NativeBlur.Engine.NONE) {
             tip(
                 list,
-                "This phone isn't offering its blur to apps right now. Battery saver and \"Reduce transparency and blur\" (Accessibility settings) switch it off; " +
-                    "some phones never allow it.",
+                tr(R.string.blur_not_offered),
             )
             return
         }
@@ -1357,9 +1355,9 @@ class SetupActivity : Activity() {
                     } else {
                         sw.setInitial(false)
                         if (IslandAccessibilityService.instance == null) {
-                            toast("Allow BetterUI Core in Accessibility first: see Permissions on the main page")
+                            toast(tr(R.string.blur_allow_first))
                         } else {
-                            warnings(BLUR_WARNINGS, "Turn on Native blur") {
+                            warnings(blurWarnings(), tr(R.string.blur_turn_on)) {
                                 prefs.edit().putBoolean(Prefs.BLUR_ON, true).apply()
                                 refreshPage()
                             }
@@ -1369,169 +1367,167 @@ class SetupActivity : Activity() {
             }
             val row = rowBox { sw.toggle() }
             row.addView(
-                titles("Blur the whole screen", when (engine) {
-                    NativeBlur.Engine.ANDROID -> "Every app, live, with Android's own blur"
-                    NativeBlur.Engine.SAMSUNG -> "Every app, live, with One UI's own blur"
-                    NativeBlur.Engine.NONE -> "Paused: the phone has switched its blur off"
+                titles(tr(R.string.blur_whole_screen), when (engine) {
+                    NativeBlur.Engine.ANDROID -> tr(R.string.blur_by_android)
+                    NativeBlur.Engine.SAMSUNG -> tr(R.string.blur_by_one_ui)
+                    NativeBlur.Engine.NONE -> tr(R.string.blur_paused)
                 }),
                 LinearLayout.LayoutParams(0, -2, 1f),
             )
             row.addView(sw)
             it.addView(row)
             if (on) {
-                slider(it, "Blur strength", Prefs.BLUR_STRENGTH, NativeBlur.STRENGTH, 5, 100, "%", "Soft", "Strong")
-                slider(it, "Blur transparency", Prefs.BLUR_TRANSPARENCY, NativeBlur.TRANSPARENCY, 0, NativeBlur.TRANSPARENCY_MAX, "%", "Solid", "Clear")
+                slider(it, tr(R.string.blur_strength), Prefs.BLUR_STRENGTH, NativeBlur.STRENGTH, 5, 100, "%", tr(R.string.blur_soft), tr(R.string.blur_strong))
+                slider(it, tr(R.string.blur_transparency), Prefs.BLUR_TRANSPARENCY, NativeBlur.TRANSPARENCY, 0, NativeBlur.TRANSPARENCY_MAX, "%", tr(R.string.blur_solid), tr(R.string.blur_clear))
             }
         }
         tip(
             list,
-            "Can't see the screen? Press volume up and volume down together, or pull the \"Slide to turn blur off\" slider. " +
-                "The slider shows for 15 seconds each time the blur comes on, so locking and unlocking the phone brings it back. " +
-                "The lock screen is never blurred. The blur uses more battery.",
+            tr(R.string.blur_ways_out),
         )
     }
 
     private fun motionPage(): View {
         val list = pageList()
-        titleBar(list, "Motion")
+        titleBar(list, tr(R.string.motion))
         previewCard(list)
         card(list) {
-            slider(it, "Speed", Prefs.ISLAND_SPEED, 50, 0, 100, "", "Slow", "Fast")
-            slider(it, "Bounciness", Prefs.ISLAND_BOUNCE, 50, 0, 100, "", "Calm", "Jelly")
+            slider(it, tr(R.string.speed), Prefs.ISLAND_SPEED, 50, 0, 100, "", tr(R.string.slow), tr(R.string.fast))
+            slider(it, tr(R.string.bounciness), Prefs.ISLAND_BOUNCE, 50, 0, 100, "", tr(R.string.calm), tr(R.string.jelly))
         }
-        caption(list, "Apps")
+        caption(list, tr(R.string.apps))
         card(list) {
-            switch(it, "Apps go into the island", "Leave your player or a running stopwatch, and the app pours into the pill", Prefs.ISLAND_POUR, true)
+            switch(it, tr(R.string.apps_go_into_the_island), tr(R.string.leave_your_player_or_a_running), Prefs.ISLAND_POUR, true)
         }
-        tip(list, "For this it keeps a picture of that app and of your home screen in memory while you use them. Nothing is saved or sent, and it all goes when the screen turns off.")
-        caption(list, "Dots")
+        tip(list, tr(R.string.for_this_it_keeps_a_picture))
+        caption(list, tr(R.string.dots))
         val pill = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
         card(list) {
-            switch(it, "Split into dots", "With more than one thing going on, each of the others snaps off the pill as its own dot", Prefs.ISLAND_SPLIT, true)
-            switch(it, "A dot for everything", "Torch, charging, screen recording, new notifications and toggles too, not only music, calls and timers", Prefs.ISLAND_DOT_ALL, true)
-            slider(it, "Dot size", Prefs.ISLAND_DOT_SIZE, 100, 45, 100, "%", "Tiny", "Same as the pill")
-            slider(it, "Personality", Prefs.ISLAND_SPLIT_PLAY, 70, 0, 100, "", "Calm", "Playful")
-            slider(it, "Stretch", Prefs.ISLAND_SPLIT_STRETCH, 65, 0, 100, "", "Snaps early", "Stringy")
-            slider(it, "Gap", Prefs.ISLAND_SPLIT_GAP, 7, 3, 16, " dp", "Close", "Far")
-            if (pill) button(it, "Show me on the pill") {
+            switch(it, tr(R.string.split_like_liquid), tr(R.string.with_more_than_one_thing_going), Prefs.ISLAND_SPLIT, true)
+            switch(it, tr(R.string.a_dot_for_everything), tr(R.string.torch_charging_screen_recording_new_notifications), Prefs.ISLAND_DOT_ALL, true)
+            slider(it, tr(R.string.dot_size), Prefs.ISLAND_DOT_SIZE, 100, 45, 100, "%", tr(R.string.tiny), tr(R.string.like_the_pill))
+            slider(it, tr(R.string.personality), Prefs.ISLAND_SPLIT_PLAY, 70, 0, 100, "", tr(R.string.calm), tr(R.string.playful))
+            slider(it, tr(R.string.stretch), Prefs.ISLAND_SPLIT_STRETCH, 65, 0, 100, "", tr(R.string.snaps_early), tr(R.string.stringy))
+            slider(it, tr(R.string.gap), Prefs.ISLAND_SPLIT_GAP, 7, 3, 16, tr(R.string.unit_dp), tr(R.string.close), tr(R.string.far))
+            if (pill) button(it, tr(R.string.show_me_on_the_pill)) {
                 if (IslandAccessibilityService.instance?.demoSplit() != true) {
-                    android.widget.Toast.makeText(this, "Turn the island on first", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(this, tr(R.string.turn_the_island_on_first), android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
         }
-        tip(list, if (pill) "Tap a dot to bring it into the pill. Hold it to open its app. As many show as fit before your status icons, two at full size and three when smaller; the rest wait." else "These work in the Pill style. Change Style on the Island page to use it.")
+        tip(list, if (pill) tr(R.string.tap_a_dot_to_bring_it) else tr(R.string.these_work_in_the_pill_style))
         card(list) {
-            slider(it, "Close the record after", Prefs.AUTO_CLOSE, 12, 4, 30, " s")
+            slider(it, tr(R.string.close_the_record_after), Prefs.AUTO_CLOSE, 12, 4, 30, tr(R.string.unit_s))
         }
         return scroll(list)
     }
 
     private fun eventsPage(): View {
         val list = pageList()
-        titleBar(list, "Live events")
+        titleBar(list, tr(R.string.live_events))
         card(list) {
-            switch(it, "Music", "Punches or pill while something plays", Prefs.EV_MUSIC, true)
-            switch(it, "Notifications", "Pops open with the app's icon, with its buttons", Prefs.EV_NOTIFICATIONS, true)
-            switch(it, "Calls", "Answer or decline from the island, then a running clock", Prefs.EV_CALLS, true)
-            switch(it, "Timers and stopwatches", "Time left, right next to the camera", Prefs.EV_TIMERS, true)
-            switch(it, "Navigation", "Next turn from Maps and other navigation apps", Prefs.EV_NAVIGATION, true)
-            switch(it, "Charging", "Battery level when you plug in", Prefs.EV_CHARGING, true)
-            switch(it, "Volume", "A level bar while media plays and you change the volume", Prefs.EV_VOLUME, true)
-            switch(it, "Live updates and progress", "Downloads, uploads and other progress from apps like Play Store or Telegram", Prefs.EV_PROGRESS, true)
-            nav(it, "System events", "Unlock, battery, Wi-Fi, Bluetooth, sound, display, USB and more") { open(::systemEventsPage) }
+            switch(it, tr(R.string.music), tr(R.string.punches_or_pill_while_something_plays), Prefs.EV_MUSIC, true)
+            switch(it, tr(R.string.notifications), tr(R.string.pops_open_with_the_apps_icon), Prefs.EV_NOTIFICATIONS, true)
+            switch(it, tr(R.string.calls), tr(R.string.answer_or_decline_from_the_island), Prefs.EV_CALLS, true)
+            switch(it, tr(R.string.timers_and_stopwatches), tr(R.string.time_left_right_next_to_the), Prefs.EV_TIMERS, true)
+            switch(it, tr(R.string.navigation), tr(R.string.next_turn_from_maps_and_other), Prefs.EV_NAVIGATION, true)
+            switch(it, tr(R.string.charging), tr(R.string.battery_level_when_you_plug_in), Prefs.EV_CHARGING, true)
+            switch(it, tr(R.string.volume), tr(R.string.a_level_bar_while_media_plays), Prefs.EV_VOLUME, true)
+            switch(it, tr(R.string.live_updates_and_progress), tr(R.string.downloads_uploads_and_other_progress_from), Prefs.EV_PROGRESS, true)
+            nav(it, tr(R.string.system_events), tr(R.string.unlock_battery_wi_fi_bluetooth_sound)) { open(::systemEventsPage) }
         }
         card(list) {
-            slider(it, "Keep notifications open for", Prefs.EV_DURATION, 4, 2, 8, " s")
+            slider(it, tr(R.string.keep_notifications_open_for), Prefs.EV_DURATION, 4, 2, 8, tr(R.string.unit_s))
         }
-        tip(list, "Tap the small pill to open it, tap again to open the app. Long-press goes straight to the app. Silent notifications and Do not disturb are respected.")
+        tip(list, tr(R.string.tap_the_small_pill_to_open))
         return scroll(list)
     }
 
     private fun torchPage(): View {
         val list = pageList()
-        titleBar(list, "Torch")
+        titleBar(list, tr(R.string.torch))
         card(list) {
             nav(
-                it, "Use BetterUI's own torch button",
-                "In your control panel (quick settings), use \"Torch (fade)\" instead of the phone's Flashlight button. " +
-                    if (Build.VERSION.SDK_INT >= 33) "Tap to add it" else "Open the panel, tap edit and drag it in",
+                it, tr(R.string.use_betteruis_own_torch_button),
+                if (Build.VERSION.SDK_INT >= 33) tr(R.string.in_your_control_panel_quick_settings)
+                else tr(R.string.in_your_control_panel_quick_settings_2),
             ) { addTorchTile() }
-            nav(it, "Shake actions", shakeLabel()) { open(::shakePage) }
+            nav(it, tr(R.string.shake_actions), shakeLabel()) { open(::shakePage) }
         }
         card(list) {
-            switch(it, "Torch card", "Opens with the beam when the torch turns on. Slide on it to change the strength", Prefs.EV_FLASHLIGHT, true)
+            switch(it, tr(R.string.torch_card), tr(R.string.opens_with_the_beam_when_the), Prefs.EV_FLASHLIGHT, true)
         }
         card(list) {
-            switch(it, "Fade in and out", "On rises from the lowest strength, off falls back to it", Prefs.FLASH_FADE, true)
-            slider(it, "Time per step", Prefs.FLASH_FADE_MS, 60, 20, 200, " ms", "Quick", "Slow")
+            switch(it, tr(R.string.fade_in_and_out), tr(R.string.on_rises_from_the_lowest_strength), Prefs.FLASH_FADE, true)
+            slider(it, tr(R.string.time_per_step), Prefs.FLASH_FADE_MS, 60, 20, 200, tr(R.string.unit_ms), tr(R.string.quick), tr(R.string.slow))
         }
-        tip(list, "The fade works from BetterUI's torch button, shake actions and the card. The phone's own Flashlight button flashes full first and turns off at once; Android doesn't let apps change that.")
+        tip(list, tr(R.string.the_fade_works_from_betteruis_torch))
         return scroll(list)
     }
 
     private fun shakeLabel(): String {
         fun action(key: String) = Actions.label(prefs.getString(key, null) ?: Actions.default(key))
         return listOfNotNull(
-            if (prefs.getBoolean(Prefs.SHAKE_TORCH, false)) "Chop: " + action(Prefs.SHAKE_CHOP_ACTION) else null,
-            if (prefs.getBoolean(Prefs.SHAKE_FLICK, false)) "Flick: " + action(Prefs.SHAKE_FLICK_ACTION) else null,
-        ).joinToString(" · ").ifEmpty { "Chop or flick your phone for the torch and more" }
+            if (prefs.getBoolean(Prefs.SHAKE_TORCH, false)) tr(R.string.chop, action(Prefs.SHAKE_CHOP_ACTION)) else null,
+            if (prefs.getBoolean(Prefs.SHAKE_FLICK, false)) tr(R.string.flick, action(Prefs.SHAKE_FLICK_ACTION)) else null,
+        ).joinToString(" · ").ifEmpty { tr(R.string.chop_or_flick_your_phone_for) }
     }
 
     private fun shakePage(): View {
         val list = pageList()
-        titleBar(list, "Shake actions")
+        titleBar(list, tr(R.string.shake_actions))
         if (!isAccessibilityEnabled()) card(list) {
-            nav(it, "Turn on Accessibility first", "You can try the moves here, but they do nothing without it") { open(::permissionsPage) }
+            nav(it, tr(R.string.turn_on_accessibility_first), tr(R.string.you_can_try_the_moves_here)) { open(::permissionsPage) }
         }
         fun demo(card: LinearLayout, g: ShakeSense.Gesture) = card.addView(GestureDemo(this, g), LinearLayout.LayoutParams(-1, -2))
-        caption(list, "Chop chop")
+        caption(list, tr(R.string.chop_chop))
         card(list) {
             demo(it, ShakeSense.Gesture.CHOP)
-            switch(it, "Chop twice", "Two quick chops, with the phone held like an axe", Prefs.SHAKE_TORCH, false)
-            action(it, "What it does", Prefs.SHAKE_CHOP_ACTION)
+            switch(it, tr(R.string.chop_twice), tr(R.string.two_quick_chops_with_the_phone), Prefs.SHAKE_TORCH, false)
+            action(it, tr(R.string.what_it_does), Prefs.SHAKE_CHOP_ACTION)
             again(it, Prefs.SHAKE_CHOP_ACTION)
-            slider(it, "Sensitivity", Prefs.SHAKE_CHOP_SENSITIVITY, ShakeSense.sensitivity(prefs, Prefs.SHAKE_CHOP_SENSITIVITY), 0, 100, "", "Hard chops", "Light chops")
+            slider(it, tr(R.string.sensitivity), Prefs.SHAKE_CHOP_SENSITIVITY, ShakeSense.sensitivity(prefs, Prefs.SHAKE_CHOP_SENSITIVITY), 0, 100, "", tr(R.string.hard_chops), tr(R.string.light_chops))
         }
-        caption(list, "Flick")
+        caption(list, tr(R.string.flick_2))
         if (ShakeSense.hasGyro(this)) card(list) {
             demo(it, ShakeSense.Gesture.FLICK)
-            switch(it, "Flick twice", "Twist your wrist out and back, two times quickly", Prefs.SHAKE_FLICK, false)
-            action(it, "What it does", Prefs.SHAKE_FLICK_ACTION)
+            switch(it, tr(R.string.flick_twice), tr(R.string.twist_your_wrist_out_and_back), Prefs.SHAKE_FLICK, false)
+            action(it, tr(R.string.what_it_does), Prefs.SHAKE_FLICK_ACTION)
             again(it, Prefs.SHAKE_FLICK_ACTION)
-            slider(it, "Sensitivity", Prefs.SHAKE_FLICK_SENSITIVITY, ShakeSense.sensitivity(prefs, Prefs.SHAKE_FLICK_SENSITIVITY), 0, 100, "", "Hard flicks", "Light flicks")
-        } else tip(list, "This phone has no gyroscope, so it can't feel a flick.")
-        caption(list, "Both")
+            slider(it, tr(R.string.sensitivity), Prefs.SHAKE_FLICK_SENSITIVITY, ShakeSense.sensitivity(prefs, Prefs.SHAKE_FLICK_SENSITIVITY), 0, 100, "", tr(R.string.hard_flicks), tr(R.string.light_flicks))
+        } else tip(list, tr(R.string.this_phone_has_no_gyroscope_so))
+        caption(list, tr(R.string.both))
         card(list) {
-            switch(it, "Vibration", "Long when something turns on or opens, short when it turns off or closes", Prefs.SHAKE_BUZZ, true)
-            switch(it, "Also with the screen off", "Only for the torch, and not in a pocket. Uses more battery", Prefs.SHAKE_SCREEN_OFF, false)
+            switch(it, tr(R.string.vibration), tr(R.string.long_when_something_turns_on_or), Prefs.SHAKE_BUZZ, true)
+            switch(it, tr(R.string.also_with_the_screen_off), tr(R.string.only_for_the_torch_and_not), Prefs.SHAKE_SCREEN_OFF, false)
         }
-        tip(list, "Do the same move again to turn the torch off, or use BetterUI's own torch button in your control panel. Running or a bumpy ride can set these off; choose a harder sensitivity if that happens. Android doesn't let an app fully close another one, so \"Close the app\" goes to the home screen.")
+        tip(list, tr(R.string.do_the_same_move_again_to))
         return scroll(list)
     }
 
     /** For actions that open an app: whether the same move leaves it again, and how. */
     private fun again(card: LinearLayout, key: String) {
         if (!Actions.opensApp(prefs.getString(key, null) ?: Actions.default(key))) return
-        switch(card, "Again to leave", "Do the same move while the app is open to close it or go back", key + Prefs.AGAIN_SUFFIX, true) { }
+        switch(card, tr(R.string.again_to_leave), tr(R.string.do_the_same_move_while_the), key + Prefs.AGAIN_SUFFIX, true) { }
         if (prefs.getBoolean(key + Prefs.AGAIN_SUFFIX, true)) choice(
-            card, "The second time", key + Prefs.AGAIN_HOW_SUFFIX, Prefs.AGAIN_CLOSE,
-            listOf(Prefs.AGAIN_CLOSE to "Close the app", Prefs.AGAIN_BACK to "Go back a page"),
+            card, tr(R.string.the_second_time), key + Prefs.AGAIN_HOW_SUFFIX, Prefs.AGAIN_CLOSE,
+            listOf(Prefs.AGAIN_CLOSE to tr(R.string.close_the_app), Prefs.AGAIN_BACK to tr(R.string.go_back_a_page)),
         )
     }
 
     /** Asks Android to put BetterUI's torch button in the control panel (Android 13 and up). */
     private fun addTorchTile() {
-        val how = { toast("Open the control panel, tap edit and drag \"Torch (fade)\" in") }
+        val how = { toast(tr(R.string.open_the_control_panel_tap_edit)) }
         if (Build.VERSION.SDK_INT < 33) return how()
         runCatching {
             getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
-                ComponentName(this, TorchTileService::class.java), "Torch (fade)",
+                ComponentName(this, TorchTileService::class.java), tr(R.string.torch_fade),
                 android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_torch),
                 mainExecutor,
             ) { r ->
                 when (r) {
-                    android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> toast("Added to your control panel")
-                    android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> toast("It's already in your control panel")
+                    android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> toast(tr(R.string.added_to_your_control_panel))
+                    android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> toast(tr(R.string.its_already_in_your_control_panel))
                     android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> Unit
                     else -> how()
                 }
@@ -1543,123 +1539,123 @@ class SetupActivity : Activity() {
 
     private fun systemEventsPage(): View {
         val list = pageList()
-        titleBar(list, "System events")
-        var group = ""
+        titleBar(list, tr(R.string.system_events))
+        var group = 0
         var current: LinearLayout? = null
         for (d in SystemEvents.ALL) {
             if (d.group != group) {
                 group = d.group
-                caption(list, group)
+                caption(list, tr(group))
                 card(list) { current = it }
             }
             current?.let { switch(it, d.title, d.summary, Prefs.EV_SYS_PREFIX + d.id, true) }
         }
-        tip(list, "Each pops the punches or the pill open for a moment. Nothing here needs root or extra permissions; headphones are seen through the audio system, so Bluetooth permission isn't needed.")
+        tip(list, tr(R.string.each_pops_the_punches_or_the))
         return scroll(list)
     }
 
     private fun actionsPage(): View {
         val list = pageList()
-        titleBar(list, "Quick actions")
+        titleBar(list, tr(R.string.quick_actions))
         card(list) {
-            action(it, "Tap", Prefs.ACTION_TAP)
-            action(it, "Double tap", Prefs.ACTION_DOUBLE_TAP)
-            action(it, "Long press", Prefs.ACTION_LONG_PRESS)
-            action(it, "Swipe down", Prefs.ACTION_SWIPE_DOWN)
+            action(it, tr(R.string.tap), Prefs.ACTION_TAP)
+            action(it, tr(R.string.double_tap_2), Prefs.ACTION_DOUBLE_TAP)
+            action(it, tr(R.string.long_press), Prefs.ACTION_LONG_PRESS)
+            action(it, tr(R.string.swipe_down), Prefs.ACTION_SWIPE_DOWN)
         }
-        tip(list, "These work on the camera punch when the island isn't showing anything. While music or an event is in the island, taps control that instead. Any pop-up: pull it down to open it, flick it up or tap outside it to put it away.")
+        tip(list, tr(R.string.these_work_on_the_camera_punch))
         return scroll(list)
     }
 
     private fun punchPage(): View {
         buildingPunchPage = true
         val list = pageList()
-        titleBar(list, "Camera punch")
-        caption(list, "Three cameras")
+        titleBar(list, tr(R.string.camera_punch))
+        caption(list, tr(R.string.three_cameras))
         card(list) {
-            switch(it, "Always show all 3 punches", "With nothing playing they look like a triple camera", Prefs.ALWAYS_PUNCHES, false)
-            switch(it, "Camera lens look", "Still, realistic lenses in the side punches when they're idle. Off: plain black", Prefs.LENS_ON, true)
-            choice(it, "Lens style", Prefs.LENS_STYLE, Prefs.LENS_MAIN, listOf(Prefs.LENS_MAIN to "Wide", Prefs.LENS_TELE to "Telephoto", Prefs.LENS_SENSOR to "Depth sensor"))
-            slider(it, "Lens size", Prefs.LENS_SIZE, 100, 50, 100, "%", "Small", "Fills the punch")
-            slider(it, "Lens tint", Prefs.LENS_TINT, 50, 0, 100, "%", "Clear", "Coloured")
+            switch(it, tr(R.string.always_show_all_3_punches), tr(R.string.with_nothing_playing_they_look_like), Prefs.ALWAYS_PUNCHES, false)
+            switch(it, tr(R.string.camera_lens_look), tr(R.string.still_realistic_lenses_in_the_side), Prefs.LENS_ON, true)
+            choice(it, tr(R.string.lens_style), Prefs.LENS_STYLE, Prefs.LENS_MAIN, listOf(Prefs.LENS_MAIN to tr(R.string.lens_wide), Prefs.LENS_TELE to tr(R.string.telephoto), Prefs.LENS_SENSOR to tr(R.string.depth_sensor)))
+            slider(it, tr(R.string.lens_size), Prefs.LENS_SIZE, 100, 50, 100, "%", tr(R.string.small), tr(R.string.fills_the_punch))
+            slider(it, tr(R.string.lens_tint), Prefs.LENS_TINT, 50, 0, 100, "%", tr(R.string.clear), tr(R.string.coloured))
             colors(it, Prefs.LENS_COLOR, CameraLens.DEFAULT_COLOR, CameraLens.COLORS)
-            switch(it, "Keep the big camera always on", "The middle camera stays bigger than the two beside it", Prefs.BIG_MAIN, false)
+            switch(it, tr(R.string.keep_the_big_camera_always_on), tr(R.string.the_middle_camera_stays_bigger_than), Prefs.BIG_MAIN, false)
         }
-        caption(list, "Bigger punch")
+        caption(list, tr(R.string.bigger_punch))
         card(list) {
-            slider(it, "Size", Prefs.BIG_PUNCH, 0, 0, 40, "", "Real", "Big")
-            button(it, "Revert to the real size") {
+            slider(it, tr(R.string.size), Prefs.BIG_PUNCH, 0, 0, 40, "", tr(R.string.real), tr(R.string.big))
+            button(it, tr(R.string.revert_to_the_real_size)) {
                 prefs.edit().putInt(Prefs.BIG_PUNCH, 0).apply()
                 show(stack[stack.size - 1], 0)
             }
         }
-        caption(list, "Line up with the camera")
+        caption(list, tr(R.string.line_up_with_the_camera))
         card(list) {
-            slider(it, "Size", Prefs.PUNCH_SCALE, 100, 70, 140, "%")
-            slider(it, "Up / down", Prefs.PUNCH_OFFSET_Y, 0, -30, 30, " px")
-            button(it, "Revert calibration") {
+            slider(it, tr(R.string.size), Prefs.PUNCH_SCALE, 100, 70, 140, "%")
+            slider(it, tr(R.string.up_down), Prefs.PUNCH_OFFSET_Y, 0, -30, 30, tr(R.string.unit_px))
+            button(it, tr(R.string.revert_calibration)) {
                 prefs.edit().putInt(Prefs.PUNCH_SCALE, 100).putInt(Prefs.PUNCH_OFFSET_Y, 0).apply()
                 show(stack[stack.size - 1], 0)
             }
         }
-        tip(list, "While this page is open, a green ring shows the edge of the punch BetterUi draws and a red crosshair marks its centre, so you can line it up even on a black background. With a bigger punch, the orange ring is the calibrated camera hole. Changes show right away.")
+        tip(list, tr(R.string.while_this_page_is_open_a))
         return scroll(list)
     }
 
     /** Pill style: keep it on screen, and its size and position around the camera. */
     private fun pillPage(): View {
         val list = pageList()
-        titleBar(list, "Pill")
+        titleBar(list, tr(R.string.pill))
         previewCard(list)
         card(list) {
-            switch(it, "Always show the pill", "It rests around the camera even with nothing playing", Prefs.PILL_ALWAYS, true)
+            switch(it, tr(R.string.always_show_the_pill), tr(R.string.it_rests_around_the_camera_even), Prefs.PILL_ALWAYS, true)
         }
-        caption(list, "Size")
+        caption(list, tr(R.string.size))
         card(list) {
-            slider(it, "Length", Prefs.PILL_WIDTH, 104, 60, 200, " dp", "Short", "Long")
-            slider(it, "Height", Prefs.PILL_HEIGHT, 100, 80, 140, "%", "Slim", "Tall")
+            slider(it, tr(R.string.length), Prefs.PILL_WIDTH, 104, 60, 200, tr(R.string.unit_dp), tr(R.string.short_label), tr(R.string.long_label))
+            slider(it, tr(R.string.height), Prefs.PILL_HEIGHT, 100, 80, 140, "%", tr(R.string.slim), tr(R.string.tall))
         }
-        caption(list, "Position")
+        caption(list, tr(R.string.position))
         card(list) {
-            slider(it, "Left / right", Prefs.PILL_X, 0, -24, 24, " dp")
-            slider(it, "Up / down", Prefs.PILL_Y, 0, -10, 10, " dp")
-            button(it, "Reset size and position") {
+            slider(it, tr(R.string.left_right), Prefs.PILL_X, 0, -24, 24, tr(R.string.unit_dp))
+            slider(it, tr(R.string.up_down), Prefs.PILL_Y, 0, -10, 10, tr(R.string.unit_dp))
+            button(it, tr(R.string.reset_size_and_position)) {
                 prefs.edit().putInt(Prefs.PILL_WIDTH, 104).putInt(Prefs.PILL_HEIGHT, 100).putInt(Prefs.PILL_X, 0).putInt(Prefs.PILL_Y, 0).apply()
                 show(stack[stack.size - 1], 0)
             }
         }
-        tip(list, "Changes show on the real pill right away. Keep the camera inside the pill so it stays hidden; moving it far to one side can uncover the camera hole. The open island always centres under the camera.")
+        tip(list, tr(R.string.changes_show_on_the_real_pill))
         return scroll(list)
     }
 
     /** GlassLayer's glass style knobs, shared by the open island, the pill and the flashlight card. */
     private fun glassStylePage(): View {
         val list = pageList()
-        titleBar(list, "Glass style")
+        titleBar(list, tr(R.string.glass_style))
         glassPreviewCard(list, GlassPreview.Shape.OPEN)
         card(list) {
             // Same knobs as GlassLayer's "Glass style" page, 0 to 200% (100% = its default look).
-            slider(it, "Blur", Prefs.GLASS_BLUR, 100, 0, 200, "%")
-            slider(it, "Refraction", Prefs.GLASS_REFRACT, 100, 0, 200, "%")
-            slider(it, "Reflection", Prefs.GLASS_REFLECT, 100, 0, 200, "%")
-            slider(it, "Rim", Prefs.GLASS_RIM, 100, 0, 200, "%")
-            slider(it, "Shadow", Prefs.GLASS_SHADOW, 100, 0, 200, "%")
+            slider(it, tr(R.string.blur), Prefs.GLASS_BLUR, 100, 0, 200, "%")
+            slider(it, tr(R.string.refraction), Prefs.GLASS_REFRACT, 100, 0, 200, "%")
+            slider(it, tr(R.string.reflection), Prefs.GLASS_REFLECT, 100, 0, 200, "%")
+            slider(it, tr(R.string.rim), Prefs.GLASS_RIM, 100, 0, 200, "%")
+            slider(it, tr(R.string.shadow), Prefs.GLASS_SHADOW, 100, 0, 200, "%")
         }
         return scroll(list)
     }
 
     private fun permissionsPage(): View {
         val list = pageList()
-        titleBar(list, "Permissions")
-        caption(list, "Needed")
+        titleBar(list, tr(R.string.permissions))
+        caption(list, tr(R.string.needed))
         card(list) {
-            nav(it, "Allow restricted settings", "Apps not from the Play Store: first try turning on Accessibility (it says Restricted, tap OK). Then App info, ⋮, Allow restricted settings appears") {
+            nav(it, tr(R.string.allow_restricted_settings), tr(R.string.apps_not_from_the_play_store)) {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
-            nav(it, "Notification access", allowed(isListenerEnabled()) + " · music, notifications, calls and timers") {
+            nav(it, tr(R.string.notification_access), tr(R.string.music_notifications_calls_and_timers, allowed(isListenerEnabled()))) {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }
-            nav(it, "Accessibility", allowed(isAccessibilityEnabled()) + " · lets the island draw over the status bar. It doesn't read your screen.") {
+            nav(it, tr(R.string.accessibility), tr(R.string.lets_the_island_draw_over_the, allowed(isAccessibilityEnabled()))) {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
         }
@@ -1668,7 +1664,7 @@ class SetupActivity : Activity() {
 
     // ---- state helpers -----------------------------------------------------------------------
 
-    private fun allowed(ok: Boolean) = if (ok) "Allowed" else "Not allowed"
+    private fun allowed(ok: Boolean) = if (ok) tr(R.string.allowed) else tr(R.string.not_allowed)
 
     private fun permissions() = listOf(
         "listener" to isListenerEnabled(),
@@ -1676,18 +1672,18 @@ class SetupActivity : Activity() {
     )
 
     private fun statusLine(): String = when {
-        !isAccessibilityEnabled() -> "Turn on Accessibility to start"
-        !isListenerEnabled() -> "Allow notification access for music and events"
-        !prefs.getBoolean(Prefs.ISLAND_ENABLED, true) -> "The island is off"
+        !isAccessibilityEnabled() -> tr(R.string.turn_on_accessibility_to_start)
+        !isListenerEnabled() -> tr(R.string.allow_notification_access_for_music_and)
+        !prefs.getBoolean(Prefs.ISLAND_ENABLED, true) -> tr(R.string.the_island_is_off)
         else -> RUNNING
     }
 
     private fun eventsSummary(): String {
         val names = listOf(
-            Prefs.EV_MUSIC to "Music", Prefs.EV_NOTIFICATIONS to "Notifications", Prefs.EV_CALLS to "Calls",
-            Prefs.EV_TIMERS to "Timers", Prefs.EV_NAVIGATION to "Navigation", Prefs.EV_CHARGING to "Charging",
+            Prefs.EV_MUSIC to tr(R.string.music), Prefs.EV_NOTIFICATIONS to tr(R.string.notifications), Prefs.EV_CALLS to tr(R.string.calls),
+            Prefs.EV_TIMERS to tr(R.string.timers), Prefs.EV_NAVIGATION to tr(R.string.navigation), Prefs.EV_CHARGING to tr(R.string.charging),
         ).filter { prefs.getBoolean(it.first, true) }.map { it.second }
-        return if (names.isEmpty()) "Off" else names.joinToString(", ")
+        return if (names.isEmpty()) tr(R.string.off) else names.joinToString(", ")
     }
 
     private fun isListenerEnabled(): Boolean {
@@ -1803,7 +1799,8 @@ class SetupActivity : Activity() {
         if (!summary.isNullOrEmpty()) {
             addView(text(summary, 14f, 400, if (value) OneUi.SUMMARY else 0xA6FFFFFF.toInt()).apply {
                 setPadding(0, px(3f), 0, 0)
-                maxLines = 3
+                // Room for languages that run longer than English.
+                maxLines = 7
                 ellipsize = TextUtils.TruncateAt.END
             })
         }
@@ -1849,7 +1846,28 @@ class SetupActivity : Activity() {
                     show(stack[stack.size - 1], 0)
                     then?.invoke()
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(tr(R.string.cancel), null)
+                .show()
+        }
+    }
+
+    /** The app's language: the phone's, or one of those in locales_config.xml. */
+    private fun languageRow(card: LinearLayout) {
+        val current = Lang.current()
+        val options = listOf(Lang.SYSTEM to tr(R.string.same_as_the_phone)) + Lang.available()
+        // The system may keep a region too, like ru-RU, where the list only says ru.
+        val language = java.util.Locale.forLanguageTag(current).language
+        val idx = options.indexOfFirst { it.first == current }.takeIf { it >= 0 }
+            ?: options.indexOfFirst { it.first == language }.coerceAtLeast(0)
+        nav(card, tr(R.string.language), options[idx].second, Icons.GLOBE, value = true) {
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(tr(R.string.language))
+                .setSingleChoiceItems(options.map { it.second }.toTypedArray(), idx) { d, which ->
+                    d.dismiss()
+                    Lang.set(options[which].first)
+                    refreshPage()
+                }
+                .setNegativeButton(tr(R.string.cancel), null)
                 .show()
         }
     }
@@ -1877,7 +1895,7 @@ class SetupActivity : Activity() {
                         show(stack[stack.size - 1], 0)
                     }
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(tr(R.string.cancel), null)
                 .show()
         }
     }
@@ -1888,9 +1906,9 @@ class SetupActivity : Activity() {
             .distinctBy { it.first }
             .sortedBy { it.second.lowercase() }
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Choose an app")
+            .setTitle(tr(R.string.choose_an_app))
             .setItems(apps.map { it.second }.toTypedArray()) { _, which -> onPick(apps[which].first) }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(tr(R.string.cancel), null)
             .show()
     }
 
@@ -1964,7 +1982,7 @@ class SetupActivity : Activity() {
             }
         }
         val row = rowBox { sw.toggle() }
-        row.addView(titles("Show on Always On Display", "Only while the screen is in AOD, never while you use the phone"), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(titles(tr(R.string.show_on_always_on_display), tr(R.string.only_while_the_screen_is_in)), LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(sw)
         card.addView(row)
     }
@@ -1972,11 +1990,11 @@ class SetupActivity : Activity() {
     /** Starts or stops the screen capture that liquid glass (island, pill and flashlight card) sees through. */
     private fun captureButton(card: LinearLayout) {
         if (CaptureHub.running) {
-            button(card, "Stop liquid glass") {
+            button(card, tr(R.string.stop_liquid_glass)) {
                 CaptureService.stop(this)
             }
         } else {
-            button(card, "Start liquid glass") { startGlass() }
+            button(card, tr(R.string.start_liquid_glass)) { startGlass() }
         }
     }
 
@@ -2047,29 +2065,29 @@ class SetupActivity : Activity() {
 
     private fun creditsPage(): View {
         val list = pageList()
-        titleBar(list, "Credits")
-        caption(list, "Developers")
+        titleBar(list, tr(R.string.credits))
+        caption(list, tr(R.string.developers))
         card(list) {
-            nav(it, "SuleTech", "The whole app, animations and system integrations, with the help of Claude · TikTok @s23plus_hype2323") {
+            nav(it, "SuleTech", tr(R.string.the_whole_app_animations_and_system_2)) {
                 openLink(Links.TIKTOK)
             }
-            nav(it, "S23_hype", "The liquid glass framework, and beta tester · TikTok @s23_hype55") {
+            nav(it, "S23_hype", tr(R.string.the_liquid_glass_framework_and_beta_2)) {
                 openLink("https://www.tiktok.com/@s23_hype55")
             }
         }
-        caption(list, "Built on")
+        caption(list, tr(R.string.built_on))
         card(list) {
-            nav(it, "Lawnchair and AOSP Launcher3", "The launcher engine (Apache-2.0 / GPL-3.0)") {
+            nav(it, tr(R.string.lawnchair_and_aosp_launcher3), tr(R.string.the_launcher_engine_apache_2_0)) {
                 openLink("https://github.com/LawnchairLauncher/lawnchair")
             }
-            nav(it, "GlassLayer by DrDisagree (Mahmud0808)", "Liquid glass shader the framework adapts (GPL-3.0)") {
+            nav(it, tr(R.string.glasslayer_by_drdisagree_mahmud0808), tr(R.string.liquid_glass_shader_the_framework_adapts)) {
                 openLink("https://github.com/Mahmud0808/GlassLayer")
             }
-            nav(it, "AndroidLiquidGlass by Kyant", "Liquid glass groundwork (Apache-2.0)") {
+            nav(it, tr(R.string.androidliquidglass_by_kyant), tr(R.string.liquid_glass_groundwork_apache_2_0)) {
                 openLink("https://github.com/Kyant0/AndroidLiquidGlass")
             }
         }
-        tip(list, CoreUi.VERSION_LABEL + " · Open source under GPL-3.0 · No root · Never sold. Everything you see is drawn by the app; no artwork from any phone maker is included.")
+        tip(list, tr(R.string.open_source_under_gpl_3_0, CoreUi.VERSION_LABEL))
         followCard(list)
         return scroll(list)
     }
@@ -2091,19 +2109,17 @@ class SetupActivity : Activity() {
     private fun aodWarnings(onAccept: () -> Unit) = warnings(
         listOf(
             Triple(
-                "Screen burn-in",
-                "AOD keeps your picture on the screen for hours. On an OLED panel a bright still image can leave a permanent ghost. " +
-                    "Use Low or Medium brightness, keep Pixel shift on, and set a timeout if you leave the phone face up overnight.",
+                tr(R.string.screen_burn_in),
+                tr(R.string.aod_keeps_your_picture_on_the),
                 5,
             ),
             Triple(
-                "Beta feature",
-                "The picture is drawn over Always On Display by an accessibility window. If it ever stays on top of your screen, " +
-                    "tap Stop in its notification. It never takes your touches.",
+                tr(R.string.beta_feature),
+                tr(R.string.the_picture_is_drawn_over_always),
                 3,
             ),
         ),
-        "Turn on Fullscreen AOD",
+        tr(R.string.turn_on_fullscreen_aod),
         onAccept,
     )
 
@@ -2130,7 +2146,7 @@ class SetupActivity : Activity() {
                 setPadding(px(24f), px(24f), px(24f), px(12f))
             }
             box.addView(text("!", 28f, 700, 0xFFFF9F0A.toInt()).apply { gravity = Gravity.CENTER })
-            box.addView(text("${i + 1} of ${steps.size}  ·  $title", 20f, 700, Color.WHITE).apply {
+            box.addView(text(tr(R.string.of, i + 1, steps.size, title), 20f, 700, Color.WHITE).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, px(6f), 0, px(12f))
             })
@@ -2139,7 +2155,7 @@ class SetupActivity : Activity() {
                 gravity = Gravity.CENTER
                 setPadding(0, px(18f), 0, px(14f))
             }
-            val cancel = text("Cancel", 16f, 500, OneUi.SECONDARY).apply {
+            val cancel = text(tr(R.string.cancel), 16f, 500, OneUi.SECONDARY).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, px(6f), 0, px(10f))
                 setOnClickListener { close() }
@@ -2161,7 +2177,7 @@ class SetupActivity : Activity() {
             val tick = object : Runnable {
                 override fun run() {
                     if (left > 0) {
-                        ok.text = "I understand ($left)"
+                        ok.text = tr(R.string.i_understand, left)
                         ok.alpha = 0.4f
                         ok.setOnClickListener(null)
                         left--
@@ -2169,7 +2185,7 @@ class SetupActivity : Activity() {
                         if (left < secs - 1) vibe(1)
                         return
                     }
-                    ok.text = if (i == steps.size - 1) turnOn else "I understand"
+                    ok.text = if (i == steps.size - 1) turnOn else tr(R.string.i_understand_2)
                     ok.animate().alpha(1f).setDuration(200).start()
                     ok.setOnClickListener {
                         handler.removeCallbacksAndMessages(null)
@@ -2196,7 +2212,7 @@ class SetupActivity : Activity() {
     }
 
     private companion object {
-        const val RUNNING = "Running"
+        val RUNNING get() = tr(R.string.running)
         const val REQUEST_AOD_IMAGE = 41
         const val REQUEST_SUPER_VIDEO = 42
         const val REQUEST_APP_BG = 43
@@ -2207,19 +2223,5 @@ class SetupActivity : Activity() {
         const val REQUEST_BATTERY_CHARGING = 48
         const val REQUEST_BUDDY = 49
         const val REQUEST_WIDGET_SETUP = 46
-        val BLUR_WARNINGS = listOf(
-            Triple(
-                "It covers everything",
-                "The blur lies over every app, and text gets harder to read. Start with a low strength and a high transparency. " +
-                    "To turn it off at any time, press volume up and volume down together, or pull the \"Slide to turn blur off\" slider that appears with it.",
-                5,
-            ),
-            Triple(
-                "Beta feature",
-                "The phone has to blur the whole screen again on every frame. That uses more battery, can warm the phone up, and can make games and scrolling stutter. " +
-                    "It never takes your touches, and it stays off the lock screen.",
-                3,
-            ),
-        )
     }
 }

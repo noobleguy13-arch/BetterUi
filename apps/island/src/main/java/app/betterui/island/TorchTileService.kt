@@ -65,8 +65,8 @@ class TorchTileService : TileService() {
     private fun refresh() {
         val t = qsTile ?: return
         t.state = if (torchId == null) Tile.STATE_UNAVAILABLE else if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        t.label = "Torch"
-        if (android.os.Build.VERSION.SDK_INT >= 29) t.subtitle = if (on) "Fades off" else "Fades on"
+        t.label = tr(R.string.torch)
+        if (android.os.Build.VERSION.SDK_INT >= 29) t.subtitle = if (on) tr(R.string.fades_off) else tr(R.string.fades_on)
         t.updateTile()
     }
 }

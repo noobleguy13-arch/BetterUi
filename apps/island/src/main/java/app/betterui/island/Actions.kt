@@ -29,17 +29,17 @@ object Actions {
     val ALL = listOf(NONE, CAMERA, SELFIE, TORCH, SCREENSHOT, LOCK, NOTIFICATIONS, PANEL, PLAY_PAUSE, ASSISTANT, APP)
 
     fun label(id: String): String = when (id) {
-        CAMERA -> "Open camera"
-        SELFIE -> "Open selfie camera"
-        TORCH -> "Torch on/off"
-        SCREENSHOT -> "Take screenshot"
-        LOCK -> "Lock screen"
-        NOTIFICATIONS -> "Open notifications"
-        PANEL -> "Open quick settings"
-        PLAY_PAUSE -> "Play/pause music"
-        ASSISTANT -> "Digital assistant"
-        APP -> "Open an app"
-        else -> "None"
+        CAMERA -> tr(R.string.open_camera)
+        SELFIE -> tr(R.string.open_selfie_camera)
+        TORCH -> tr(R.string.torch_on_off)
+        SCREENSHOT -> tr(R.string.take_screenshot)
+        LOCK -> tr(R.string.lock_screen)
+        NOTIFICATIONS -> tr(R.string.open_notifications)
+        PANEL -> tr(R.string.open_quick_settings)
+        PLAY_PAUSE -> tr(R.string.play_pause_music)
+        ASSISTANT -> tr(R.string.digital_assistant)
+        APP -> tr(R.string.open_an_app)
+        else -> tr(R.string.none)
     }
 
     /** Defaults: double tap opens the camera, a swipe down opens notifications like the status bar. */

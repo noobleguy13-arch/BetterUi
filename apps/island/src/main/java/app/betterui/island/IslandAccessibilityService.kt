@@ -724,10 +724,10 @@ class IslandAccessibilityService : AccessibilityService() {
     /** Pill style: what is simply on or just came in. It gets a dot of its own beside the pill. */
     private fun extras(): List<IslandEvent> = buildList {
         if (flashlight?.isOn == true && prefs.getBoolean(Prefs.EV_FLASHLIGHT, true)) {
-            add(IslandEvent("torch", IslandEvent.Kind.SYSTEM, null, 0xFFFFD60A.toInt(), "Torch", null, shortText = "On", glyph = Symbols.FLASHLIGHT_ON, open = openTorch))
+            add(IslandEvent("torch", IslandEvent.Kind.SYSTEM, null, 0xFFFFD60A.toInt(), tr(R.string.torch), null, shortText = tr(R.string.on), glyph = Symbols.FLASHLIGHT_ON, open = openTorch))
         }
         recording?.let {
-            add(IslandEvent("recording", IslandEvent.Kind.SYSTEM, null, 0xFFFF453A.toInt(), "Screen recording", null, glyph = Glyphs.RECORD, contentIntent = it.notification.contentIntent))
+            add(IslandEvent("recording", IslandEvent.Kind.SYSTEM, null, 0xFFFF453A.toInt(), tr(R.string.screen_recording), null, glyph = Glyphs.RECORD, contentIntent = it.notification.contentIntent))
         }
         charge?.let { add(it) }
         note?.let { add(it) }

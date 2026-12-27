@@ -33,6 +33,8 @@
     </queries>
 
     <application
+        android:name=".CoreApp"
+        android:localeConfig="@xml/locales_config"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -41,6 +43,7 @@
 
         <activity
             android:name=".SetupActivity"
+            android:configChanges="locale|layoutDirection"
             android:exported="true" />
 
         <!-- The standby screen: over the lock screen, in its own task, never in Recents. -->
@@ -147,7 +150,7 @@
         <service
             android:name=".SuperWallpaperService"
             android:exported="true"
-            android:label="BetterUI Core Super wallpaper"
+            android:label="@string/super_wallpaper_label"
             android:permission="android.permission.BIND_WALLPAPER">
             <intent-filter>
                 <action android:name="android.service.wallpaper.WallpaperService" />
@@ -175,7 +178,7 @@
             android:name=".TorchTileService"
             android:exported="true"
             android:icon="@drawable/ic_torch"
-            android:label="Torch (fade)"
+            android:label="@string/torch_fade"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
