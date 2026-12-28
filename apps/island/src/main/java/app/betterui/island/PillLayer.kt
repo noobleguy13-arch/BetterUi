@@ -411,8 +411,11 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
                 d.content = null
                 // The pill swells a little as it swallows the drop.
                 w.velocity += (60f + 60f * play) * dp
+                // The wave runs through the pill however a dot comes home: swapped or simply over.
                 // On clear glass the lump would show as a dark blot.
-                d.split.swallow(through = swapping === d && !PanelStyle.islandGlassCompact)
+                d.split.swallow(through = !PanelStyle.islandGlassCompact)
+                // And outwards, through the dots that stay.
+                row.forEach { it.split.poke() }
                 if (swapping === d) {
                     swapping = null
                     focus = idOf(cur)

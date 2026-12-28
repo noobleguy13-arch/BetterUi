@@ -1342,7 +1342,7 @@ class SetupActivity : Activity() {
         card(list) {
             switch(it, "Apps go into the island (Beta)", "Leave your player or a running stopwatch, and the app pours into the pill", Prefs.ISLAND_POUR, true)
         }
-        tip(list, "For this it keeps a picture of that app and of your home screen in memory while you use them. Nothing is saved or sent, and it all goes when the screen turns off.")
+        tip(list, "For this it keeps a picture of that app and of your home screen in memory. Nothing is saved or sent. The app's picture goes when the screen turns off; the home screen's is replaced by the next one.")
         caption(list, "Dots")
         val pill = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
         card(list) {

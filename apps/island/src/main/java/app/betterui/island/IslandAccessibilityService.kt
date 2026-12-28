@@ -73,6 +73,7 @@ class IslandAccessibilityService : AccessibilityService() {
             if (i.action == Intent.ACTION_SCREEN_ON) CoreLog.guard(svc, "unlock arm") { UnlockEffect.arm(svc) }
             // The phone is in use: the AOD picture must be gone, whatever the display reports.
             CoreLog.guard(svc, "aod hide") { aodOverlay?.hide(fade = true) }
+            if (i.action == Intent.ACTION_USER_PRESENT) CoreLog.guard(svc, "app pour") { pour?.unlocked() }
             if (i.action == Intent.ACTION_USER_PRESENT) CoreLog.guard(svc, "unlock effect") { UnlockEffect.play(svc) }
             heal()
         }

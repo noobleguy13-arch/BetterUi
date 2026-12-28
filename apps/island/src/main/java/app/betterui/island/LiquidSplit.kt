@@ -123,6 +123,8 @@ class LiquidSplit(private val dp: Float) {
     }
     /** A finger on the bubble: it squishes. */
     fun poke() { wobble.velocity += 5f * play }
+    /** Shoves it sideways (px/s); it swings back. */
+    fun push(v: Float) { shift.velocity += v }
     fun absorb() { out.target = 0f }
     fun cutTo(v: Float) { cut.target = v }
 
@@ -148,13 +150,13 @@ class LiquidSplit(private val dp: Float) {
     }
 
     /** Places the bubble against the (trimmed) [pill] with [corner]s and breaks or rejoins the neck. */
-    fun layout(pill: RectF, corner: Float, height: Float) {
+    fun layout(pill: RectF, corner: Float, height: Float, y: Float = pill.top + height / 2f) {
         // The neck grows from the pill's round end, or from a card's corner while one opens.
         capR = corner
         capX = pill.right - capR
         capY = pill.top + capR
         val rest = height * size / 2f
-        cy = pill.top + height / 2f
+        cy = y
         val t = out.value.coerceAtLeast(0f)
         val span = pitch(height)
         val late = ((anchor.value - pill.right) * CoreUi.seg(t, 0.5f, 1f)).coerceIn(-gap * 0.6f, 14f * dp)

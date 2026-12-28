@@ -9,6 +9,7 @@ import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
@@ -16,8 +17,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.RenderEffect
-import android.graphics.RenderNode
 import android.graphics.Shader
 import android.os.Build
 import android.os.Handler
@@ -26,18 +25,23 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.view.Choreographer
 import android.view.Display
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import java.util.concurrent.Executors
+import kotlin.math.abs
 
 /**
  * Going home from an app that has something in the island (the player, a running stopwatch): the
  * app itself pours into the pill. Rootless, so the phone's own close animation still runs; an
- * overlay covers it with two pictures, the app's and a very soft one of the home screen, and hands
- * over to the live home screen as the app lands.
+ * overlay covers it with two pictures, the app's and one of the home screen, and hands over to the
+ * live home screen as the app lands.
  *
- * The pictures come from the accessibility screenshot API. They stay in memory, only for apps
- * that can pour, and go when the screen turns off.
+ * The pictures come from the accessibility screenshot API and stay in memory. The app's, only
+ * taken of apps that can pour, goes when the screen turns off; the one of the home screen stays
+ * until the next, or the first app left after an unlock could never pour.
+ *
+ * Whenever it doesn't run, the phone's own log (AOD page) has a "pour:" line with the reason.
  */
 class AppPour(
     private val svc: AccessibilityService,
@@ -58,12 +62,17 @@ class AppPour(
     private var frontIsHome = false
     private var app: Bitmap? = null
     private var appPkg: String? = null
-    private var home: Bitmap? = null
+    private var home: Home? = null
+    /** Taps and swipes on the home screen since [home] was taken, and since it came up. */
+    private var homeTouches = 0
+    private var touchesHere = 0
+    private var touchWatch: View? = null
     /** The app just left, in case it only posts its stopwatch once it is in the background. */
     private var left: String? = null
     private var leftAt = 0L
     private var view: PourView? = null
     private var pending = false
+    private var askedAt = 0L
     /**
      * The newest picture, not trusted yet: one taken while an app opens or closes shows it half
      * way, and the window event that says so only comes afterwards.
@@ -73,6 +82,8 @@ class AppPour(
         fresh?.invoke()
         fresh = null
     }
+    /** The home screen: the [sharp] picture, a [soft] one, and a [tiny] one to compare. */
+    private class Home(val sharp: Bitmap, val soft: Bitmap?, val tiny: Bitmap)
     private val worker = Executors.newSingleThreadExecutor()
 
     private val on get() = prefs.getBoolean(Prefs.ISLAND_POUR, true) && ready()
@@ -85,6 +96,7 @@ class AppPour(
         if (pkg == front) return
         fresh = null
         handler.removeCallbacks(settle)
+        touchesHere = 0
         val was = front
         val wasHome = frontIsHome
         front = pkg
@@ -93,15 +105,59 @@ class AppPour(
         if (!isHome) finish()
         if (!on) {
             drop()
+            watchTouches(false)
             return
         }
         if (isHome && was != null && !wasHome) {
             left = was
             leftAt = at
             tryPour()
+            if (left != null && (ownedBy(was) != null || was in known())) log("waiting for $was to show up in the island")
         }
+        watchTouches(isHome || ownedBy(pkg) != null || pkg in known())
         handler.postDelayed(shoot, SETTLE_MS)
     }
+
+    /**
+     * A finger came down somewhere. Leaving an app starts with one, so a picture taken before it
+     * is a good one, however new; and what is on the home screen may be about to change.
+     */
+    private fun touched() {
+        fresh?.invoke()
+        fresh = null
+        handler.removeCallbacks(settle)
+        if (!frontIsHome) return
+        homeTouches++
+        touchesHere++
+        handler.removeCallbacks(shoot)
+        handler.postDelayed(shoot, STILL_MS)
+    }
+
+    /** One see-through pixel that hears of touches elsewhere (that they happen, not where). */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun watchTouches(want: Boolean) {
+        val v = touchWatch
+        if (want == (v != null)) return
+        if (v != null) {
+            touchWatch = null
+            runCatching { wm.removeView(v) }
+            return
+        }
+        val w = View(svc)
+        w.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) touched()
+            false
+        }
+        val p = params().apply {
+            width = 1
+            height = 1
+            flags = (flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()) or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        }
+        if (runCatching { wm.addView(w, p) }.isSuccess) touchWatch = w
+    }
+
+    private fun log(what: String) = AodLog.log(svc, "pour: $what")
 
     /** What the island holds changed. */
     fun ownersChanged() {
@@ -112,26 +168,41 @@ class AppPour(
             if (busy() && !handler.hasCallbacks(shoot)) handler.postDelayed(shoot, SETTLE_MS)
         } else if (ownedBy(pkg) != null) {
             if (pkg !in known()) prefs.edit().putStringSet(Prefs.ISLAND_POUR_APPS, known() + pkg).apply()
+            watchTouches(true)
             if (!handler.hasCallbacks(shoot)) handler.post(shoot)
         }
     }
 
     private fun tryPour() {
         val pkg = left ?: return
-        if (SystemClock.uptimeMillis() - leftAt > LATE_MS) {
+        val late = SystemClock.uptimeMillis() - leftAt
+        val id = ownedBy(pkg)
+        if (late > LATE_MS) {
             left = null
+            if (id != null) log("skipped $pkg, the news came $late ms late")
             return
         }
-        val id = ownedBy(pkg) ?: return
+        if (id == null) return
         // Without both pictures the phone's own animation would show next to this one.
-        val shot = app?.takeIf { appPkg == pkg && !it.isRecycled } ?: return
-        val behind = home ?: return
+        val shot = app?.takeIf { appPkg == pkg && !it.isRecycled }
+        val behind = home
+        if (shot == null || behind == null) {
+            left = null
+            log("skipped $pkg, no picture of the ${if (shot == null) "app" else "home screen"} yet")
+            return
+        }
         left = null
         val target = pill() ?: return
         if (svc.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return
         finish()
-        val v = PourView(svc, shot, behind, target) { finish() }
-        if (runCatching { wm.addView(v, params()) }.isFailure) return
+        // One touch opened the app. After more, the picture may be of another page: only its colours, then.
+        val clear = homeTouches < 2
+        val v = PourView(svc, shot, if (clear) behind.sharp else behind.soft, target, late / 1000f) { finish() }
+        if (runCatching { wm.addView(v, params()) }.isFailure) {
+            log("the window was refused")
+            return
+        }
+        log("$pkg, $late ms after it was left" + if (clear) "" else ", soft home screen")
         view = v
         target.expect(id)
         // Whatever happens to the frames, this window must not stay.
@@ -162,11 +233,19 @@ class AppPour(
         }
     }
 
+    private fun again(ms: Long) {
+        handler.removeCallbacks(shoot)
+        handler.postDelayed(shoot, ms)
+    }
+
     private fun take(pkg: String) {
-        if (pending || svc.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return
+        // An answer that never came must not be the end of it.
+        if (pending && SystemClock.uptimeMillis() - askedAt < 3_000L) return
+        if (svc.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return
         // An open card would be in the picture.
         if (pill()?.isOpen == true) return
         pending = true
+        askedAt = SystemClock.uptimeMillis()
         val home = frontIsHome
         val ok = runCatching {
             svc.takeScreenshot(
@@ -177,7 +256,7 @@ class AppPour(
                         val buf = result.hardwareBuffer
                         val shot = Bitmap.wrapHardwareBuffer(buf, result.colorSpace)
                         buf.close()
-                        val soft = if (home && shot != null) runCatching { soften(shot) }.getOrNull() else null
+                        val page = if (home && shot != null) runCatching { read(shot) }.getOrNull() else null
                         handler.post {
                             pending = false
                             // Something else came up while it was taken: not a picture of [pkg].
@@ -186,14 +265,20 @@ class AppPour(
                                 if (!home) {
                                     app = shot
                                     appPkg = pkg
-                                } else if (soft != null) this@AppPour.home = soft
+                                } else if (page != null) keep(page)
                             }
                             handler.removeCallbacks(settle)
                             handler.postDelayed(settle, TRUST_MS)
                         }
                     }
-                    // Too soon after another one, or a protected screen: the next round tries again.
-                    override fun onFailure(errorCode: Int) { handler.post { pending = false } }
+                    override fun onFailure(errorCode: Int) {
+                        handler.post {
+                            pending = false
+                            // Too soon after another one (the unlock effect takes them too).
+                            if (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) again(RETRY_MS)
+                            else log("no picture of $pkg, error $errorCode")
+                        }
+                    }
                 },
             )
         }.isSuccess
@@ -201,41 +286,80 @@ class AppPour(
     }
 
     /**
-     * The home screen as a small, soft picture. It only has to hide the phone's own animation in
-     * the right colours; a sharp one gave itself away whenever the page had changed since.
+     * A new picture of the home screen. One with a folder or the app drawer open is no use, since
+     * those are gone on the way back; they cover or blur the dock, which all pages share.
      */
-    private fun soften(shot: Bitmap): Bitmap? {
+    private fun keep(new: Home) {
+        val old = home
+        if (touchesHere == 0 || old == null || sameDock(old.tiny, new.tiny)) home = new
+        homeTouches = 0
+    }
+
+    private fun sameDock(a: Bitmap, b: Bitmap): Boolean {
+        if (a.width != b.width || a.height != b.height) return false
+        var sum = 0
+        var n = 0
+        for (y in a.height * 86 / 100 until a.height * 94 / 100) for (x in 0 until a.width) {
+            val p = a.getPixel(x, y)
+            val q = b.getPixel(x, y)
+            sum += abs(Color.red(p) - Color.red(q)) + abs(Color.green(p) - Color.green(q)) + abs(Color.blue(p) - Color.blue(q))
+            n += 3
+        }
+        return n == 0 || sum / n < 10
+    }
+
+    /**
+     * With a small, soft copy for when the page may have changed since: a sharp picture of the
+     * wrong one would give itself away.
+     */
+    private fun read(shot: Bitmap): Home? {
         var b = shot.copy(Bitmap.Config.ARGB_8888, false) ?: return null
         // By halves, so every pixel counts.
         while (b.width > 24) b = Bitmap.createScaledBitmap(b, b.width / 2, (b.height / 2).coerceAtLeast(1), true)
+        val tiny = b
         // Back up in small steps, or the few pixels left would show as squares.
         repeat(3) { b = Bitmap.createScaledBitmap(b, b.width * 2, b.height * 2, true) }
-        return b
+        return Home(shot, b, tiny)
     }
 
-    private fun drop() {
+    private fun drop(homeToo: Boolean = true) {
         fresh = null
         handler.removeCallbacks(settle)
         app = null
         appPkg = null
-        home = null
+        if (homeToo) home = null
     }
 
     fun screenOff() {
         handler.removeCallbacks(shoot)
         finish()
-        drop()
-        front = null
+        drop(homeToo = false)
+        watchTouches(false)
         left = null
     }
 
+    /**
+     * Unlocked, often straight back into the app from before: no window event says so, so [front]
+     * is remembered, and it needs a new picture.
+     */
+    fun unlocked() {
+        val pkg = front ?: return
+        if (!on) return
+        touchesHere = 0
+        watchTouches(frontIsHome || ownedBy(pkg) != null || pkg in known())
+        again(SETTLE_MS)
+    }
+
+    /** Also back from landscape (a full-screen video), where no pictures are taken. */
     fun rotated() {
         finish()
-        drop()
+        drop(homeToo = false)
+        again(SETTLE_MS)
     }
 
     fun stop() {
         screenOff()
+        drop()
         handler.removeCallbacksAndMessages(null)
         worker.shutdown()
     }
@@ -245,20 +369,25 @@ class AppPour(
         const val SETTLE_MS = 700L
         const val REFRESH_MS = 3_000L
         /** How late the news may come. After that the app would jump back up just to leave again. */
-        const val LATE_MS = 250L
+        const val LATE_MS = 400L
+        /** After the last touch the home screen has come to rest. */
+        const val STILL_MS = 600L
+        const val RETRY_MS = 450L
         /** Longer than it takes to swipe an app away. */
         const val TRUST_MS = 600L
         const val GUARD_MS = 1_200L
     }
 }
 
-/** The app's picture on its way into the pill, over a soft picture of the home screen. */
+/** The app's picture on its way into the pill, over a picture of the home screen. */
 @SuppressLint("ViewConstructor")
 class PourView(
     context: Context,
     private val app: Bitmap,
     private val home: Bitmap?,
     private val pill: PillLayer,
+    /** How long the phone's own animation has been running (s). */
+    late: Float = 0f,
     private val onDone: () -> Unit,
 ) : View(context) {
     private val dp = resources.displayMetrics.density
@@ -269,6 +398,9 @@ class PourView(
     private val shape = Path()
     private val island = Path()
     private val m = Matrix()
+    private val skin = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        shader = BitmapShader(app, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+    }
     private val src = Rect()
     /** The top of the app's picture, with the status bar and our own island in it, is left out. */
     private val skip = run {
@@ -276,10 +408,11 @@ class PourView(
         to.bottom + 6f * dp
     }
     private val dst = RectF()
-    private val node = if (Build.VERSION.SDK_INT >= 31) RenderNode("pour") else null
     private val loc = IntArray(2)
 
-    private var t = 0f
+    /** Late news: further along already, or the app would grow again first. */
+    private var t = (late * 0.4f).coerceIn(0f, 0.12f)
+    private val from = t
     private var last = 0L
     private var landed = false
     private var arrived = false
@@ -328,11 +461,18 @@ class PourView(
         val gone = ((t - LAND_S + 0.06f) / FADE_S).coerceIn(0f, 1f)
         if (home != null && gone < 1f) {
             // Not over the status bar: the picture's clock may be old.
-            bmp.alpha = (255 * (1f - gone) * CoreUi.seg(t, 0f, 0.05f)).toInt()
+            bmp.alpha = (255 * (1f - gone) * CoreUi.seg(t, from, from + 0.05f)).toInt()
             val bar = to.bottom.coerceAtMost(h * 0.1f) + 2f * dp
             src.set(0, (bar / h * home.height).toInt(), home.width, home.height)
             dst.set(0f, bar, w, h)
+            // It settles back into place, sharp, and lies exactly over the live one when it fades.
+            val near = 1f - CoreUi.seg(t, from, LAND_S)
+            val k = 1f + 0.05f * near * near
+            canvas.save()
+            canvas.clipRect(dst)
+            canvas.scale(k, k, w / 2f, h / 2f)
             canvas.drawBitmap(home, src, dst, bmp)
+            canvas.restore()
         }
         if (landed) return
 
@@ -352,48 +492,19 @@ class PourView(
         shape.reset()
         shape.addRoundRect(card, r, r, Path.Direction.CW)
 
-        // Out of focus and see-through towards the end, edges and all, so nothing has to stop.
-        val out = CoreUi.seg(p, 0.2f, 0.95f)
-        val gonePart = CoreUi.seg(p, 0.55f, 1f)
-        picture(canvas, 20f * dp * out * out, CoreUi.seg(t, 0f, 0.06f) * (1f - gonePart * gonePart), 0.55f * CoreUi.seg(p, 0.35f, 0.85f))
-    }
-
-    /** The app, as wide as the card and cut off at its bottom edge, [dark]ening towards the island. */
-    private fun picture(canvas: Canvas, blur: Float, alpha: Float, dark: Float) {
+        // Sharp all the way (it used to go out of focus, which only looked blurred). It darkens to
+        // the island's black and is see-through only for the last bit, while it slips under it.
+        val gonePart = CoreUi.seg(p, 0.72f, 1f)
+        val alpha = CoreUi.seg(t, from, from + 0.05f) * (1f - gonePart * gonePart)
         val s = card.width() / app.width
         m.setScale(s, s)
         m.postTranslate(card.left, card.top - skip * s)
+        skin.shader.setLocalMatrix(m)
+        skin.alpha = (255 * alpha).toInt()
+        canvas.drawPath(shape, skin)
         val f = pill.fill
-        if (node == null || !canvas.isHardwareAccelerated || Build.VERSION.SDK_INT < 31) {
-            canvas.save()
-            canvas.clipPath(shape)
-            bmp.alpha = (255 * alpha).toInt()
-            canvas.drawBitmap(app, m, bmp)
-            shade.color = Color.argb((255 * dark * alpha).toInt(), Color.red(f), Color.green(f), Color.blue(f))
-            canvas.drawPath(shape, shade)
-            canvas.restore()
-            return
-        }
-        // Half size and only as big as the card: a full-screen blur every frame drops frames.
-        val k = 0.5f
-        val pad = blur * 2f + 2f * dp
-        node.setPosition(0, 0, ((card.width() + pad * 2f) * k).toInt() + 1, ((card.height() + pad * 2f) * k).toInt() + 1)
-        val rc = node.beginRecording()
-        rc.scale(k, k)
-        rc.translate(pad - card.left, pad - card.top)
-        rc.clipPath(shape)
-        bmp.alpha = 255
-        rc.drawBitmap(app, m, bmp)
-        shade.color = Color.argb((255 * dark).toInt(), Color.red(f), Color.green(f), Color.blue(f))
-        rc.drawPath(shape, shade)
-        node.endRecording()
-        node.setRenderEffect(if (blur < 0.5f) null else RenderEffect.createBlurEffect(blur * k, blur * k, Shader.TileMode.DECAL))
-        node.alpha = alpha
-        canvas.save()
-        canvas.translate(card.left - pad, card.top - pad)
-        canvas.scale(1f / k, 1f / k)
-        canvas.drawRenderNode(node)
-        canvas.restore()
+        shade.color = Color.argb((255 * 0.85f * CoreUi.seg(p, 0.45f, 0.95f) * alpha).toInt(), Color.red(f), Color.green(f), Color.blue(f))
+        canvas.drawPath(shape, shade)
     }
 
     private fun lerp(a: Float, b: Float, k: Float) = a + (b - a) * k
