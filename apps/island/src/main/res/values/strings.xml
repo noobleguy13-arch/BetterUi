@@ -33,13 +33,10 @@
     <string name="see_through_glass">See-through glass</string>
     <string name="see_through_glass_is_on">See-through glass is on</string>
     <string name="the_island_reads_the_screen_to">The island reads the screen to bend it through the glass. Nothing is saved or sent.</string>
-    <string name="v1_5_0_beta" translatable="false">1.5.0 Beta</string>
     <string name="betterui_core_speaks_russian_it_follows">BetterUI Core speaks Russian. It follows your phone\'s language, or pick one yourself with Language on the main page.</string>
-    <string name="v1_4_0_beta" translatable="false">1.4.0 Beta</string>
     <string name="every_event_gets_its_own_small">Every event gets its own small dot: music, calls, timers, navigation, downloads, torch, charging, screen recording and new notifications snap off the pill one by one, up to three at a time. Tap a dot to bring it into the pill, hold it to open it. Pill style.</string>
     <string name="toggles_like_wi_fi_or_bluetooth">Toggles like Wi-Fi or Bluetooth pass by as a dot while the pill is busy, instead of taking it over.</string>
     <string name="dot_size_and_a_switch_for" formatted="false">Dot size, and a switch for which events get a dot, in Motion. At 100% a dot is as tall as the pill, like before.</string>
-    <string name="v1_3_0_beta" translatable="false">1.3.0 Beta</string>
     <string name="apps_go_into_the_island_leave">Apps go into the island (Beta): leave your player or a running stopwatch, and the app itself pours into the pill. Pill style; the switch is in Motion.</string>
     <string name="the_pill_splits_like_liquid_with">The pill splits like liquid: with two things going on, like music and a timer, its end stretches, snaps off and becomes a bubble with the second one. Tap the bubble to swap them, hold it to open its app.</string>
     <string name="the_split_has_character_the_pill">The split has character: the pill swells before it lets go, flicks a droplet that the bubble catches, recoils, and gulps when you swap. Covers roll out and keep turning. Personality in Motion sets how much.</string>
@@ -707,12 +704,8 @@
     <string name="cl_150_motion">Motion matched to the reference frame by frame: cards open in one go and close faster, what they show melts in and out of focus instead of cutting, and swaps have no pause in the middle.</string>
     <string name="cl_150_dots">Dots move as one liquid row: they stretch as they travel, follow the pill a beat late like a wave, and their icons come into focus as they leave it. The wave through the pill stays.</string>
     <string name="cl_150_speed">Full display speed while the island moves, also when you\'re not touching the screen (Android 15 and newer).</string>
-    <string name="cl_150_pour">Apps going into the island melt around the pill, which already shows what came in. This one is marked Beta: it covers the phone\'s own animation and depends on when the phone reports it.</string>
-    <string name="v1_4_1_beta" translatable="false">1.4.1 Beta</string>
-    <string name="cl_141_dots">Dots are as tall as the pill now. Dot size in Motion makes them smaller, which also makes room for a third one.</string>
     <string name="cl_141_switches">The switches for \"Apps go into the island\" and \"Split into dots\" are on the main page too, right under Style.</string>
     <string name="cl_141_pour">Apps going into the island: the app no longer jumps back to full size, shows a second island inside it, or flashes an old home screen page. It also skips the animation when the phone reports it too late.</string>
-    <string name="v1_6_0_beta" translatable="false">1.6.0 Beta</string>
     <string name="split_summary_main">Everything else that is going on gets its own dot beside the pill</string>
     <plurals name="permissions_needed">
         <item quantity="one">%d permission still needed</item>
@@ -722,7 +715,6 @@
         <item quantity="one">%d picture of yours</item>
         <item quantity="other">%d pictures of yours</item>
     </plurals>
-    <string name="v1_7_0_beta" translatable="false">1.7.0 Beta</string>
     <string name="native_blur_beta">Native blur (beta)</string>
     <string name="blur_whole_screen">Blur behind the panels</string>
     <string name="blur_by_android">Behind the notification panel and the control panel, with Android\'s own blur</string>
@@ -738,13 +730,8 @@
     <string name="blur_warn_cover_title">It can stay behind</string>
     <string name="blur_warn_cover">The app learns from the phone when a panel opens and closes. If the phone doesn\'t say that it closed, the blur can stay over your app for up to 30 seconds. Turning the screen off takes it away at once.</string>
     <string name="blur_warn_beta">Your phone doesn\'t let apps use its own blur, so BetterUI Core takes a picture of the app in front when you open it and after you scroll, and blurs that. The pictures stay in memory and are never saved or sent. This uses some more battery. It needs Android\'s \"Display over other apps\" permission, which opens next. It never takes your touches, and it stays off the lock screen.</string>
-    <string name="cl_170_blur">Native blur (beta): your phone\'s own blur over the whole screen, live, with strength and transparency. It\'s in Look, under Liquid glass, on Android 12 and newer.</string>
-    <string name="cl_170_off">Two ways out if you can\'t see the screen: press volume up and volume down together, or pull the off slider that appears with the blur. The lock screen is never blurred.</string>
-    <string name="v1_8_0_beta" translatable="false">1.8.0 Beta</string>
     <string name="blur_allow_overlay">Allow \"Display over other apps\"</string>
     <string name="blur_allow_overlay_why">The blur needs it to lie between your app and the panel</string>
-    <string name="cl_180_blur">Native blur is now only behind the notification panel and the control panel, not over the whole screen. It needs \"Display over other apps\".</string>
-    <string name="v1_8_1_beta" translatable="false">1.8.1 Beta</string>
     <string name="blur_test">Test the blur</string>
     <string name="blur_test_why">Blurs this page for 4 seconds, without a panel</string>
     <string name="blur_last">Last panel</string>
@@ -753,16 +740,12 @@
     <string name="blur_last_no_permission">seen, but \"Display over other apps\" is off</string>
     <string name="blur_last_failed">seen, but the blur failed: %1$s</string>
     <string name="cl_181_swipe">The notification and control panels open on the first swipe again while Native blur is on. The volume-button shortcut caused it and is gone.</string>
-    <string name="cl_181_blur">Native blur is stronger from the start, and its page has a test and shows what happened the last time a panel opened.</string>
-    <string name="v1_9_0_beta" translatable="false">1.9.0 Beta</string>
     <string name="cl_190_wave">The wave runs through the pill every time a dot goes back in, not only when you swap, and the dots that stay feel it too.</string>
     <string name="cl_190_punch">Camera punches move like liquid: they stretch out of the camera, snap off one after the other and jiggle to rest, and melt back in the same way. What they show changes softly instead of cutting, and a swipe to the next song makes them swing.</string>
     <string name="cl_190_sharp">Apps going into the island (Beta) stay sharp, and so does the home screen behind them. Nothing blurs any more.</string>
     <string name="cl_190_steady">Apps go into the island more reliably: also right after unlocking, after a full-screen video, and when a picture failed the first time. If it still skips one, the diagnostic log says why (lines starting with \"pour:\").</string>
-    <string name="v1_10_0_beta" translatable="false">1.10.0 Beta</string>
     <string name="cl_1100_flow">Apps flow into the island (Beta) as one drop of liquid: the pill draws the app in from the top, it narrows into a neck, rounds up and slips inside, and the wave runs through the pill.</string>
     <string name="cl_1100_light">The light, the reflections and the shadow of that drop are rendered in 3D beforehand; your phone plays them on a sharp picture of your own app.</string>
-    <string name="v1_10_1_beta" translatable="false">1.10.1 Beta</string>
     <string name="blur_by_core">Behind the notification panel and the control panel</string>
     <string name="blur_last_picture">seen, blur shown</string>
     <string name="blur_last_no_picture">seen, but there was no picture of the app yet</string>
@@ -780,10 +763,8 @@
     <string name="find_it">Automatic</string>
     <string name="top_left">Top left</string>
     <string name="top_right">Top right</string>
-    <string name="v1_11_0_beta" translatable="false">1.11.0 Beta</string>
     <string name="cl_1110_corner">Cameras at the top left or top right are supported: the pill, pop-ups, dots, side punches, the record and apps going into the island all grow from the camera into the screen. Turn on Camera in a corner under Camera punch; it is off, and made for a camera in the middle, unless you do.</string>
     <string name="cl_1110_line">The camera punch can be lined up left and right too, not only up and down.</string>
-    <string name="v1_11_1_beta" translatable="false">1.11.1 Beta</string>
     <string name="blur_glow">Light and colour</string>
     <string name="blur_glow_plain">As it is</string>
     <string name="blur_glow_vivid">Vivid</string>
@@ -791,5 +772,6 @@
     <string name="blur_tint">Black tint</string>
     <string name="blur_tint_none">None</string>
     <string name="blur_tint_black">Black</string>
-    <string name="cl_1111_tint">Black tint for Native blur: a slider that darkens the blur behind the panels.</string>
+    <string name="test_builds">Test builds</string>
+    <string name="cl_test_blur">Native blur (beta): blur behind the notification panel and the control panel, with sliders for strength, transparency, light and colour, and a black tint. It\'s in Look, under Liquid glass, on Android 12 and newer, and needs \"Display over other apps\".</string>
 </resources>

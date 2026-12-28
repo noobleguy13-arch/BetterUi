@@ -1,8 +1,8 @@
-**BetterUI 1.11.1 Beta** — a One UI 9 style home screen plus BetterUI Core (Dynamic punch, Fullscreen AOD, super wallpaper, unlock animations). Rootless, open source (GPL-3.0), never sold.
+**BetterUI 1.1.0 Beta** — a One UI 9 style home screen plus BetterUI Core (Dynamic punch, Fullscreen AOD, super wallpaper, unlock animations). Rootless, open source (GPL-3.0), never sold.
 
 ### Download
-- **BetterUI-Core-1.11.1-beta.apk**: the companion app (island, AOD, unlock effects).
-- **BetterUI-Home-1.11.1-beta.apk**: the launcher. Set it as your default Home app after installing.
+- **BetterUI-Core-1.1.0-beta.apk**: the companion app (island, AOD, unlock effects).
+- **BetterUI-Home-1.1.0-beta.apk**: the launcher. Set it as your default Home app after installing.
 
 Both are below under *Assets*. No account or sign-in needed.
 
