@@ -176,6 +176,7 @@ for i in range(m.FRAMES):
     sheen.append(bake("GLOSSY", pass_filter={"DIRECT", "INDIRECT", "COLOR"}))
     dark.append(1 - shadow() / np.maximum(clean, 1e-4))
     print("FRAME %d/%d %.1fs" % (i + 1, m.FRAMES, time.time() - t0), flush=True)
-small = lambda a: np.float16(np.clip(np.nan_to_num(np.array(a)), -1, 8))   # points inside the pill have no light
-np.savez_compressed(os.path.join(out, "light.npz"), shade=small(shade), sheen=small(sheen), dark=small(dark), device=used, samples=samples)
+# Points inside the pill have no light. A byte each is plenty: shade in 1/100, the others in 1/255.
+small = lambda a, k: np.uint8(np.round(np.clip(np.nan_to_num(np.array(a)) * k, 0, 255)))
+np.savez_compressed(os.path.join(out, "light.npz"), shade=small(shade, 100), sheen=small(sheen, 255), dark=small(dark, 255), device=used, samples=samples)
 print("DONE", os.path.join(out, "light.npz"), flush=True)

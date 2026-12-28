@@ -49,7 +49,7 @@ def sheet(s):
     end = lerp(np.ones_like(end), end, seg(s, 0.05, 0.4))
     x = PX + c * width * 0.5 * end
     # The middle is pulled in first, the sides trail.
-    bow = 95.0 * liquid * np.exp(-np.clip(l, 0, None) / 360.0) * seg(l, -20, 60)
+    bow = 95.0 * liquid * np.exp(-np.clip(l, 0, None) / 360.0) * seg(l, -20, 60) * end ** 2 * min(1.0, left / 500.0)
     y = top + np.clip(l, 0, None) + bow * c ** 2
     inside = seg(-l, 0.0, 60.0)
     x = lerp(x, PX + c * mouth * 0.35, inside)
