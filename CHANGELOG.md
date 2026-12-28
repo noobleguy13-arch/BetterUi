@@ -2,6 +2,12 @@
 
 The app shows the same notes once after an update (`apps/island/.../Changelog.kt`). Keep the two in step.
 
+## 1.10.0 Beta
+
+**Better**
+- Apps flow into the island (Beta) as one drop of liquid: the pill draws the app in from the top, it narrows into a neck, rounds up and slips inside, and the wave runs through the pill.
+- The light, the reflections and the shadow of that drop are rendered in 3D beforehand; your phone plays them on a sharp picture of your own app.
+
 ## 1.9.0 Beta
 
 **Better**

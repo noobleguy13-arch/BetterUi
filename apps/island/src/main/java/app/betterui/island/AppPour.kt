@@ -12,9 +12,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ComposeShader
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -86,6 +88,15 @@ class AppPour(
     private class Home(val sharp: Bitmap, val soft: Bitmap?, val tiny: Bitmap)
     private val worker = Executors.newSingleThreadExecutor()
 
+    /** The rendered motion and light, from the first time it may be needed. */
+    @Volatile private var sheet: PourSheet? = null
+    private var sheetAsked = false
+    private fun loadSheet() {
+        if (sheetAsked) return
+        sheetAsked = true
+        worker.execute { CoreLog.guard(svc, "app pour sheet") { sheet = PourSheet.load(svc) } }
+    }
+
     private val on get() = prefs.getBoolean(Prefs.ISLAND_POUR, true) && ready()
 
     /** Apps seen with something in the island: worth a picture before their event is up. */
@@ -114,6 +125,7 @@ class AppPour(
             tryPour()
             if (left != null && (ownedBy(was) != null || was in known())) log("waiting for $was to show up in the island")
         }
+        loadSheet()
         watchTouches(isHome || ownedBy(pkg) != null || pkg in known())
         handler.postDelayed(shoot, SETTLE_MS)
     }
@@ -193,11 +205,12 @@ class AppPour(
         }
         left = null
         val target = pill() ?: return
+        val flow = sheet ?: return log("skipped $pkg, still loading")
         if (svc.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return
         finish()
         // One touch opened the app. After more, the picture may be of another page: only its colours, then.
         val clear = homeTouches < 2
-        val v = PourView(svc, shot, if (clear) behind.sharp else behind.soft, target, late / 1000f) { finish() }
+        val v = PourView(svc, shot, flow, if (clear) behind.sharp else behind.soft, target, late / 1000f) { finish() }
         if (runCatching { wm.addView(v, params()) }.isFailure) {
             log("the window was refused")
             return
@@ -375,15 +388,19 @@ class AppPour(
         const val RETRY_MS = 450L
         /** Longer than it takes to swipe an app away. */
         const val TRUST_MS = 600L
-        const val GUARD_MS = 1_200L
+        const val GUARD_MS = 2_000L
     }
 }
 
-/** The app's picture on its way into the pill, over a picture of the home screen. */
+/**
+ * The app's picture on its way into the pill, over a picture of the home screen: a sheet of liquid
+ * that the pill draws in from the top. Its motion, light and shadow are rendered ([PourSheet]).
+ */
 @SuppressLint("ViewConstructor")
 class PourView(
     context: Context,
     private val app: Bitmap,
+    private val sheet: PourSheet,
     private val home: Bitmap?,
     private val pill: PillLayer,
     /** How long the phone's own animation has been running (s). */
@@ -392,15 +409,8 @@ class PourView(
 ) : View(context) {
     private val dp = resources.displayMetrics.density
     private val bmp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
     private val to = RectF()
-    private val card = RectF()
-    private val shape = Path()
     private val island = Path()
-    private val m = Matrix()
-    private val skin = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        shader = BitmapShader(app, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-    }
     private val src = Rect()
     /** The top of the app's picture, with the status bar and our own island in it, is left out. */
     private val skip = run {
@@ -408,6 +418,50 @@ class PourView(
         to.bottom + 6f * dp
     }
     private val dst = RectF()
+
+    private val verts = FloatArray(sheet.cols * sheet.rows * 2)
+    /** The points on the picture (its pixels). */
+    private val texs = FloatArray(verts.size).also {
+        for (y in 0 until sheet.rows) for (x in 0 until sheet.cols) {
+            val i = (y * sheet.cols + x) * 2
+            it[i] = app.width * x / (sheet.cols - 1f)
+            it[i + 1] = skip + (app.height - skip) * sheet.v[y]
+        }
+    }
+    private val triangles = ShortArray((sheet.cols - 1) * (sheet.rows - 1) * 6).also {
+        var n = 0
+        for (y in 0 until sheet.rows - 1) for (x in 0 until sheet.cols - 1) {
+            val a = y * sheet.cols + x
+            val b = a + sheet.cols
+            for (i in intArrayOf(a, a + 1, b, a + 1, b + 1, b)) it[n++] = i.toShort()
+        }
+    }
+    private val picture = BitmapShader(app, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+    /** Round corners and soft edges, so the sheet has no steps along its outline. */
+    private val edge = run {
+        val w = app.width / 2
+        val h = ((app.height - skip) / 2f).toInt()
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
+        val r = 24f * dp
+        Canvas(b).drawRoundRect(1.5f, 1.5f, w - 1.5f, h - 1.5f, r, r, Paint(Paint.ANTI_ALIAS_FLAG))
+        fit(b)
+    }
+    /** The picture with each frame's light on it. */
+    private val skins = arrayOfNulls<Shader>(sheet.frames)
+    private fun skin(i: Int) = skins[i] ?: ComposeShader(
+        ComposeShader(picture, fit(sheet.light[i]), PorterDuff.Mode.SRC_OVER), edge, PorterDuff.Mode.DST_IN,
+    ).also { skins[i] = it }
+
+    /** [b] stretched over the part of the picture that shows. */
+    private fun fit(b: Bitmap) = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+        filterMode = BitmapShader.FILTER_MODE_LINEAR
+        setLocalMatrix(Matrix().apply {
+            setScale(app.width.toFloat() / b.width, (app.height - skip) / b.height)
+            postTranslate(0f, skip)
+        })
+    }
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val shade = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = Color.BLACK }
     private val loc = IntArray(2)
 
     /** Late news: further along already, or the app would grow again first. */
@@ -436,11 +490,14 @@ class PourView(
     fun step(dt: Float): Boolean {
         t += dt * pill.pace
         // The pill already shows what came in while the last of the app melts into it.
-        if (!arrived && t >= LAND_S * 0.72f) {
+        if (!arrived && t >= LAND_S * 0.8f) {
             arrived = true
             pill.arrive()
         }
-        if (t >= LAND_S) landed = true
+        if (!landed && t >= LAND_S) {
+            landed = true
+            pill.gulp()
+        }
         invalidate()
         if (t < LAND_S + FADE_S) return true
         onDone()
@@ -476,49 +533,42 @@ class PourView(
         }
         if (landed) return
 
-        // The sides and the bottom don't move together: the bottom hurries up, so the tall window
-        // goes square first, then melts around the pill (reference video, frame by frame).
-        val p = (t / LAND_S).coerceIn(0f, 1f)
-        val side = ease(p)
-        // By now the finger and the phone's own animation have it part of the way already.
-        val cw = lerp(w * START, to.width() * 0.8f, side)
-        val cx = lerp(w / 2f, to.centerX(), side)
-        val top = lerp(maxOf(h * 0.07f, to.centerY()), to.centerY(), ease(CoreUi.seg(p, 0f, 0.55f)))
-        val bottom = lerp(h * 0.9f, to.bottom + 4f * dp, ease(CoreUi.seg(p, 0f, 0.95f)))
-        // Never past the end of the picture, which is a little short without its top.
-        val end = top + (app.height - skip) * cw / app.width
-        card.set(cx - cw / 2f, top, cx + cw / 2f, bottom.coerceIn(top + 1f, maxOf(end, top + 1f)))
-        val r = minOf(lerp(36f * dp, 48f * dp, CoreUi.seg(p, 0f, 0.4f)), card.width() / 2f, card.height() / 2f)
-        shape.reset()
-        shape.addRoundRect(card, r, r, Path.Direction.CW)
-
-        // Sharp all the way (it used to go out of focus, which only looked blurred). It darkens to
-        // the island's black and is see-through only for the last bit, while it slips under it.
-        val gonePart = CoreUi.seg(p, 0.72f, 1f)
-        val alpha = CoreUi.seg(t, from, from + 0.05f) * (1f - gonePart * gonePart)
-        val s = card.width() / app.width
-        m.setScale(s, s)
-        m.postTranslate(card.left, card.top - skip * s)
-        skin.shader.setLocalMatrix(m)
-        skin.alpha = (255 * alpha).toInt()
-        canvas.drawPath(shape, skin)
-        val f = pill.fill
-        shade.color = Color.argb((255 * 0.85f * CoreUi.seg(p, 0.45f, 0.95f) * alpha).toInt(), Color.red(f), Color.green(f), Color.blue(f))
-        canvas.drawPath(shape, shade)
-    }
-
-    private fun lerp(a: Float, b: Float, k: Float) = a + (b - a) * k
-
-    /** Already moving when it starts, quickest just past the middle, and still moving when it lands. */
-    private fun ease(x: Float): Float {
-        val s = x * x * (3f - 2f * x)
-        return 0.2f * x + 0.45f * s + 0.35f * x * x
+        val p = (t / LAND_S).coerceIn(0f, 1f) * (sheet.frames - 1)
+        val i = p.toInt().coerceAtMost(sheet.frames - 2)
+        val k = p - i
+        val a = sheet.points[i]
+        val b = sheet.points[i + 1]
+        val sx = w / PourSheet.W
+        val sy = h / PourSheet.H
+        // The nearer to the pill, the more it goes where this pill really is. Sideways only once it
+        // reaches in: until then the pill may still be off centre, taking its dots back.
+        val dx = (to.centerX() - PourSheet.PILL_X * sx) * CoreUi.seg(p / (sheet.frames - 1), 0.12f, 0.4f)
+        val dy = to.centerY() - PourSheet.PILL_Y * sy
+        var n = 0
+        while (n < verts.size) {
+            val x = a[n] + (b[n] - a[n]) * k
+            val y = a[n + 1] + (b[n + 1] - a[n + 1]) * k
+            val near = 1f - ((y - PourSheet.PILL_Y) / 900f).coerceIn(0f, 1f)
+            verts[n] = x * sx + dx * near
+            verts[n + 1] = y * sy + dy * near
+            n += 2
+        }
+        val seen = CoreUi.seg(t, from, from + 0.05f)
+        val now = if (k < 0.5f) i else i + 1
+        shade.alpha = (255 * 0.42f * seen).toInt()
+        dst.set(0f, 0f, w, h)
+        canvas.save()
+        canvas.clipRect(0f, to.bottom.coerceAtMost(h * 0.1f), w, h)
+        canvas.drawBitmap(sheet.shadow[now], null, dst, shade)
+        canvas.restore()
+        ink.shader = skin(now)
+        ink.alpha = (255 * seen).toInt()
+        canvas.drawVertices(Canvas.VertexMode.TRIANGLES, verts.size, verts, 0, texs, 0, null, 0, triangles, 0, triangles.size, ink)
     }
 
     private companion object {
-        /** Reference video: gone into the island in 8 frames at 30 fps, plus the start. */
-        const val LAND_S = 0.32f
+        /** Long enough to see it flow, short enough to be done with the phone's own animation. */
+        const val LAND_S = 0.46f
         const val FADE_S = 0.2f
-        const val START = 0.82f
     }
 }

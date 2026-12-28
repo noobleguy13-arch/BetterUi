@@ -341,6 +341,12 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         host.kick()
     }
 
+    /** The last of the app went in: the wave runs through the pill. */
+    fun gulp() {
+        dots.last().split.swallow(through = !PanelStyle.islandGlassCompact)
+        host.kick()
+    }
+
     /** The island's silhouette now, in screen coordinates. */
     fun outline(out: Path) {
         bounds(tmpSelf)

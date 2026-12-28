@@ -764,4 +764,7 @@
     <string name="cl_190_punch">Camera punches move like liquid: they stretch out of the camera, snap off one after the other and jiggle to rest, and melt back in the same way. What they show changes softly instead of cutting, and a swipe to the next song makes them swing.</string>
     <string name="cl_190_sharp">Apps going into the island (Beta) stay sharp, and so does the home screen behind them. Nothing blurs any more.</string>
     <string name="cl_190_steady">Apps go into the island more reliably: also right after unlocking, after a full-screen video, and when a picture failed the first time. If it still skips one, the diagnostic log says why (lines starting with \"pour:\").</string>
+    <string name="v1_10_0_beta" translatable="false">1.10.0 Beta</string>
+    <string name="cl_1100_flow">Apps flow into the island (Beta) as one drop of liquid: the pill draws the app in from the top, it narrows into a neck, rounds up and slips inside, and the wave runs through the pill.</string>
+    <string name="cl_1100_light">The light, the reflections and the shadow of that drop are rendered in 3D beforehand; your phone plays them on a sharp picture of your own app.</string>
 </resources>

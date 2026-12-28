@@ -13,6 +13,16 @@ object Changelog {
 
     val ALL get() = listOf(
         Entry(
+            id = 17,
+            title = tr(R.string.v1_10_0_beta),
+            added = emptyList(),
+            better = listOf(
+                tr(R.string.cl_1100_flow),
+                tr(R.string.cl_1100_light),
+            ),
+            fixed = emptyList(),
+        ),
+        Entry(
             id = 16,
             title = tr(R.string.v1_9_0_beta),
             added = emptyList(),
