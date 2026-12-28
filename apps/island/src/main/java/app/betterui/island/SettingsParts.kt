@@ -16,7 +16,6 @@ enum class SettingsPart(private vararg val prefixes: String) {
     PICTURES("battery_", "pic_"),
     COMPANION("buddy_"),
     EVENTS("ev_"),
-    BLUR("blur_"),
     /** Read by the island itself, which is refreshed on every change, or only when they are used. */
     NONE(
         "island_", "glass_", "art_", "show_", "record_", "auto_close", "punch_", "big_", "calibrating", "always_", "lens_", "pill_",

@@ -67,7 +67,6 @@ class SetupActivity : Activity() {
         host.addView(pages, FrameLayout.LayoutParams(-1, -1))
         setContentView(host)
         CaptureHub.addStateListener(captureListener)
-        NativeBlur.onChanged = captureListener
         // The welcome tour shows on the very first start only.
         open(if (prefs.getBoolean(Prefs.WELCOME_DONE, false)) ::mainPage else ::welcomePage, animate = false)
         if (savedInstanceState == null) {
@@ -123,7 +122,6 @@ class SetupActivity : Activity() {
 
     override fun onDestroy() {
         CaptureHub.removeStateListener(captureListener)
-        if (NativeBlur.onChanged === captureListener) NativeBlur.onChanged = null
         if (Build.VERSION.SDK_INT >= 33 && backRegistered) {
             runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backCallback as android.window.OnBackInvokedCallback) }
         }
@@ -1319,84 +1317,11 @@ class SetupActivity : Activity() {
             }
         }
         if (prefs.getBoolean(Prefs.ISLAND_GLASS, true)) glassPreviewCard(list, GlassPreview.Shape.OPEN)
-        if (NativeBlur.possible) nativeBlurCard(list)
         tip(
             list,
             tr(R.string.liquid_glass_needs_androids_screen_capture),
         )
         return scroll(list)
-    }
-
-    /** Android's own page for "display over other apps". */
-    private fun askOverlay() {
-        val i = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName"))
-        runCatching { startActivity(i) }
-    }
-
-    private fun blurWarnings() = listOf(
-        Triple(tr(R.string.blur_warn_cover_title), tr(R.string.blur_warn_cover), 5),
-        Triple(tr(R.string.beta_feature), tr(R.string.blur_warn_beta), 3),
-    )
-
-    /** The blur behind the notification and control panels. Turning it on goes through the warnings. */
-    @androidx.annotation.RequiresApi(31)
-    private fun nativeBlurCard(list: LinearLayout) {
-        caption(list, tr(R.string.native_blur_beta))
-        val on = prefs.getBoolean(Prefs.BLUR_ON, false)
-        val engine = NativeBlur.engine(this)
-        card(list) {
-            lateinit var sw: OneUiSwitch
-            sw = OneUiSwitch(this).apply {
-                setInitial(on)
-                onChange = { checked ->
-                    if (!checked) {
-                        prefs.edit().putBoolean(Prefs.BLUR_ON, false).apply()
-                        refreshPage()
-                    } else {
-                        sw.setInitial(false)
-                        if (IslandAccessibilityService.instance == null) {
-                            toast(tr(R.string.blur_allow_first))
-                        } else {
-                            warnings(blurWarnings(), tr(R.string.blur_turn_on)) {
-                                prefs.edit().putBoolean(Prefs.BLUR_ON, true).apply()
-                                refreshPage()
-                                if (!NativeBlur.allowed(this@SetupActivity)) askOverlay()
-                            }
-                        }
-                    }
-                }
-            }
-            val row = rowBox { sw.toggle() }
-            row.addView(
-                titles(tr(R.string.blur_whole_screen), when (engine) {
-                    NativeBlur.Engine.ANDROID -> tr(R.string.blur_by_android)
-                    NativeBlur.Engine.PICTURE -> tr(R.string.blur_by_core)
-                }),
-                LinearLayout.LayoutParams(0, -2, 1f),
-            )
-            row.addView(sw)
-            it.addView(row)
-            if (on && !NativeBlur.allowed(this)) nav(it, tr(R.string.blur_allow_overlay), tr(R.string.blur_allow_overlay_why)) { askOverlay() }
-            if (on) {
-                nav(it, tr(R.string.blur_test), tr(R.string.blur_test_why)) {
-                    val blur = IslandAccessibilityService.instance?.blur
-                    if (blur == null) toast(tr(R.string.blur_allow_first))
-                    else blur.test { said ->
-                        toast(said)
-                        if (!NativeBlur.allowed(this)) askOverlay()
-                    }
-                }
-                nav(it, tr(R.string.blur_last), NativeBlur.last ?: tr(R.string.blur_last_never)) { refreshPage() }
-                slider(it, tr(R.string.blur_strength), Prefs.BLUR_STRENGTH, NativeBlur.STRENGTH, 5, 100, "%", tr(R.string.blur_soft), tr(R.string.blur_strong))
-                slider(it, tr(R.string.blur_transparency), Prefs.BLUR_TRANSPARENCY, NativeBlur.TRANSPARENCY, NativeBlur.TRANSPARENCY_MIN, NativeBlur.TRANSPARENCY_MAX, "%", tr(R.string.blur_solid), tr(R.string.blur_clear))
-                if (engine == NativeBlur.Engine.PICTURE) slider(it, tr(R.string.blur_glow), Prefs.BLUR_GLOW, NativeBlur.GLOW, 0, 100, "%", tr(R.string.blur_glow_plain), tr(R.string.blur_glow_vivid))
-                slider(it, tr(R.string.blur_tint), Prefs.BLUR_TINT, NativeBlur.TINT, 0, 100, "%", tr(R.string.blur_tint_none), tr(R.string.blur_tint_black))
-            }
-        }
-        tip(
-            list,
-            tr(R.string.blur_ways_out),
-        )
     }
 
     private fun motionPage(): View {

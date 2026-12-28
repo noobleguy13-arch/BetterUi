@@ -41,14 +41,6 @@ object Prefs {
     const val ISLAND_REFRACTION = "island_refraction"
     /** Pill glass: [GLASS_SMOKED] (no permissions) or [GLASS_CAPTURE] (see-through, uses screen capture). */
     const val ISLAND_GLASS_MODE = "island_glass_mode"
-    /** Native blur behind the notification and control panels (beta), see [NativeBlur]. */
-    const val BLUR_ON = "blur_on"
-    const val BLUR_STRENGTH = "blur_strength"
-    const val BLUR_TRANSPARENCY = "blur_transparency"
-    /** How much brighter and more colourful than the app its blur is. */
-    const val BLUR_GLOW = "blur_glow"
-    /** Black over the blur, 0 for none. */
-    const val BLUR_TINT = "blur_tint"
     /** Full-screen AOD image (beta). */
     const val AOD_ENABLED = "aod_enabled"
     const val AOD_OPACITY = "aod_opacity"

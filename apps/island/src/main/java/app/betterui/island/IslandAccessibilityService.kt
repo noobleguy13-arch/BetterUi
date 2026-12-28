@@ -62,7 +62,6 @@ class IslandAccessibilityService : AccessibilityService() {
             CoreLog.guard(svc, "shake") { shake?.refresh() }
             CoreLog.guard(svc, "status pictures") { pictures?.onScreen(i.action != Intent.ACTION_SCREEN_OFF) }
             CoreLog.guard(svc, "companion") { buddy?.onScreen(i.action != Intent.ACTION_SCREEN_OFF) }
-            CoreLog.guard(svc, "native blur") { blur?.onScreen(i.action != Intent.ACTION_SCREEN_OFF) }
             if (i.action == Intent.ACTION_SCREEN_OFF) {
                 FrontApp.screenOff()
                 CoreLog.guard(svc, "app pour") { pour?.screenOff() }
@@ -132,7 +131,6 @@ class IslandAccessibilityService : AccessibilityService() {
         if (SettingsPart.SHAKE in parts) CoreLog.guard(this, "shake") { shake?.refresh() }
         if (SettingsPart.STANDBY in parts) CoreLog.guard(this, "standby") { standby?.refresh() }
         if (SettingsPart.PICTURES in parts) CoreLog.guard(this, "status pictures") { pictures?.refresh() }
-        if (SettingsPart.BLUR in parts) CoreLog.guard(this, "native blur") { blur?.refresh() }
         if (SettingsPart.COMPANION in parts) CoreLog.guard(this, "companion") { buddy?.refresh() }
         CoreLog.guard(this, "settings") {
             island?.applyConfig(prefs)
@@ -167,7 +165,6 @@ class IslandAccessibilityService : AccessibilityService() {
         // quirk) crashed the whole service, and after repeated crashes Android/One UI can turn
         // the accessibility service off, so the island "just disappears". Now that part is
         // skipped, logged to the on-phone log, and the rest keeps working.
-        CoreLog.guard(this, "native blur") { blur = NativeBlurOverlay(this).also { it.refresh() } }
         CoreLog.guard(this, "island windows") { addIslandWindows() }
         island?.applyConfig(prefs)
         island?.pill?.onContentChanged = { updateIsland() }
@@ -246,17 +243,13 @@ class IslandAccessibilityService : AccessibilityService() {
 
     /**
      * Window events are normally held back 200 ms and merged. The pour has to start with the
-     * phone's own close animation, so it asks for them at once; so does the blur behind the panels.
+     * phone's own close animation, so it asks for them at once.
      */
     private fun tuneEvents() {
-        val want = if (prefs.getBoolean(Prefs.BLUR_ON, false) || (prefs.getBoolean(Prefs.ISLAND_POUR, true) && prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL)) 0L else 200L
+        val want = if (prefs.getBoolean(Prefs.ISLAND_POUR, true) && prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) 0L else 200L
         val info = serviceInfo ?: return
-        // Scrolling makes the blur's picture of the app out of date.
-        val types = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
-            if (prefs.getBoolean(Prefs.BLUR_ON, false)) AccessibilityEvent.TYPE_VIEW_SCROLLED else 0
-        if (info.notificationTimeout == want && info.eventTypes == types) return
+        if (info.notificationTimeout == want) return
         info.notificationTimeout = want
-        info.eventTypes = types
         serviceInfo = info
     }
 
@@ -282,10 +275,6 @@ class IslandAccessibilityService : AccessibilityService() {
 
 
     var pictures: StatusPictures? = null
-        private set
-
-    /** The blur behind the notification and control panels (beta). */
-    var blur: NativeBlurOverlay? = null
         private set
 
     /** The little companion on the screen. */
@@ -351,8 +340,6 @@ class IslandAccessibilityService : AccessibilityService() {
         aodOverlay = null
         runCatching { standby?.stop() }
         standby = null
-        runCatching { blur?.stop() }
-        blur = null
         runCatching { pictures?.stop() }
         pictures = null
         runCatching { buddy?.stop() }
@@ -379,10 +366,6 @@ class IslandAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
-            CoreLog.guard(this, "native blur") { blur?.onScroll(event) }
-            return
-        }
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             CoreLog.guard(this, "unlock window event") {
                 // Our own pages count as an app here, our overlays don't.
@@ -392,7 +375,6 @@ class IslandAccessibilityService : AccessibilityService() {
                 UnlockEffect.onForeground(this, event.packageName?.toString())
                 UnlockEffect.onWindowEvent()
             }
-            CoreLog.guard(this, "native blur") { blur?.onWindow(event) }
             CoreLog.guard(this, "app pour") {
                 val pkg = event.packageName?.toString()
                 val recents = event.className?.contains("recents", ignoreCase = true) == true ||

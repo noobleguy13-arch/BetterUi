@@ -5,7 +5,6 @@ The app shows the same notes once after an update (`apps/island/.../Changelog.kt
 ## Test builds (still 1.1.0 Beta)
 
 **New**
-- Native blur (beta): blur behind the notification panel and the control panel, with sliders for strength, transparency, light and colour, and a black tint. It's in Look, under Liquid glass, on Android 12 and newer, and needs "Display over other apps".
 - Cameras at the top left or top right are supported: the pill, pop-ups, dots, side punches, the record and apps going into the island all grow from the camera into the screen. Turn on Camera in a corner under Camera punch; it is off, and made for a camera in the middle, unless you do.
 - The camera punch can be lined up left and right too, not only up and down.
 - BetterUI Core speaks Russian. It follows your phone's language, or pick one yourself with Language on the main page.
@@ -18,8 +17,6 @@ The app shows the same notes once after an update (`apps/island/.../Changelog.kt
 - Stretch and Gap for the split are in Motion too, with a button that shows it on your pill. It works in the Pill style.
 
 **Better**
-- Native blur is brighter and more colourful, with its own Light and colour slider. One UI already blurs behind its panels and darkens it, so ours couldn't be told apart.
-- "Test the blur" always answers: it blurs the page, or says what is in the way.
 - Apps flow into the island (Beta) as one drop of liquid: the pill draws the app in from the top, it narrows into a neck, rounds up and slips inside, and the wave runs through the pill.
 - The light, the reflections and the shadow of that drop are rendered in 3D beforehand; your phone plays them on a sharp picture of your own app.
 - The wave runs through the pill every time a dot goes back in, not only when you swap, and the dots that stay feel it too.
@@ -31,8 +28,6 @@ The app shows the same notes once after an update (`apps/island/.../Changelog.kt
 - The pill can hold two live events at once, for example a call and a timer. Before, only the most important one showed.
 
 **Fixed**
-- Native blur shows on One UI. It used One UI's own blur, which drew nothing; now BetterUI Core blurs a picture of your app itself, so moving things like videos stand still behind the panel.
-- The notification and control panels open on the first swipe again while Native blur is on. The volume-button shortcut caused it and is gone.
 - Apps going into the island (Beta) stay sharp, and so does the home screen behind them. Nothing blurs any more.
 - Apps go into the island more reliably: also right after unlocking, after a full-screen video, and when a picture failed the first time. If it still skips one, the diagnostic log says why (lines starting with "pour:").
 - Apps going into the island: the app no longer jumps back to full size, shows a second island inside it, or flashes an old home screen page. It also skips the animation when the phone reports it too late.

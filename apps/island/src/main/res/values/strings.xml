@@ -2,7 +2,7 @@
 <!-- English, the base language. To add another, see docs/translating.md. -->
 <resources>
     <string name="app_name" translatable="false">BetterUI Core</string>
-    <string name="accessibility_description">Draws the BetterUI Core island next to the camera cutout. It takes pictures of the screen only for its unlock and app animations and, if you turn it on, the blur behind the panels; they stay in memory and are never saved or sent.</string>
+    <string name="accessibility_description">Draws the BetterUI Core island next to the camera cutout. It takes pictures of the screen only for its unlock and app animations; they stay in memory and are never saved or sent.</string>
     <string name="super_wallpaper_label">BetterUI Core Super wallpaper</string>
     <string name="open_camera">Open camera</string>
     <string name="open_selfie_camera">Open selfie camera</string>
@@ -715,45 +715,12 @@
         <item quantity="one">%d picture of yours</item>
         <item quantity="other">%d pictures of yours</item>
     </plurals>
-    <string name="native_blur_beta">Native blur (beta)</string>
-    <string name="blur_whole_screen">Blur behind the panels</string>
-    <string name="blur_by_android">Behind the notification panel and the control panel, with Android\'s own blur</string>
-    <string name="blur_strength">Blur strength</string>
-    <string name="blur_transparency">Blur transparency</string>
-    <string name="blur_soft">Soft</string>
-    <string name="blur_strong">Strong</string>
-    <string name="blur_solid">Solid</string>
-    <string name="blur_clear">Clear</string>
-    <string name="blur_allow_first">Allow BetterUI Core in Accessibility first: see Permissions on the main page</string>
-    <string name="blur_turn_on">Turn on Native blur</string>
-    <string name="blur_ways_out">It blurs the app behind the panels while one is open. Some phones, One UI among them, already blur and darken what is behind their panels, so there you mostly see the light and colour, and little over a black app. The panels themselves, with their buttons and cards, belong to the phone and can\'t be changed without root.</string>
-    <string name="blur_warn_cover_title">It can stay behind</string>
-    <string name="blur_warn_cover">The app learns from the phone when a panel opens and closes. If the phone doesn\'t say that it closed, the blur can stay over your app for up to 30 seconds. Turning the screen off takes it away at once.</string>
-    <string name="blur_warn_beta">Your phone doesn\'t let apps use its own blur, so BetterUI Core takes a picture of the app in front when you open it and after you scroll, and blurs that. The pictures stay in memory and are never saved or sent. This uses some more battery. It needs Android\'s \"Display over other apps\" permission, which opens next. It never takes your touches, and it stays off the lock screen.</string>
-    <string name="blur_allow_overlay">Allow \"Display over other apps\"</string>
-    <string name="blur_allow_overlay_why">The blur needs it to lie between your app and the panel</string>
-    <string name="blur_test">Test the blur</string>
-    <string name="blur_test_why">Blurs this page for 4 seconds, without a panel</string>
-    <string name="blur_last">Last panel</string>
-    <string name="blur_last_never">None seen yet. Pull one down and close it</string>
-    <string name="blur_last_android">seen, blurred by Android</string>
-    <string name="blur_last_no_permission">seen, but \"Display over other apps\" is off</string>
-    <string name="blur_last_failed">seen, but the blur failed: %1$s</string>
-    <string name="cl_181_swipe">The notification and control panels open on the first swipe again while Native blur is on. The volume-button shortcut caused it and is gone.</string>
     <string name="cl_190_wave">The wave runs through the pill every time a dot goes back in, not only when you swap, and the dots that stay feel it too.</string>
     <string name="cl_190_punch">Camera punches move like liquid: they stretch out of the camera, snap off one after the other and jiggle to rest, and melt back in the same way. What they show changes softly instead of cutting, and a swipe to the next song makes them swing.</string>
     <string name="cl_190_sharp">Apps going into the island (Beta) stay sharp, and so does the home screen behind them. Nothing blurs any more.</string>
     <string name="cl_190_steady">Apps go into the island more reliably: also right after unlocking, after a full-screen video, and when a picture failed the first time. If it still skips one, the diagnostic log says why (lines starting with \"pour:\").</string>
     <string name="cl_1100_flow">Apps flow into the island (Beta) as one drop of liquid: the pill draws the app in from the top, it narrows into a neck, rounds up and slips inside, and the wave runs through the pill.</string>
     <string name="cl_1100_light">The light, the reflections and the shadow of that drop are rendered in 3D beforehand; your phone plays them on a sharp picture of your own app.</string>
-    <string name="blur_by_core">Behind the notification panel and the control panel</string>
-    <string name="blur_last_picture">seen, blur shown</string>
-    <string name="blur_last_no_picture">seen, but there was no picture of the app yet</string>
-    <string name="blur_test_showing">This page is blurred for 4 seconds</string>
-    <string name="blur_test_no_permission">No blur: \"Display over other apps\" is off for BetterUI Core</string>
-    <string name="blur_test_no_picture">No blur: the phone refused a picture of the screen (error %1$d)</string>
-    <string name="cl_1101_blur">Native blur shows on One UI. It used One UI\'s own blur, which drew nothing; now BetterUI Core blurs a picture of your app itself, so moving things like videos stand still behind the panel.</string>
-    <string name="cl_1101_test">\"Test the blur\" always answers: it blurs the page, or says what is in the way.</string>
     <string name="camera_position">Camera position</string>
     <string name="corner_camera">Camera in a corner</string>
     <string name="corner_camera_about">For phones with the camera at the top left or top right: the island grows from there into the screen. Off: made for a camera in the middle.</string>
@@ -765,13 +732,5 @@
     <string name="top_right">Top right</string>
     <string name="cl_1110_corner">Cameras at the top left or top right are supported: the pill, pop-ups, dots, side punches, the record and apps going into the island all grow from the camera into the screen. Turn on Camera in a corner under Camera punch; it is off, and made for a camera in the middle, unless you do.</string>
     <string name="cl_1110_line">The camera punch can be lined up left and right too, not only up and down.</string>
-    <string name="blur_glow">Light and colour</string>
-    <string name="blur_glow_plain">As it is</string>
-    <string name="blur_glow_vivid">Vivid</string>
-    <string name="cl_1111_glow">Native blur is brighter and more colourful, with its own Light and colour slider. One UI already blurs behind its panels and darkens it, so ours couldn\'t be told apart.</string>
-    <string name="blur_tint">Black tint</string>
-    <string name="blur_tint_none">None</string>
-    <string name="blur_tint_black">Black</string>
     <string name="test_builds">Test builds</string>
-    <string name="cl_test_blur">Native blur (beta): blur behind the notification panel and the control panel, with sliders for strength, transparency, light and colour, and a black tint. It\'s in Look, under Liquid glass, on Android 12 and newer, and needs \"Display over other apps\".</string>
 </resources>

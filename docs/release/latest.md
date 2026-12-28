@@ -7,7 +7,6 @@
 Both are below under *Assets*. No account or sign-in needed.
 
 ### New in this release
-- **Native blur (Beta):** blur behind the notification panel and the control panel, with strength, transparency, light and colour, and a black tint.
 - **Russian:** the app follows your phone's language, or pick English or Russian yourself.
 - **Liquid island** (Pill style): leave your player or a running stopwatch and the app pours into the pill (Beta). Everything else that is going on snaps off the pill as its own dot.
 - **Shake actions:** chop twice or flick your wrist twice for the torch or any app, with vibration and sensitivity per move.
