@@ -311,6 +311,8 @@ class SetupActivity : Activity() {
             )
             if (prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) {
                 nav(it, "Pill size and position", if (prefs.getBoolean(Prefs.PILL_ALWAYS, true)) "Always shown · ${prefs.getInt(Prefs.PILL_WIDTH, 104)} dp long" else "Only when something is on") { open(::pillPage) }
+                switch(it, "Apps go into the island (Beta)", "Leave your player or a running stopwatch, and the app pours into the pill", Prefs.ISLAND_POUR, true)
+                switch(it, "Split into dots", "Everything else that is going on gets its own dot beside the pill", Prefs.ISLAND_SPLIT, true)
             }
         }
         card(list) {
@@ -1336,6 +1338,27 @@ class SetupActivity : Activity() {
             slider(it, "Speed", Prefs.ISLAND_SPEED, 50, 0, 100, "", "Slow", "Fast")
             slider(it, "Bounciness", Prefs.ISLAND_BOUNCE, 50, 0, 100, "", "Calm", "Jelly")
         }
+        caption(list, "Apps")
+        card(list) {
+            switch(it, "Apps go into the island (Beta)", "Leave your player or a running stopwatch, and the app pours into the pill", Prefs.ISLAND_POUR, true)
+        }
+        tip(list, "For this it keeps a picture of that app and of your home screen in memory. Nothing is saved or sent. The app's picture goes when the screen turns off; the home screen's is replaced by the next one.")
+        caption(list, "Dots")
+        val pill = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
+        card(list) {
+            switch(it, "Split into dots", "With more than one thing going on, each of the others snaps off the pill as its own dot", Prefs.ISLAND_SPLIT, true)
+            switch(it, "A dot for everything", "Torch, charging, screen recording, new notifications and toggles too, not only music, calls and timers", Prefs.ISLAND_DOT_ALL, true)
+            slider(it, "Dot size", Prefs.ISLAND_DOT_SIZE, 100, 45, 100, "%", "Tiny", "Same as the pill")
+            slider(it, "Personality", Prefs.ISLAND_SPLIT_PLAY, 70, 0, 100, "", "Calm", "Playful")
+            slider(it, "Stretch", Prefs.ISLAND_SPLIT_STRETCH, 65, 0, 100, "", "Snaps early", "Stringy")
+            slider(it, "Gap", Prefs.ISLAND_SPLIT_GAP, 7, 3, 16, " dp", "Close", "Far")
+            if (pill) button(it, "Show me on the pill") {
+                if (IslandAccessibilityService.instance?.demoSplit() != true) {
+                    android.widget.Toast.makeText(this, "Turn the island on first", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        tip(list, if (pill) "Tap a dot to bring it into the pill. Hold it to open its app. As many show as fit before your status icons, two at full size and three when smaller; the rest wait." else "These work in the Pill style. Change Style on the Island page to use it.")
         card(list) {
             slider(it, "Close the record after", Prefs.AUTO_CLOSE, 12, 4, 30, " s")
         }

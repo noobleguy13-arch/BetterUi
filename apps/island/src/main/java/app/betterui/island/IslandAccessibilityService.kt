@@ -64,6 +64,7 @@ class IslandAccessibilityService : AccessibilityService() {
             CoreLog.guard(svc, "companion") { buddy?.onScreen(i.action != Intent.ACTION_SCREEN_OFF) }
             if (i.action == Intent.ACTION_SCREEN_OFF) {
                 FrontApp.screenOff()
+                CoreLog.guard(svc, "app pour") { pour?.screenOff() }
                 CoreLog.guard(svc, "unlock disarm") { UnlockEffect.disarm() }
                 CoreLog.guard(svc, "aod arm") { aodOverlay?.arm() }
                 return
@@ -72,6 +73,7 @@ class IslandAccessibilityService : AccessibilityService() {
             if (i.action == Intent.ACTION_SCREEN_ON) CoreLog.guard(svc, "unlock arm") { UnlockEffect.arm(svc) }
             // The phone is in use: the AOD picture must be gone, whatever the display reports.
             CoreLog.guard(svc, "aod hide") { aodOverlay?.hide(fade = true) }
+            if (i.action == Intent.ACTION_USER_PRESENT) CoreLog.guard(svc, "app pour") { pour?.unlocked() }
             if (i.action == Intent.ACTION_USER_PRESENT) CoreLog.guard(svc, "unlock effect") { UnlockEffect.play(svc) }
             heal()
         }
@@ -133,6 +135,7 @@ class IslandAccessibilityService : AccessibilityService() {
         CoreLog.guard(this, "settings") {
             island?.applyConfig(prefs)
             if (style) routeLive()
+            tuneEvents()
             if (SettingsPart.EVENTS in parts) live?.refresh()
             updateGeometry()
             updateIsland()
@@ -166,14 +169,39 @@ class IslandAccessibilityService : AccessibilityService() {
         island?.applyConfig(prefs)
         island?.pill?.onContentChanged = { updateIsland() }
         island?.onGlanceEnd = { updateIsland() }
+        pour = AppPour(
+            this,
+            params = { overlayParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, false).apply { windowAnimations = 0 } },
+            ownedBy = { pkg ->
+                val pill = island?.pill
+                // A notification key is user|package|id|tag|uid.
+                lastLive.firstOrNull { it.key.split('|').getOrNull(1) == pkg }?.key
+                    ?: pill?.musicId?.takeIf { pill.hasMusic && media.controller?.packageName == pkg }
+            },
+            pill = { island?.pill },
+            busy = { lastLive.isNotEmpty() || island?.pill?.hasMusic == true },
+            ready = {
+                Prefs.master(prefs) && prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait() &&
+                    prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
+            },
+        )
+        tuneEvents()
         CoreLog.guard(this, "live events") {
             live = LiveEvents(
                 this,
                 onLive = { lastLive = it; routeLive() },
                 onFlash = { e ->
+                    if (e.kind == IslandEvent.Kind.NOTIFICATION) {
+                        note = e
+                        handler.removeCallbacks(dropNote)
+                        handler.postDelayed(dropNote, NOTE_MS)
+                    }
                     flashEvent(e)
+                    updateIsland()
                     if (!ShakeSense.buzzing) island?.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                 },
+                onCharge = { charge = it; updateIsland() },
+                onGone = { if (note?.key == it) dropNote.run() },
             ).also { it.start() }
         }
         CoreLog.guard(this, "system events") {
@@ -209,6 +237,20 @@ class IslandAccessibilityService : AccessibilityService() {
         CoreLog.guard(this, "companion") { buddy = BuddyOverlay(this).also { it.refresh() } }
         Hub.onPosted(recPosted)
         Hub.onRemoved(recRemoved)
+    }
+
+    private var pour: AppPour? = null
+
+    /**
+     * Window events are normally held back 200 ms and merged. The pour has to start with the
+     * phone's own close animation, so it asks for them at once.
+     */
+    private fun tuneEvents() {
+        val want = if (prefs.getBoolean(Prefs.ISLAND_POUR, true) && prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) 0L else 200L
+        val info = serviceInfo ?: return
+        if (info.notificationTimeout == want) return
+        info.notificationTimeout = want
+        serviceInfo = info
     }
 
     /** The screen recorder's ongoing notification, while a recording runs. */
@@ -291,6 +333,8 @@ class IslandAccessibilityService : AccessibilityService() {
         if (!connected) return
         connected = false
         changed.clear()
+        runCatching { pour?.stop() }
+        pour = null
         // Each step on its own: one failing must not leave the rest (windows, receivers) behind.
         runCatching { aodOverlay?.stop() }
         aodOverlay = null
@@ -331,6 +375,15 @@ class IslandAccessibilityService : AccessibilityService() {
                 UnlockEffect.onForeground(this, event.packageName?.toString())
                 UnlockEffect.onWindowEvent()
             }
+            CoreLog.guard(this, "app pour") {
+                val pkg = event.packageName?.toString()
+                val recents = event.className?.contains("recents", ignoreCase = true) == true ||
+                    event.text.any { it?.contains("recent", ignoreCase = true) == true }
+                // Our own overlays send these too; only the settings page is an app.
+                if (!recents && (pkg != packageName || event.className == SetupActivity::class.java.name)) {
+                    UnlockEffect.homeOrApp(this, pkg)?.let { pour?.seen(pkg!!, it, event.eventTime) }
+                }
+            }
         }
     }
     override fun onInterrupt() = Unit
@@ -345,6 +398,7 @@ class IslandAccessibilityService : AccessibilityService() {
             // island was and swallow taps meant for the app (landscape games, video players).
             updateTouchWindow()
         }
+        CoreLog.guard(this, "app pour") { pour?.rotated() }
         CoreLog.guard(this, "status pictures") { pictures?.refresh() }
         CoreLog.guard(this, "companion") { buddy?.refresh() }
     }
@@ -594,39 +648,64 @@ class IslandAccessibilityService : AccessibilityService() {
             view.setActive(false)
             view.pill.restPill = enabled && prefs.getBoolean(Prefs.PILL_ALWAYS, true)
             view.pill.setMusicLive(show)
+            view.pill.setExtras(if (enabled && prefs.getBoolean(Prefs.ISLAND_DOT_ALL, true)) extras() else emptyList())
             view.clearGlance()
         } else {
             // Camera punch style: the punches carry music; an event in the pill takes over for a moment.
             view.pill.setMusicLive(false)
+            view.pill.setExtras(emptyList())
             view.pill.restPill = false
             view.setActive((show || actionShow || always || view.glance != null || view.liveGlance != null) && !view.pill.hasEvent)
         }
         if (!enabled) {
-            view.pill.setLive(null)
+            view.pill.setLives(emptyList())
             view.setLiveGlance(null)
         }
         if (show && !media.isPlaying) {
             handler.postDelayed(recheck, LINGER_MS - (SystemClock.uptimeMillis() - media.lastPlayingAt) + 100)
         }
         view.kick()
+        pour?.ownersChanged()
     }
 
-    private var lastLive: IslandEvent? = null
+    private var lastLive: List<IslandEvent> = emptyList()
+
+    private var charge: IslandEvent? = null
+    /** The last notification, for a minute or until it is read. */
+    private var note: IslandEvent? = null
+    private val dropNote: Runnable = Runnable {
+        note = null
+        updateIsland()
+    }
+    private val openTorch: () -> Unit = { flashlight?.openCard() }
+
+    /** Pill style: what is simply on or just came in. It gets a dot of its own beside the pill. */
+    private fun extras(): List<IslandEvent> = buildList {
+        if (flashlight?.isOn == true && prefs.getBoolean(Prefs.EV_FLASHLIGHT, true)) {
+            add(IslandEvent("torch", IslandEvent.Kind.SYSTEM, null, 0xFFFFD60A.toInt(), "Torch", null, shortText = "On", glyph = Symbols.FLASHLIGHT_ON, open = openTorch))
+        }
+        recording?.let {
+            add(IslandEvent("recording", IslandEvent.Kind.SYSTEM, null, 0xFFFF453A.toInt(), "Screen recording", null, glyph = Glyphs.RECORD, contentIntent = it.notification.contentIntent))
+        }
+        charge?.let { add(it) }
+        note?.let { add(it) }
+    }
 
     /**
      * Live events (downloads, calls, timers, navigation): in camera punch style they stay in the
-     * punches, never as a pill around them; in pill style they live in the pill.
+     * punches, never as a pill around them; in pill style they live in the pill, which sheds
+     * a dot for each further one.
      */
     private fun routeLive() {
         val view = island ?: return
         val punch = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) != Prefs.STYLE_PILL
         val e = lastLive
         if (punch) {
-            view.pill.setLive(null)
-            view.setLiveGlance(e)
+            view.pill.setLives(emptyList())
+            view.setLiveGlance(e.firstOrNull())
         } else {
             view.setLiveGlance(null)
-            view.pill.setLive(e)
+            view.pill.setLives(e)
         }
         updateIsland()
     }
@@ -695,6 +774,13 @@ class IslandAccessibilityService : AccessibilityService() {
         if (view.isDiscOpen) handler.postDelayed(autoClose, autoCloseMs())
     }
 
+    /** The settings page's "Show me": false when there is no pill to show it on. */
+    fun demoSplit(): Boolean {
+        val pill = island?.pill?.takeIf { Prefs.master(prefs) && prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait() } ?: return false
+        pill.demoSplit()
+        return true
+    }
+
     /** The torch turned off: the island says so, like it does for the other toggles. */
     fun onTorchOff() {
         if (!Prefs.master(prefs)) return
@@ -732,6 +818,8 @@ class IslandAccessibilityService : AccessibilityService() {
             private set
 
         private const val LINGER_MS = 8_000L
+        /** How long an unread notification keeps its dot. */
+        private const val NOTE_MS = 60_000L
         private const val WATCHDOG_MS = 30_000L
         /** Settings writes closer together than this are applied as one. */
         private const val PREFS_DEBOUNCE_MS = 48L
