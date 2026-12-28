@@ -1731,8 +1731,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private fun actionColor(label: String): Int {
         val l = label.lowercase()
         return when {
-            listOf("decline", "reject", "hang", "end", "dismiss", "stop", "отклон", "сброс", "заверш", "стоп", "останов").any { it in l } -> 0xFFFF3B30.toInt()
-            listOf("answer", "accept", "ответ", "принять").any { it in l } -> 0xFF34C759.toInt()
+            listOf("decline", "reject", "hang", "end", "dismiss", "stop").any { it in l } -> 0xFFFF3B30.toInt()
+            listOf("answer", "accept").any { it in l } -> 0xFF34C759.toInt()
             else -> 0x33FFFFFF
         }
     }

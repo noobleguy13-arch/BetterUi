@@ -33,7 +33,6 @@
     <string name="see_through_glass">See-through glass</string>
     <string name="see_through_glass_is_on">See-through glass is on</string>
     <string name="the_island_reads_the_screen_to">The island reads the screen to bend it through the glass. Nothing is saved or sent.</string>
-    <string name="betterui_core_speaks_russian_it_follows">BetterUI Core speaks Russian. It follows your phone\'s language, or pick one yourself with Language on the main page.</string>
     <string name="every_event_gets_its_own_small">Every event gets its own small dot: music, calls, timers, navigation, downloads, torch, charging, screen recording and new notifications snap off the pill one by one, up to three at a time. Tap a dot to bring it into the pill, hold it to open it. Pill style.</string>
     <string name="toggles_like_wi_fi_or_bluetooth">Toggles like Wi-Fi or Bluetooth pass by as a dot while the pill is busy, instead of taking it over.</string>
     <string name="dot_size_and_a_switch_for" formatted="false">Dot size, and a switch for which events get a dot, in Motion. At 100% a dot is as tall as the pill, like before.</string>

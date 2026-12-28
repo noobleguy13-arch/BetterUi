@@ -7,7 +7,6 @@ The app shows the same notes once after an update (`apps/island/.../Changelog.kt
 **New**
 - Cameras at the top left or top right are supported: the pill, pop-ups, dots, side punches, the record and apps going into the island all grow from the camera into the screen. Turn on Camera in a corner under Camera punch; it is off, and made for a camera in the middle, unless you do.
 - The camera punch can be lined up left and right too, not only up and down.
-- BetterUI Core speaks Russian. It follows your phone's language, or pick one yourself with Language on the main page.
 - Every event gets its own small dot: music, calls, timers, navigation, downloads, torch, charging, screen recording and new notifications snap off the pill one by one, up to three at a time. Tap a dot to bring it into the pill, hold it to open it. Pill style.
 - Toggles like Wi-Fi or Bluetooth pass by as a dot while the pill is busy, instead of taking it over.
 - Dot size, and a switch for which events get a dot, in Motion. At 100% a dot is as tall as the pill, like before.

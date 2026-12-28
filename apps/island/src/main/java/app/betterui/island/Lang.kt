@@ -52,6 +52,9 @@ object Lang {
                 if (current() == SYSTEM) set(old)
             }
         }
+        // Picked in an older version that had a language this one doesn't: follow the phone again.
+        val picked = current()
+        if (picked != SYSTEM && available().none { sameLanguage(it.first, picked) }) set(SYSTEM)
         reload()
     }
 
@@ -90,6 +93,8 @@ object Lang {
         if (args.isEmpty()) plain.getOrPut(id) { res.getString(id) } else res.getString(id, *args)
 
     fun plural(@PluralsRes id: Int, n: Int): String = res.getQuantityString(id, n, n)
+
+    private fun sameLanguage(a: String, b: String) = Locale.forLanguageTag(a).language == Locale.forLanguageTag(b).language
 
     /** What the picker offers, as listed in locales_config.xml: tag to the language's own name. */
     fun available(): List<Pair<String, String>> {

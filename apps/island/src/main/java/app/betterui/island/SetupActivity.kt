@@ -343,7 +343,7 @@ class SetupActivity : Activity() {
         caption(list, tr(R.string.app))
         card(list) {
             nav(it, tr(R.string.permissions), tr(R.string.of_allowed, permissions().size - missing, permissions().size), Icons.SHIELD) { open(::permissionsPage) }
-            languageRow(it)
+            if (Lang.available().size > 1) languageRow(it)
             nav(it, tr(R.string.whats_new), Changelog.ALL.first().title, Icons.INFO) { open(::changelogPage) }
             nav(it, tr(R.string.credits), tr(R.string.the_people_behind_betterui_core), Glyphs.HEART) { open(::creditsPage) }
             nav(it, tr(R.string.customize_app), AppTheme.STYLES.first { s -> s.first == AppTheme.style }.second + " · " + AppTheme.accent.name, Icons.BRUSH) { open(::customizePage) }
@@ -531,7 +531,7 @@ class SetupActivity : Activity() {
             setPadding(0, px(6f), 0, 0)
         })
         list.addView(header, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(20f); bottomMargin = px(24f) })
-        card(list) { languageRow(it) }
+        if (Lang.available().size > 1) card(list) { languageRow(it) }
         tip(list, tr(R.string.tap_any_section_for_a_quick))
 
         expander(list, tr(R.string.overview), tr(R.string.what_betterui_core_does)) { c ->
