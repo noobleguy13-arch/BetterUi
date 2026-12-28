@@ -251,8 +251,12 @@ class IslandAccessibilityService : AccessibilityService() {
     private fun tuneEvents() {
         val want = if (prefs.getBoolean(Prefs.BLUR_ON, false) || (prefs.getBoolean(Prefs.ISLAND_POUR, true) && prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL)) 0L else 200L
         val info = serviceInfo ?: return
-        if (info.notificationTimeout == want) return
+        // Scrolling makes the blur's picture of the app out of date.
+        val types = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+            if (prefs.getBoolean(Prefs.BLUR_ON, false)) AccessibilityEvent.TYPE_VIEW_SCROLLED else 0
+        if (info.notificationTimeout == want && info.eventTypes == types) return
         info.notificationTimeout = want
+        info.eventTypes = types
         serviceInfo = info
     }
 
@@ -280,7 +284,7 @@ class IslandAccessibilityService : AccessibilityService() {
     var pictures: StatusPictures? = null
         private set
 
-    /** The phone's own blur behind the notification and control panels (beta). */
+    /** The blur behind the notification and control panels (beta). */
     var blur: NativeBlurOverlay? = null
         private set
 
@@ -375,6 +379,10 @@ class IslandAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+            CoreLog.guard(this, "native blur") { blur?.onScroll(event) }
+            return
+        }
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             CoreLog.guard(this, "unlock window event") {
                 // Our own pages count as an app here, our overlays don't.

@@ -2,7 +2,7 @@
 <!-- English, the base language. To add another, see docs/translating.md. -->
 <resources>
     <string name="app_name" translatable="false">BetterUI Core</string>
-    <string name="accessibility_description">Draws the BetterUI Core island next to the camera cutout. It takes pictures of the screen only for its unlock and app animations; they stay in memory and are never saved or sent.</string>
+    <string name="accessibility_description">Draws the BetterUI Core island next to the camera cutout. It takes pictures of the screen only for its unlock and app animations and, if you turn it on, the blur behind the panels; they stay in memory and are never saved or sent.</string>
     <string name="super_wallpaper_label">BetterUI Core Super wallpaper</string>
     <string name="open_camera">Open camera</string>
     <string name="open_selfie_camera">Open selfie camera</string>
@@ -724,11 +724,8 @@
     </plurals>
     <string name="v1_7_0_beta" translatable="false">1.7.0 Beta</string>
     <string name="native_blur_beta">Native blur (beta)</string>
-    <string name="blur_not_offered">This phone isn\'t offering its blur to apps right now. Battery saver and \"Reduce transparency and blur\" (Accessibility settings) switch it off; some phones never allow it.</string>
     <string name="blur_whole_screen">Blur behind the panels</string>
     <string name="blur_by_android">Behind the notification panel and the control panel, with Android\'s own blur</string>
-    <string name="blur_by_one_ui">Behind the notification panel and the control panel, with One UI\'s own blur</string>
-    <string name="blur_paused">Paused: the phone has switched its blur off</string>
     <string name="blur_strength">Blur strength</string>
     <string name="blur_transparency">Blur transparency</string>
     <string name="blur_soft">Soft</string>
@@ -740,7 +737,7 @@
     <string name="blur_ways_out">It blurs the app behind the panels while one is open. The panels themselves, with their buttons and cards, belong to the phone and can\'t be changed without root, so how much blur shows depends on how see-through the phone makes them.</string>
     <string name="blur_warn_cover_title">It can stay behind</string>
     <string name="blur_warn_cover">The app learns from the phone when a panel opens and closes. If the phone doesn\'t say that it closed, the blur can stay over your app for up to 30 seconds. Turning the screen off takes it away at once.</string>
-    <string name="blur_warn_beta">While a panel is open the phone blurs the screen on every frame, which uses some more battery. It needs Android\'s \"Display over other apps\" permission, which opens next. It never takes your touches, and it stays off the lock screen.</string>
+    <string name="blur_warn_beta">Your phone doesn\'t let apps use its own blur, so BetterUI Core takes a picture of the app in front when you open it and after you scroll, and blurs that. The pictures stay in memory and are never saved or sent. This uses some more battery. It needs Android\'s \"Display over other apps\" permission, which opens next. It never takes your touches, and it stays off the lock screen.</string>
     <string name="cl_170_blur">Native blur (beta): your phone\'s own blur over the whole screen, live, with strength and transparency. It\'s in Look, under Liquid glass, on Android 12 and newer.</string>
     <string name="cl_170_off">Two ways out if you can\'t see the screen: press volume up and volume down together, or pull the off slider that appears with the blur. The lock screen is never blurred.</string>
     <string name="v1_8_0_beta" translatable="false">1.8.0 Beta</string>
@@ -753,8 +750,6 @@
     <string name="blur_last">Last panel</string>
     <string name="blur_last_never">None seen yet. Pull one down and close it</string>
     <string name="blur_last_android">seen, blurred by Android</string>
-    <string name="blur_last_one_ui">seen, blur asked from One UI</string>
-    <string name="blur_last_no_engine">seen, but the phone isn\'t offering its blur</string>
     <string name="blur_last_no_permission">seen, but \"Display over other apps\" is off</string>
     <string name="blur_last_failed">seen, but the blur failed: %1$s</string>
     <string name="cl_181_swipe">The notification and control panels open on the first swipe again while Native blur is on. The volume-button shortcut caused it and is gone.</string>
@@ -767,4 +762,13 @@
     <string name="v1_10_0_beta" translatable="false">1.10.0 Beta</string>
     <string name="cl_1100_flow">Apps flow into the island (Beta) as one drop of liquid: the pill draws the app in from the top, it narrows into a neck, rounds up and slips inside, and the wave runs through the pill.</string>
     <string name="cl_1100_light">The light, the reflections and the shadow of that drop are rendered in 3D beforehand; your phone plays them on a sharp picture of your own app.</string>
+    <string name="v1_10_1_beta" translatable="false">1.10.1 Beta</string>
+    <string name="blur_by_core">Behind the notification panel and the control panel</string>
+    <string name="blur_last_picture">seen, blur shown</string>
+    <string name="blur_last_no_picture">seen, but there was no picture of the app yet</string>
+    <string name="blur_test_showing">This page is blurred for 4 seconds</string>
+    <string name="blur_test_no_permission">No blur: \"Display over other apps\" is off for BetterUI Core</string>
+    <string name="blur_test_no_picture">No blur: the phone refused a picture of the screen (error %1$d)</string>
+    <string name="cl_1101_blur">Native blur shows on One UI. It used One UI\'s own blur, which drew nothing; now BetterUI Core blurs a picture of your app itself, so moving things like videos stand still behind the panel.</string>
+    <string name="cl_1101_test">\"Test the blur\" always answers: it blurs the page, or says what is in the way.</string>
 </resources>

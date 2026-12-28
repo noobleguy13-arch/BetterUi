@@ -2,6 +2,14 @@
 
 The app shows the same notes once after an update (`apps/island/.../Changelog.kt`). Keep the two in step.
 
+## 1.10.1 Beta
+
+**Better**
+- "Test the blur" always answers: it blurs the page, or says what is in the way.
+
+**Fixed**
+- Native blur shows on One UI. It used One UI's own blur, which drew nothing; now BetterUI Core blurs a picture of your app itself, so moving things like videos stand still behind the panel.
+
 ## 1.10.0 Beta
 
 **Better**

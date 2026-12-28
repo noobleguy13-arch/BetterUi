@@ -1338,18 +1338,12 @@ class SetupActivity : Activity() {
         Triple(tr(R.string.beta_feature), tr(R.string.blur_warn_beta), 3),
     )
 
-    /** The phone's own blur behind the notification and control panels. Turning it on goes through the warnings. */
+    /** The blur behind the notification and control panels. Turning it on goes through the warnings. */
+    @androidx.annotation.RequiresApi(31)
     private fun nativeBlurCard(list: LinearLayout) {
         caption(list, tr(R.string.native_blur_beta))
         val on = prefs.getBoolean(Prefs.BLUR_ON, false)
         val engine = NativeBlur.engine(this)
-        if (!on && engine == NativeBlur.Engine.NONE) {
-            tip(
-                list,
-                tr(R.string.blur_not_offered),
-            )
-            return
-        }
         card(list) {
             lateinit var sw: OneUiSwitch
             sw = OneUiSwitch(this).apply {
@@ -1376,8 +1370,7 @@ class SetupActivity : Activity() {
             row.addView(
                 titles(tr(R.string.blur_whole_screen), when (engine) {
                     NativeBlur.Engine.ANDROID -> tr(R.string.blur_by_android)
-                    NativeBlur.Engine.SAMSUNG -> tr(R.string.blur_by_one_ui)
-                    NativeBlur.Engine.NONE -> tr(R.string.blur_paused)
+                    NativeBlur.Engine.PICTURE -> tr(R.string.blur_by_core)
                 }),
                 LinearLayout.LayoutParams(0, -2, 1f),
             )
@@ -1385,7 +1378,14 @@ class SetupActivity : Activity() {
             it.addView(row)
             if (on && !NativeBlur.allowed(this)) nav(it, tr(R.string.blur_allow_overlay), tr(R.string.blur_allow_overlay_why)) { askOverlay() }
             if (on) {
-                nav(it, tr(R.string.blur_test), tr(R.string.blur_test_why)) { IslandAccessibilityService.instance?.blur?.test() }
+                nav(it, tr(R.string.blur_test), tr(R.string.blur_test_why)) {
+                    val blur = IslandAccessibilityService.instance?.blur
+                    if (blur == null) toast(tr(R.string.blur_allow_first))
+                    else blur.test { said ->
+                        toast(said)
+                        if (!NativeBlur.allowed(this)) askOverlay()
+                    }
+                }
                 nav(it, tr(R.string.blur_last), NativeBlur.last ?: tr(R.string.blur_last_never)) { refreshPage() }
                 slider(it, tr(R.string.blur_strength), Prefs.BLUR_STRENGTH, NativeBlur.STRENGTH, 5, 100, "%", tr(R.string.blur_soft), tr(R.string.blur_strong))
                 slider(it, tr(R.string.blur_transparency), Prefs.BLUR_TRANSPARENCY, NativeBlur.TRANSPARENCY, NativeBlur.TRANSPARENCY_MIN, NativeBlur.TRANSPARENCY_MAX, "%", tr(R.string.blur_solid), tr(R.string.blur_clear))
