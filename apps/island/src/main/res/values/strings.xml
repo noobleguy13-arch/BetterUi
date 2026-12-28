@@ -34,7 +34,6 @@
     <string name="see_through_glass_is_on">See-through glass is on</string>
     <string name="the_island_reads_the_screen_to">The island reads the screen to bend it through the glass. Nothing is saved or sent.</string>
     <string name="v1_5_0_beta" translatable="false">1.5.0 Beta</string>
-    <string name="betterui_core_speaks_russian_it_follows">BetterUI Core speaks Russian. It follows your phone\'s language, or pick one yourself with Language on the main page.</string>
     <string name="v1_4_0_beta" translatable="false">1.4.0 Beta</string>
     <string name="every_event_gets_its_own_small">Every event gets its own small dot: music, calls, timers, navigation, downloads, torch, charging, screen recording and new notifications snap off the pill one by one, up to three at a time. Tap a dot to bring it into the pill, hold it to open it. Pill style.</string>
     <string name="toggles_like_wi_fi_or_bluetooth">Toggles like Wi-Fi or Bluetooth pass by as a dot while the pill is busy, instead of taking it over.</string>
@@ -712,7 +711,6 @@
     <string name="cl_141_dots">Dots are as tall as the pill now. Dot size in Motion makes them smaller, which also makes room for a third one.</string>
     <string name="cl_141_switches">The switches for \"Apps go into the island\" and \"Split into dots\" are on the main page too, right under Style.</string>
     <string name="cl_141_pour">Apps going into the island: the app no longer jumps back to full size, shows a second island inside it, or flashes an old home screen page. It also skips the animation when the phone reports it too late.</string>
-    <string name="v1_6_0_beta" translatable="false">1.6.0 Beta</string>
     <string name="split_summary_main">Everything else that is going on gets its own dot beside the pill</string>
     <plurals name="permissions_needed">
         <item quantity="one">%d permission still needed</item>

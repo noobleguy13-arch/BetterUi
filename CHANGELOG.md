@@ -2,11 +2,6 @@
 
 The app shows the same notes once after an update (`apps/island/.../Changelog.kt`). Keep the two in step.
 
-## 1.6.0 Beta
-
-**New**
-- BetterUI Core speaks Russian. It follows your phone's language, or pick one yourself with Language on the main page.
-
 ## 1.5.0 Beta
 
 **Better**

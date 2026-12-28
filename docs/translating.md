@@ -7,12 +7,12 @@ To add a language:
 1. Copy that file to `res/values-<code>/strings.xml`, for example `values-de`, and translate the texts. Leave out the entries marked `translatable="false"`.
 2. Add `<locale android:name="de" />` to `res/xml/locales_config.xml`.
 
-That is all: the Language picker in the app and "App languages" in the phone's settings (Android 13 and up) both read that list. A text that is missing in a language shows in English.
+That is all: the Language picker in the app and "App languages" in the phone's settings (Android 13 and up) both read that list. The picker only shows when there is more than one language. A text that is missing in a language shows in English.
 
 Keep in mind:
 
 - `%1$s`, `%2$s` are filled in by the app. Keep all of them; their order may change. In a text that has them, a real percent sign is `%%`.
-- `<plurals>` need the forms your language uses (Russian: one, few, many, other).
+- `<plurals>` need the forms your language uses (Polish: one, few, many, other).
 - Quoted names such as "Pixel shift" must match the translation of that setting.
 - Say "pill" and "camera punches" in your language, not a phone maker's own name for them.
 

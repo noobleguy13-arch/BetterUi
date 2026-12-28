@@ -7,7 +7,6 @@
 Both are below under *Assets*. No account or sign-in needed.
 
 ### New in this release
-- **Russian:** the app follows your phone's language, or pick English or Russian yourself.
 - **Liquid island** (Pill style): leave your player or a running stopwatch and the app pours into the pill (Beta). Everything else that is going on snaps off the pill as its own dot.
 - **Shake actions:** chop twice or flick your wrist twice for the torch or any app, with vibration and sensitivity per move.
 - **Standby:** a dim clock with a calendar or widget when the phone lies on its side, with your own fonts, colours and layout.
