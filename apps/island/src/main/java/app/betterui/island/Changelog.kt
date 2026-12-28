@@ -14,9 +14,11 @@ object Changelog {
     val ALL get() = listOf(
         // Test builds since 1.1.0 share its version number; only the id (= versionCode) goes up.
         Entry(
-            id = 23,
+            id = 24,
             title = tr(R.string.test_builds),
             added = listOf(
+                tr(R.string.cl_parallax),
+                tr(R.string.cl_charge),
                 tr(R.string.cl_1110_corner),
                 tr(R.string.cl_1110_line),
                 tr(R.string.every_event_gets_its_own_small),

@@ -23,3 +23,10 @@ The island's system-event icons (`apps/island/.../Symbols.kt`) are path data fro
 Material Symbols (Rounded, filled), https://github.com/google/material-design-icons, licensed
 under the Apache License 2.0 (the same licence `third_party/glasslayer/LICENSE-AndroidLiquidGlass-Apache-2.0.txt`
 reproduces). The older outlines in `Glyphs.kt` come from the same project.
+
+## MiDaS (depth in the parallax wallpaper)
+
+`apps/island/src/main/assets/depth/midas_small_v21_int8.tflite` is the MiDaS v2.1 small model by Intel ISL
+(https://github.com/isl-org/MiDaS, release v2_1, `model_opt.tflite`), with its weights stored in 8 bits. MIT License,
+see `apps/island/src/main/assets/depth/LICENSE-MiDaS.txt`. It runs on the phone with LiteRT (TensorFlow Lite) by
+Google, Apache License 2.0.

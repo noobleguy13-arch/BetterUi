@@ -615,6 +615,8 @@ class AodVideoView(
     private val file: File,
     private val loop: Boolean = true,
     private val stopAt: Float = -1f,
+    /** The video is over, or can't be played. */
+    private val onEnd: (() -> Unit)? = null,
     private val log: (String) -> Unit = {},
 ) : android.view.TextureView(context), android.view.TextureView.SurfaceTextureListener {
     private var player: android.media.MediaPlayer? = null
@@ -644,7 +646,8 @@ class AodVideoView(
         surface = sf
         player = runCatching {
             android.media.MediaPlayer().apply {
-                setOnErrorListener { _, what, extra -> log("AOD video error $what/$extra"); false }
+                setOnErrorListener { _, what, extra -> log("AOD video error $what/$extra"); onEnd?.invoke(); onEnd != null }
+                if (onEnd != null) setOnCompletionListener { onEnd.invoke() }
                 setDataSource(file.path)
                 setSurface(sf)
                 isLooping = loop
@@ -668,6 +671,7 @@ class AodVideoView(
                 prepareAsync()
             }
         }.getOrNull()
+        if (player == null) onEnd?.invoke()
     }
 
     private fun crop(vw: Int, vh: Int) {

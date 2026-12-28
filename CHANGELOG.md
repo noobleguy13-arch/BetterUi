@@ -5,6 +5,8 @@ The app shows the same notes once after an update (`apps/island/.../Changelog.kt
 ## Test builds (still 1.1.0 Beta)
 
 **New**
+- Parallax wallpaper: pick any picture, and your phone works out what is near and what is far in it. Tilt the phone and the parts move apart, like looking through a window. Off until you set it as your wallpaper.
+- Charging animation: plug in and the screen fills with liquid, sparks or light, in your colour, up to your battery level. Or use a short video of your own. Off unless you turn it on.
 - Cameras at the top left or top right are supported: the pill, pop-ups, dots, side punches, the record and apps going into the island all grow from the camera into the screen. Turn on Camera in a corner under Camera punch; it is off, and made for a camera in the middle, unless you do.
 - The camera punch can be lined up left and right too, not only up and down.
 - Every event gets its own small dot: music, calls, timers, navigation, downloads, torch, charging, screen recording and new notifications snap off the pill one by one, up to three at a time. Tap a dot to bring it into the pill, hold it to open it. Pill style.

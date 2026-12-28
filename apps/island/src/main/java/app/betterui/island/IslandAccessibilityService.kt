@@ -132,6 +132,7 @@ class IslandAccessibilityService : AccessibilityService() {
         if (SettingsPart.STANDBY in parts) CoreLog.guard(this, "standby") { standby?.refresh() }
         if (SettingsPart.PICTURES in parts) CoreLog.guard(this, "status pictures") { pictures?.refresh() }
         if (SettingsPart.COMPANION in parts) CoreLog.guard(this, "companion") { buddy?.refresh() }
+        if (SettingsPart.CHARGE in parts) CoreLog.guard(this, "charge animation") { chargeAnim?.refresh() }
         CoreLog.guard(this, "settings") {
             island?.applyConfig(prefs)
             if (style) routeLive()
@@ -235,6 +236,7 @@ class IslandAccessibilityService : AccessibilityService() {
         CoreLog.guard(this, "standby") { standby = StandbyControl(this).also { it.start() } }
         CoreLog.guard(this, "status pictures") { pictures = StatusPictures(this).also { it.refresh() } }
         CoreLog.guard(this, "companion") { buddy = BuddyOverlay(this).also { it.refresh() } }
+        CoreLog.guard(this, "charge animation") { chargeAnim = ChargeAnimation(this).also { it.refresh() } }
         Hub.onPosted(recPosted)
         Hub.onRemoved(recRemoved)
     }
@@ -279,6 +281,10 @@ class IslandAccessibilityService : AccessibilityService() {
 
     /** The little companion on the screen. */
     var buddy: BuddyOverlay? = null
+        private set
+
+    /** The animation when the charger goes in. */
+    var chargeAnim: ChargeAnimation? = null
         private set
 
     /** Shows and hides the standby screen. */
@@ -344,6 +350,8 @@ class IslandAccessibilityService : AccessibilityService() {
         pictures = null
         runCatching { buddy?.stop() }
         buddy = null
+        runCatching { chargeAnim?.stop() }
+        chargeAnim = null
         runCatching { shake?.stop() }
         shake = null
         runCatching { flashlight?.stop() }

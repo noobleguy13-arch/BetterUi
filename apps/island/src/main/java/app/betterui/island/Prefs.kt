@@ -199,6 +199,19 @@ object Prefs {
     const val BATTERY_BACK_NONE = "none"
     const val BATTERY_BACK_BLACK = "black"
     const val BATTERY_BACK_WHITE = "white"
+    /** The animation when the charger goes in: a built-in style or the user's video, its colour, the level on it. */
+    const val CHARGE_ON = "charge_on"
+    const val CHARGE_STYLE = "charge_style"
+    const val CHARGE_LIQUID = "liquid"
+    const val CHARGE_ENERGY = "energy"
+    const val CHARGE_EDGE = "edge"
+    const val CHARGE_VIDEO = "video"
+    const val CHARGE_COLOR = "charge_color"
+    const val CHARGE_PERCENT = "charge_percent"
+    /** Parallax wallpaper: which picture (changes with each pick), strength 0-100, the other way round. */
+    const val PARALLAX_VERSION = "parallax_version"
+    const val PARALLAX_STRENGTH = "parallax_strength"
+    const val PARALLAX_FLIP = "parallax_flip"
     /** The little companion: who, size and middle (dp from the top left), tilt, colour. */
     const val BUDDY_ON = "buddy_on"
     const val BUDDY_WHO = "buddy_who"

@@ -336,6 +336,8 @@ class SetupActivity : Activity() {
         caption(list, tr(R.string.screen))
         card(list) {
             nav(it, tr(R.string.super_wallpaper), if (SuperWallpaperService.videoFile(this).exists()) tr(R.string.your_video_lock_to_home) else tr(R.string.a_live_wallpaper_from_your_own), Icons.IMAGE) { open(::superPage) }
+            nav(it, tr(R.string.parallax_wallpaper), if (Parallax.inUse(this)) tr(R.string.on) else tr(R.string.parallax_summary), Icons.LAYERS) { open(::parallaxPage) }
+            nav(it, tr(R.string.charge_animation), chargeLabel(), Symbols.BATTERY_CHARGING_FULL) { open(::chargePage) }
             nav(it, tr(R.string.aod_title), if (prefs.getBoolean(Prefs.AOD_ENABLED, false)) tr(R.string.on) else tr(R.string.a_picture_of_yours_on_always), Glyphs.MOON) { open(::aodPage) }
             nav(it, tr(R.string.standby), standbyLabel(), Glyphs.TIMER) { open(::standbyPage) }
             nav(it, tr(R.string.unlock_animation), unlockLabel(), Icons.LOCK_OPEN) { open(::unlockPage) }
@@ -1120,6 +1122,90 @@ class SetupActivity : Activity() {
         if (stack.isNotEmpty()) show(stack[stack.size - 1], 0)
     }
 
+    private fun chargeStyles() = buildList {
+        add(Prefs.CHARGE_LIQUID to tr(R.string.charge_liquid))
+        add(Prefs.CHARGE_ENERGY to tr(R.string.charge_energy))
+        add(Prefs.CHARGE_EDGE to tr(R.string.charge_edge))
+        if (ChargeAnimation.videoFile(this@SetupActivity).exists()) add(Prefs.CHARGE_VIDEO to tr(R.string.charge_your_video))
+    }
+
+    private fun chargeLabel(): String {
+        if (!prefs.getBoolean(Prefs.CHARGE_ON, false)) return tr(R.string.charge_summary)
+        val s = prefs.getString(Prefs.CHARGE_STYLE, Prefs.CHARGE_LIQUID)
+        return chargeStyles().let { all -> all.firstOrNull { it.first == s } ?: all.first() }.second
+    }
+
+    private fun chargePage(): View {
+        val list = pageList()
+        titleBar(list, tr(R.string.charge_animation))
+        val own = ChargeAnimation.videoFile(this).exists()
+        val video = own && prefs.getString(Prefs.CHARGE_STYLE, null) == Prefs.CHARGE_VIDEO
+        card(list) {
+            if (!isAccessibilityEnabled()) {
+                nav(it, tr(R.string.turn_on_accessibility_first), tr(R.string.charge_needs_accessibility)) { open(::permissionsPage) }
+            }
+            switch(it, tr(R.string.charge_animation), tr(R.string.charge_switch_about), Prefs.CHARGE_ON, false)
+        }
+        card(list) {
+            if (!video) it.addView(ChargePreview(this), LinearLayout.LayoutParams(-1, -2))
+            choice(it, tr(R.string.style), Prefs.CHARGE_STYLE, Prefs.CHARGE_LIQUID, chargeStyles())
+            if (!video) colors(it, Prefs.CHARGE_COLOR, ChargeScene.COLORS[0], ChargeScene.COLORS)
+            switch(it, tr(R.string.charge_percent), null, Prefs.CHARGE_PERCENT, true)
+            if (IslandAccessibilityService.instance != null) {
+                button(it, tr(R.string.charge_play_now)) { IslandAccessibilityService.instance?.chargeAnim?.preview() }
+            }
+        }
+        caption(list, tr(R.string.charge_your_video))
+        card(list) {
+            button(it, if (own) tr(R.string.change_video) else tr(R.string.choose_video)) {
+                runCatching { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("video/*"), REQUEST_CHARGE_VIDEO) }
+            }
+            if (own) {
+                button(it, tr(R.string.charge_remove_video)) {
+                    ChargeAnimation.videoFile(this).delete()
+                    if (video) prefs.edit().remove(Prefs.CHARGE_STYLE).apply()
+                    refreshPage()
+                }
+            }
+        }
+        tip(list, tr(R.string.charge_tip, ChargeAnimation.MAX_VIDEO_MS / 1000, ChargeAnimation.MAX_VIDEO_BYTES / (1024 * 1024)))
+        return scroll(list)
+    }
+
+    /** A picked picture is being read; it takes a second or two. */
+    private var parallaxBusy = false
+
+    private fun parallaxPage(): View {
+        val list = pageList()
+        titleBar(list, tr(R.string.parallax_wallpaper))
+        val has = Parallax.picture(this).exists()
+        card(list) {
+            if (has) it.addView(ParallaxPreview(this), LinearLayout.LayoutParams(-1, -2))
+            if (parallaxBusy) {
+                nav(it, tr(R.string.parallax_working), tr(R.string.parallax_working_about)) {}
+            } else {
+                button(it, if (has) tr(R.string.change_picture) else tr(R.string.choose_picture)) { pickPicture(REQUEST_PARALLAX) }
+            }
+        }
+        if (has) {
+            card(list) {
+                slider(it, tr(R.string.parallax_strength), Prefs.PARALLAX_STRENGTH, Parallax.STRENGTH, 0, 100, "%", tr(R.string.parallax_calm), tr(R.string.parallax_wild))
+                switch(it, tr(R.string.parallax_flip), tr(R.string.parallax_flip_about), Prefs.PARALLAX_FLIP, false)
+            }
+            card(list) {
+                button(it, tr(R.string.set_as_wallpaper)) {
+                    val set = Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+                        .putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, Parallax.component(this))
+                    runCatching { startActivity(set) }.onFailure {
+                        runCatching { startActivity(Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)) }
+                    }
+                }
+            }
+        }
+        tip(list, tr(R.string.parallax_tip))
+        return scroll(list)
+    }
+
     private fun superPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.super_wallpaper))
@@ -1219,6 +1305,34 @@ class SetupActivity : Activity() {
                         android.widget.Toast.makeText(this, tr(R.string.couldnt_use_that_picture), android.widget.Toast.LENGTH_SHORT).show()
                     }
                     if (stack.isNotEmpty()) show(stack[stack.size - 1], 0)
+                }
+            }.start()
+            return
+        }
+        if (requestCode == REQUEST_PARALLAX) {
+            parallaxBusy = true
+            Thread {
+                val r = Parallax.import(this, uri)
+                runOnUiThread {
+                    parallaxBusy = false
+                    val say = when (r) {
+                        Parallax.Result.OK -> null
+                        Parallax.Result.FLAT -> R.string.parallax_no_depth
+                        Parallax.Result.FAILED -> R.string.couldnt_use_that_picture
+                    }
+                    if (say != null) android.widget.Toast.makeText(this, tr(say), android.widget.Toast.LENGTH_LONG).show()
+                    refreshPage()
+                }
+            }.start()
+            return
+        }
+        if (requestCode == REQUEST_CHARGE_VIDEO) {
+            Thread {
+                val r = ChargeAnimation.importVideo(this, uri)
+                runOnUiThread {
+                    if (r == SafeImport.Result.OK) prefs.edit().putBoolean(Prefs.CHARGE_ON, true).putString(Prefs.CHARGE_STYLE, Prefs.CHARGE_VIDEO).apply()
+                    else android.widget.Toast.makeText(this, SafeImport.message(r, ChargeAnimation.MAX_VIDEO_BYTES), android.widget.Toast.LENGTH_LONG).show()
+                    refreshPage()
                 }
             }.start()
             return
@@ -2031,6 +2145,9 @@ class SetupActivity : Activity() {
             nav(it, tr(R.string.androidliquidglass_by_kyant), tr(R.string.liquid_glass_groundwork_apache_2_0)) {
                 openLink("https://github.com/Kyant0/AndroidLiquidGlass")
             }
+            nav(it, tr(R.string.midas_by_intel), tr(R.string.midas_about)) {
+                openLink("https://github.com/isl-org/MiDaS")
+            }
         }
         tip(list, tr(R.string.open_source_under_gpl_3_0, CoreUi.VERSION_LABEL))
         followCard(list)
@@ -2168,5 +2285,7 @@ class SetupActivity : Activity() {
         const val REQUEST_BATTERY_CHARGING = 48
         const val REQUEST_BUDDY = 49
         const val REQUEST_WIDGET_SETUP = 46
+        const val REQUEST_CHARGE_VIDEO = 50
+        const val REQUEST_PARALLAX = 51
     }
 }
