@@ -771,4 +771,16 @@
     <string name="blur_test_no_picture">No blur: the phone refused a picture of the screen (error %1$d)</string>
     <string name="cl_1101_blur">Native blur shows on One UI. It used One UI\'s own blur, which drew nothing; now BetterUI Core blurs a picture of your app itself, so moving things like videos stand still behind the panel.</string>
     <string name="cl_1101_test">\"Test the blur\" always answers: it blurs the page, or says what is in the way.</string>
+    <string name="camera_position">Camera position</string>
+    <string name="corner_camera">Camera in a corner</string>
+    <string name="corner_camera_about">For phones with the camera at the top left or top right: the island grows from there into the screen. Off: made for a camera in the middle.</string>
+    <string name="your_camera_is_top_left">Your camera is at the top left. Turn this on so the island grows from there into the screen.</string>
+    <string name="your_camera_is_top_right">Your camera is at the top right. Turn this on so the island grows from there into the screen.</string>
+    <string name="where_it_is">Where it is</string>
+    <string name="find_it">Automatic</string>
+    <string name="top_left">Top left</string>
+    <string name="top_right">Top right</string>
+    <string name="v1_11_0_beta" translatable="false">1.11.0 Beta</string>
+    <string name="cl_1110_corner">Cameras at the top left or top right are supported: the pill, pop-ups, dots, side punches, the record and apps going into the island all grow from the camera into the screen. Turn on Camera in a corner under Camera punch; it is off, and made for a camera in the middle, unless you do.</string>
+    <string name="cl_1110_line">The camera punch can be lined up left and right too, not only up and down.</string>
 </resources>

@@ -2,6 +2,12 @@
 
 The app shows the same notes once after an update (`apps/island/.../Changelog.kt`). Keep the two in step.
 
+## 1.11.0 Beta
+
+**New**
+- Cameras at the top left or top right are supported: the pill, pop-ups, dots, side punches, the record and apps going into the island all grow from the camera into the screen. Turn on Camera in a corner under Camera punch; it is off, and made for a camera in the middle, unless you do.
+- The camera punch can be lined up left and right too, not only up and down.
+
 ## 1.10.1 Beta
 
 **Better**

@@ -1581,6 +1581,13 @@ class SetupActivity : Activity() {
         buildingPunchPage = true
         val list = pageList()
         titleBar(list, tr(R.string.camera_punch))
+        caption(list, tr(R.string.camera_position))
+        card(list) {
+            val hole = windowManager.currentWindowMetrics.let { m -> m.windowInsets.displayCutout?.boundingRectTop?.takeIf { r -> !r.isEmpty }?.let { r -> IslandView.cornerOf(r.exactCenterX(), m.bounds.width()) } }
+            val about = if (hole == -1) R.string.your_camera_is_top_left else if (hole == 1) R.string.your_camera_is_top_right else R.string.corner_camera_about
+            switch(it, tr(R.string.corner_camera), tr(about), Prefs.PUNCH_CORNER, false)
+            choice(it, tr(R.string.where_it_is), Prefs.PUNCH_CORNER_SIDE, Prefs.CORNER_AUTO, listOf(Prefs.CORNER_AUTO to tr(R.string.find_it), Prefs.CORNER_LEFT to tr(R.string.top_left), Prefs.CORNER_RIGHT to tr(R.string.top_right)))
+        }
         caption(list, tr(R.string.three_cameras))
         card(list) {
             switch(it, tr(R.string.always_show_all_3_punches), tr(R.string.with_nothing_playing_they_look_like), Prefs.ALWAYS_PUNCHES, false)
@@ -1602,9 +1609,10 @@ class SetupActivity : Activity() {
         caption(list, tr(R.string.line_up_with_the_camera))
         card(list) {
             slider(it, tr(R.string.size), Prefs.PUNCH_SCALE, 100, 70, 140, "%")
+            slider(it, tr(R.string.left_right), Prefs.PUNCH_OFFSET_X, 0, -60, 60, tr(R.string.unit_px))
             slider(it, tr(R.string.up_down), Prefs.PUNCH_OFFSET_Y, 0, -30, 30, tr(R.string.unit_px))
             button(it, tr(R.string.revert_calibration)) {
-                prefs.edit().putInt(Prefs.PUNCH_SCALE, 100).putInt(Prefs.PUNCH_OFFSET_Y, 0).apply()
+                prefs.edit().putInt(Prefs.PUNCH_SCALE, 100).putInt(Prefs.PUNCH_OFFSET_Y, 0).putInt(Prefs.PUNCH_OFFSET_X, 0).apply()
                 show(stack[stack.size - 1], 0)
             }
         }

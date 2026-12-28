@@ -463,6 +463,7 @@ class PourView(
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val shade = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = Color.BLACK }
     private val loc = IntArray(2)
+    private val leaning = FloatArray((SHADOW_ROWS + 1) * 4)
 
     /** Late news: further along already, or the app would grow again first. */
     private var t = (late * 0.4f).coerceIn(0f, 0.12f)
@@ -559,7 +560,19 @@ class PourView(
         dst.set(0f, 0f, w, h)
         canvas.save()
         canvas.clipRect(0f, to.bottom.coerceAtMost(h * 0.1f), w, h)
-        canvas.drawBitmap(sheet.shadow[now], null, dst, shade)
+        if (abs(dx) < 24f * dp) canvas.drawBitmap(sheet.shadow[now], null, dst, shade) else {
+            // The pill is in a corner: the shadow leans over with the sheet.
+            for (row in 0..SHADOW_ROWS) {
+                val y = h * row / SHADOW_ROWS
+                val lean = dx * (1f - ((y / sy - PourSheet.PILL_Y) / 900f).coerceIn(0f, 1f))
+                for (side in 0..1) {
+                    val i2 = (row * 2 + side) * 2
+                    leaning[i2] = side * w + lean
+                    leaning[i2 + 1] = y
+                }
+            }
+            canvas.drawBitmapMesh(sheet.shadow[now], 1, SHADOW_ROWS, leaning, 0, null, 0, shade)
+        }
         canvas.restore()
         ink.shader = skin(now)
         ink.alpha = (255 * seen).toInt()
@@ -570,5 +583,6 @@ class PourView(
         /** Long enough to see it flow, short enough to be done with the phone's own animation. */
         const val LAND_S = 0.46f
         const val FADE_S = 0.2f
+        const val SHADOW_ROWS = 24
     }
 }

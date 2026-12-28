@@ -44,6 +44,11 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     var punchX = 0f
     var punchY = 0f
     var punchR = 0f
+    /**
+     * Where the camera is: -1 top left, 1 top right (setting), 0 anywhere else. In a corner
+     * there is no room on both sides, so everything grows from the camera into the screen.
+     */
+    var corner = 0
 
     /** Extra black ring around the real punch, so it looks like a bigger cutout (px). */
     var bigPunchPx = 0f
@@ -205,8 +210,20 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     private var clock = 0f
 
     val discRadius get() = 58f * dp * recordScale
-    /** Where the record's centre is right now (screen y). */
+    /** Where the record's centre is right now (screen coordinates). */
     val discCenterY get() = discY.value
+    val discCenterX: Float
+        get() {
+            if (corner == 0) return punchX
+            val travel = separatedY - punchY
+            return punchX + (discRestX - punchX) * (if (travel > 0f) ((discY.value - punchY) / travel).coerceIn(0f, 1f) else 1f)
+        }
+    /** Under the camera, or as near to it as the whole record fits. */
+    private val discRestX: Float
+        get() {
+            val room = discRadius + 20f * dp
+            return if (corner == 0 || width < room * 2f) punchX else punchX.coerceIn(room, width - room)
+        }
     private val gap get() = 12f * dp
     // Side holes are as big as the camera hole, with a clear gap once they have popped apart.
     private val sideDistance get() = visualR * (if (bigMain) 2.95f else 2.75f)
@@ -311,11 +328,23 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     /** The punch as drawn, covering the real one's anti-aliased rim (and the bigger rings). */
     private val mainR get() = visualR * mainScale + 0.5f * dp
-    private fun placePunches() = punches.place(punchX, punchY, mainR, sideRadius, sideDistance)
+    private fun placePunches() = punches.place(punchX, punchY, mainR, sideRadius, sideDistance, corner)
+
+    /** Where the camera and its side punches can be, with room for their wobble. */
+    fun around(out: RectF) {
+        val near = visualR * 4f + 18f * dp
+        val far = near + sideDistance
+        val y = visualR * 1.8f
+        out.set(
+            punchX - (if (corner > 0) far else near), punchY - y,
+            punchX + (if (corner < 0) far else near), punchY + y,
+        )
+    }
 
     /** Re-applies targets after the punch geometry changed. */
     fun onGeometryChanged() {
         placePunches()
+        pill.follow(corner)
         if (phase == Phase.OPEN) discY.target = separatedY
         onTargetsChanged?.invoke()
         kick()
@@ -376,7 +405,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     // ---- hit testing (screen coordinates) ----------------------------------------------------
 
     fun hitDisc(x: Float, y: Float) =
-        phase == Phase.OPEN && hypot(x - punchX, y - discY.value) < discRadius + 8f * dp
+        phase == Phase.OPEN && hypot(x - discCenterX, y - discY.value) < discRadius + 8f * dp
 
     /** While the finger scrubs the rim: the position shown (0..1), else -1. */
     var scrub = -1f
@@ -391,7 +420,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
      */
     fun rimFraction(x: Float, y: Float): Float? {
         if (phase != Phase.OPEN) return null
-        val dx = x - punchX
+        val dx = x - discCenterX
         val dy = y - discY.value
         val d = hypot(dx, dy)
         if (d < discRadius * 0.7f || d > discRadius + 20f * dp) return null
@@ -401,11 +430,15 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     fun hitMain(x: Float, y: Float) = hypot(x - punchX, y - punchY) < punchR * 1.7f
 
+    /** Where the two side punches rest. */
+    private val leftX get() = punchX + punches.left.let { it.way * (sideDistance + it.further) }
+    private val rightX get() = punchX + punches.right.let { it.way * (sideDistance + it.further) }
+
     fun hitLeft(x: Float, y: Float) =
-        active && hypot(x - (punchX - sideDistance), y - punchY) < sideRadius * 1.9f
+        active && hypot(x - leftX, y - punchY) < sideRadius * 1.9f
 
     fun hitRight(x: Float, y: Float) =
-        active && hypot(x - (punchX + sideDistance), y - punchY) < sideRadius * 1.9f
+        active && hypot(x - rightX, y - punchY) < sideRadius * 1.9f
 
     private val touchTmp = Rect()
 
@@ -417,12 +450,12 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             return
         }
         val pad = 10f * dp
-        var left = punchX - sideDistance - sideRadius - pad
-        var right = punchX + sideDistance + sideRadius + pad
+        var left = minOf(leftX, punchX) - sideRadius - pad
+        var right = maxOf(rightX, punchX) + sideRadius + pad
         var bottom = punchY + punchR + pad
         if (isDiscOpen) {
-            left = minOf(left, punchX - discRadius - pad)
-            right = maxOf(right, punchX + discRadius + pad)
+            left = minOf(left, discRestX - discRadius - pad)
+            right = maxOf(right, discRestX + discRadius + pad)
             bottom = separatedY + discRadius + pad
         }
         out.set(left.toInt(), (punchY - punchR - pad).toInt().coerceAtLeast(0), right.toInt(), bottom.toInt())
@@ -597,11 +630,18 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         // The record.
         val dr = discR.value.coerceAtLeast(0f)
         val dy = discY.value
+        val dx = discCenterX
         if (dr > 0.5f) {
             val maxD = pr + dr + gap * 0.75f
+            // Squash and stretch along the motion.
+            val stretch = (discY.velocity / 3500f).coerceIn(-0.16f, 0.16f)
+            val sy = 1f + abs(stretch) - discWobble.value * 0.8f
+            val sx = 1f - abs(stretch) * 0.6f + discWobble.value
+            // Coming in at an angle, the neck would show past the narrower sides.
+            val neckR = if (corner == 0) dr else dr * minOf(sx, sy, 1f)
             val opening = phase == Phase.OPENING || phase == Phase.OPEN
             if (!(opening && discDetached)) {
-                if (Metaball.bridge(bridge, px, py, pr, px, dy, dr, maxD, v = 0.6f)) {
+                if (Metaball.bridge(bridge, px, py, pr, dx, dy, neckR, maxD, v = 0.6f)) {
                     canvas.drawPath(bridge, black)
                 } else if (opening && dy > py + pr) {
                     discDetached = true
@@ -609,11 +649,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
                     punches.bulge(-4f)
                 }
             }
-            // Squash and stretch along the motion.
-            val stretch = (discY.velocity / 3500f).coerceIn(-0.16f, 0.16f)
-            val sy = 1f + abs(stretch) - discWobble.value * 0.8f
-            val sx = 1f - abs(stretch) * 0.6f + discWobble.value
-            oval.set(px - dr * sx, dy - dr * sy, px + dr * sx, dy + dr * sy)
+            oval.set(dx - dr * sx, dy - dr * sy, dx + dr * sx, dy + dr * sy)
             canvas.drawOval(oval, black)
         }
 
@@ -622,7 +658,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
         drawFace(canvas, punches.left)
         drawFace(canvas, punches.right)
-        if (dr > discRadius * 0.3f) drawRecord(canvas, px, dy, dr)
+        if (dr > discRadius * 0.3f) drawRecord(canvas, dx, dy, dr)
 
         // The pill (pill style and live events) sits on top of everything.
         pill.draw(canvas)
@@ -684,7 +720,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         val split = s.split
         val a = CoreUi.seg(split.amount, 0.25f, 0.85f)
         if (a <= 0.01f) return
-        val way = if (s === punches.left) -1f else 1f
+        val way = s.way
         val x = punches.centre(s)
         val y = split.cy
         val r = split.r
@@ -696,7 +732,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
                 c.rotate((if (f.kind == Face.Kind.ART) -160f else -60f) * split.roll * way, x, y)
             }
             when (f.kind) {
-                Face.Kind.EVENT -> f.e?.let { if (way < 0f) drawEventIcon(c, it, x, y, r, fade) else drawEventState(c, it, x, y, r, fade) }
+                Face.Kind.EVENT -> f.e?.let { if (s === punches.left) drawEventIcon(c, it, x, y, r, fade) else drawEventState(c, it, x, y, r, fade) }
                 Face.Kind.LENS -> if (lensOn) lens.draw(c, x, y, r, fade, lensStyle, lensTint, lensColor, lensSize)
                 Face.Kind.ART -> drawArt(c, f.art, x, y, r, fade)
                 Face.Kind.METER -> drawMeter(c, x, y, r, fade)
@@ -851,6 +887,9 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     }
 
     companion object {
+        /** -1 for a camera at the left of a screen [width] wide, 1 at the right, 0 in the middle. */
+        fun cornerOf(x: Float, width: Int) = if (x < width * 0.3f) -1 else if (x > width * 0.7f) 1 else 0
+
         const val ACTION_NONE = 0
         const val ACTION_TORCH = 1
         const val ACTION_RECORD = 2

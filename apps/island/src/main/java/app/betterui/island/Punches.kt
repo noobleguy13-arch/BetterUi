@@ -18,6 +18,9 @@ import android.os.Build
  * way the pill's dots do ([LiquidSplit]), one just after the other: the hole swells, a neck
  * stretches and snaps, the drop jiggles to rest; going back, the hole gulps each of them.
  *
+ * With the camera at the top left or right both leave towards the middle of the screen and line up
+ * beside it, the outer one first.
+ *
  * Shape and motion only. The camera hole itself never gets smaller than the real one.
  */
 class Punches(private val dp: Float) {
@@ -27,9 +30,14 @@ class Punches(private val dp: Float) {
         var wait = -1f
         var inside = true
         val face = FaceSlot()
+        /** The way it leaves the camera: -1 left, 1 right. */
+        var way = 1f
+        /** How far past the first place it goes (px). */
+        var further = 0f
     }
     val left = Side(dp)
     val right = Side(dp)
+    private var corner = 0
     private val sides = listOf(left, right)
     /** The camera hole, fat with what it is about to let go of or has just swallowed. */
     private val body = Spring(0f, epsilon = 0.004f)
@@ -60,24 +68,34 @@ class Punches(private val dp: Float) {
     }
 
     /** The camera hole at ([x], [y]) drawn [main] big, and side punches of [radius] at [distance]. */
-    fun place(x: Float, y: Float, main: Float, radius: Float, distance: Float) {
+    fun place(x: Float, y: Float, main: Float, radius: Float, distance: Float, corner: Int = 0) {
+        this.corner = corner
+        left.way = if (corner < 0) 1f else -1f
+        right.way = if (corner > 0) -1f else 1f
         this.x = x
         this.y = y
         this.main = main
         this.radius = radius
         for (s in sides) s.split.gap = (distance - main - radius).coerceAtLeast(2f * dp)
+        for (s in sides) {
+            val far = if ((s === left && corner > 0) || (s === right && corner < 0)) distance else 0f
+            if (far != s.further) s.split.place(far, now = true)
+            s.further = far
+        }
     }
 
     fun show(on: Boolean) {
         if (on == out) return
         out = on
+        val first = if (corner < 0) right else left
+        val second = if (first === left) right else left
         if (on) {
             bulge(6f)
-            left.wait = WIND_S
-            right.wait = WIND_S + STAGGER_S
+            first.wait = WIND_S
+            second.wait = WIND_S + STAGGER_S
         } else {
-            right.wait = 0f
-            left.wait = STAGGER_S
+            second.wait = 0f
+            first.wait = STAGGER_S
         }
     }
 
@@ -87,9 +105,10 @@ class Punches(private val dp: Float) {
     /** Both lean the way a swipe went, and swing back. */
     fun nudge(forward: Boolean) {
         val v = radius * (if (forward) 9f else -9f)
-        right.split.push(v)
-        left.split.push(-v)
-        for (s in sides) s.split.poke()
+        for (s in sides) {
+            s.split.push(v * s.way)
+            s.split.poke()
+        }
     }
 
     fun step(dt: Float): Boolean {
@@ -114,14 +133,14 @@ class Punches(private val dp: Float) {
     }
 
     /** Where [s]'s punch is now. */
-    fun centre(s: Side) = if (s === left) 2f * x - s.split.cx else s.split.cx
+    fun centre(s: Side) = if (s.way < 0f) 2f * x - s.split.cx else s.split.cx
 
     fun draw(canvas: Canvas, fill: Paint) {
         hole.set(x - main, y - main, x + main, y + main)
         for (s in sides) {
             s.split.layout(hole, main, radius * 2f, y)
             canvas.save()
-            if (s === left) canvas.scale(-1f, 1f, x, y)
+            if (s.way < 0f) canvas.scale(-1f, 1f, x, y)
             s.split.draw(canvas, fill)
             canvas.restore()
         }
