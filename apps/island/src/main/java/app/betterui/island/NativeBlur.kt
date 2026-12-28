@@ -11,6 +11,8 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.drawable.ColorDrawable
@@ -35,12 +37,17 @@ import androidx.annotation.RequiresApi
  * Android's window blur does that live, but One UI leaves it off. One UI's own (semSetBlurInfo)
  * showed nothing from an app's window on the S23+, twice, and never says so. So where Android's
  * isn't there, the window shows a picture of the app that Core took and blurs itself.
+ *
+ * One UI's panels already blur and darken all that is behind them (screenshot, S23+), so a blur
+ * alone looks the same with and without ours. Light and colour do come through: hence [glow].
  */
 object NativeBlur {
     enum class Engine { ANDROID, PICTURE }
 
     const val STRENGTH = 70
     const val TRANSPARENCY = 20
+    const val GLOW = 60
+    const val TINT = 0
     /** Android lets touches through to the app under a window like this only up to 80% opacity. */
     const val TRANSPARENCY_MIN = 20
     /** Never fully gone, so the switch always shows what it does. */
@@ -62,6 +69,16 @@ object NativeBlur {
 
     fun radiusPx(strength: Int, density: Float) =
         (strength.coerceIn(0, 100) / 100f * RADIUS_DP * density).toInt().coerceAtLeast(1)
+
+    /** Brighter and more colourful, to make up for the dark layer the panels put over it. */
+    fun glow(percent: Int): ColorMatrix {
+        val g = percent.coerceIn(0, 100) / 100f
+        val light = 1f + 0.8f * g
+        return ColorMatrix().apply {
+            setSaturation(1f + 1.2f * g)
+            postConcat(ColorMatrix().apply { setScale(light, light, light, 1f) })
+        }
+    }
 
     fun opacity(transparency: Int) = 1f - transparency.coerceIn(TRANSPARENCY_MIN, TRANSPARENCY_MAX) / 100f
 
@@ -394,7 +411,12 @@ class NativeBlurOverlay(private val service: IslandAccessibilityService) {
         w.setBackgroundBlurRadius(if (live) radius else 0)
         pane!!.apply {
             setImageBitmap(if (live) null else picture)
-            setRenderEffect(if (live) null else RenderEffect.createBlurEffect(radius.toFloat(), radius.toFloat(), Shader.TileMode.CLAMP))
+            foreground = ColorDrawable(Color.argb(prefs.getInt(Prefs.BLUR_TINT, NativeBlur.TINT).coerceIn(0, 100) * 255 / 100, 0, 0, 0))
+            val glow = ColorMatrixColorFilter(NativeBlur.glow(prefs.getInt(Prefs.BLUR_GLOW, NativeBlur.GLOW)))
+            setRenderEffect(
+                if (live) null
+                else RenderEffect.createColorFilterEffect(glow, RenderEffect.createBlurEffect(radius.toFloat(), radius.toFloat(), Shader.TileMode.CLAMP)),
+            )
         }
         if (!shown) {
             d.show()

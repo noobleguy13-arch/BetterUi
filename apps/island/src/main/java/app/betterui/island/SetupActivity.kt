@@ -1389,6 +1389,8 @@ class SetupActivity : Activity() {
                 nav(it, tr(R.string.blur_last), NativeBlur.last ?: tr(R.string.blur_last_never)) { refreshPage() }
                 slider(it, tr(R.string.blur_strength), Prefs.BLUR_STRENGTH, NativeBlur.STRENGTH, 5, 100, "%", tr(R.string.blur_soft), tr(R.string.blur_strong))
                 slider(it, tr(R.string.blur_transparency), Prefs.BLUR_TRANSPARENCY, NativeBlur.TRANSPARENCY, NativeBlur.TRANSPARENCY_MIN, NativeBlur.TRANSPARENCY_MAX, "%", tr(R.string.blur_solid), tr(R.string.blur_clear))
+                if (engine == NativeBlur.Engine.PICTURE) slider(it, tr(R.string.blur_glow), Prefs.BLUR_GLOW, NativeBlur.GLOW, 0, 100, "%", tr(R.string.blur_glow_plain), tr(R.string.blur_glow_vivid))
+                slider(it, tr(R.string.blur_tint), Prefs.BLUR_TINT, NativeBlur.TINT, 0, 100, "%", tr(R.string.blur_tint_none), tr(R.string.blur_tint_black))
             }
         }
         tip(

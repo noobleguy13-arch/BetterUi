@@ -2,6 +2,14 @@
 
 The app shows the same notes once after an update (`apps/island/.../Changelog.kt`). Keep the two in step.
 
+## 1.11.1 Beta
+
+**New**
+- Black tint for Native blur: a slider that darkens the blur behind the panels.
+
+**Better**
+- Native blur is brighter and more colourful, with its own Light and colour slider. One UI already blurs behind its panels and darkens it, so ours couldn't be told apart.
+
 ## 1.11.0 Beta
 
 **New**

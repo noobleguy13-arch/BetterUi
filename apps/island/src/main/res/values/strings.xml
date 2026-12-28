@@ -734,7 +734,7 @@
     <string name="blur_clear">Clear</string>
     <string name="blur_allow_first">Allow BetterUI Core in Accessibility first: see Permissions on the main page</string>
     <string name="blur_turn_on">Turn on Native blur</string>
-    <string name="blur_ways_out">It blurs the app behind the panels while one is open. The panels themselves, with their buttons and cards, belong to the phone and can\'t be changed without root, so how much blur shows depends on how see-through the phone makes them.</string>
+    <string name="blur_ways_out">It blurs the app behind the panels while one is open. Some phones, One UI among them, already blur and darken what is behind their panels, so there you mostly see the light and colour, and little over a black app. The panels themselves, with their buttons and cards, belong to the phone and can\'t be changed without root.</string>
     <string name="blur_warn_cover_title">It can stay behind</string>
     <string name="blur_warn_cover">The app learns from the phone when a panel opens and closes. If the phone doesn\'t say that it closed, the blur can stay over your app for up to 30 seconds. Turning the screen off takes it away at once.</string>
     <string name="blur_warn_beta">Your phone doesn\'t let apps use its own blur, so BetterUI Core takes a picture of the app in front when you open it and after you scroll, and blurs that. The pictures stay in memory and are never saved or sent. This uses some more battery. It needs Android\'s \"Display over other apps\" permission, which opens next. It never takes your touches, and it stays off the lock screen.</string>
@@ -783,4 +783,13 @@
     <string name="v1_11_0_beta" translatable="false">1.11.0 Beta</string>
     <string name="cl_1110_corner">Cameras at the top left or top right are supported: the pill, pop-ups, dots, side punches, the record and apps going into the island all grow from the camera into the screen. Turn on Camera in a corner under Camera punch; it is off, and made for a camera in the middle, unless you do.</string>
     <string name="cl_1110_line">The camera punch can be lined up left and right too, not only up and down.</string>
+    <string name="v1_11_1_beta" translatable="false">1.11.1 Beta</string>
+    <string name="blur_glow">Light and colour</string>
+    <string name="blur_glow_plain">As it is</string>
+    <string name="blur_glow_vivid">Vivid</string>
+    <string name="cl_1111_glow">Native blur is brighter and more colourful, with its own Light and colour slider. One UI already blurs behind its panels and darkens it, so ours couldn\'t be told apart.</string>
+    <string name="blur_tint">Black tint</string>
+    <string name="blur_tint_none">None</string>
+    <string name="blur_tint_black">Black</string>
+    <string name="cl_1111_tint">Black tint for Native blur: a slider that darkens the blur behind the panels.</string>
 </resources>
