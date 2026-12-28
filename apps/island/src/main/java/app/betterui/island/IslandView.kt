@@ -6,6 +6,7 @@ package app.betterui.island
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -85,8 +86,6 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         if (mode == sides && what == action) return
         sides = mode
         action = what
-        // A small pop so the change reads.
-        if (sideR.value > 1f) sideR.velocity += visualR * 5f
         invalidate()
         kick()
     }
@@ -98,7 +97,6 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
      */
     var glance: IslandEvent? = null
         private set
-    private var glanceAt = 0L
     var onGlanceEnd: (() -> Unit)? = null
     private val endGlance = Runnable {
         glance = null
@@ -109,10 +107,8 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     fun showGlance(e: IslandEvent, ms: Long) {
         glance = e
-        glanceAt = android.os.SystemClock.uptimeMillis()
         removeCallbacks(endGlance)
         postDelayed(endGlance, ms)
-        if (sideR.value > 1f) sideR.velocity += visualR * 5f
         invalidate()
         kick()
     }
@@ -126,13 +122,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         private set
 
     fun setLiveGlance(e: IslandEvent?) {
-        val was = liveGlance
         liveGlance = e
-        // A new kind of event pops in; an update of the same one (download percent) just redraws.
-        if (e != null && was?.key != e.key) {
-            glanceAt = android.os.SystemClock.uptimeMillis()
-            if (sideR.value > 1f) sideR.velocity += visualR * 5f
-        }
         invalidate()
         kick()
     }
@@ -142,57 +132,58 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         removeCallbacks(endGlance)
         glance = null
         invalidate()
+        kick()
     }
 
-    /** Icon chip in the left punch, the state in the right one: a progress ring, or an on/off dot. */
-    private fun drawGlance(canvas: Canvas, e: IslandEvent, lx: Float, rx: Float, y: Float, r: Float, fade: Float) {
-        val t = ((android.os.SystemClock.uptimeMillis() - glanceAt) / 260f).coerceIn(0f, 1f)
-        val p = 1f - (1f - t) * (1f - t)
-        val grey = 0x2EFFFFFF
-        val chip = if (e.off) grey else e.tint
+    /** An event in the left punch: its icon on a chip. */
+    private fun drawEventIcon(canvas: Canvas, e: IslandEvent, x: Float, y: Float, r: Float, fade: Float) {
+        val chip = if (e.off) 0x2EFFFFFF else e.tint
         white.color = chip
         white.alpha = (Color.alpha(chip) * fade).toInt()
-        canvas.drawCircle(lx, y, r * 0.78f * (0.6f + 0.4f * p), white)
+        canvas.drawCircle(x, y, r * 0.78f, white)
         val light = !e.off && (Color.red(e.tint) * 299 + Color.green(e.tint) * 587 + Color.blue(e.tint) * 114) / 1000 > 170
         white.color = if (light) 0xE6000000.toInt() else if (e.off) 0xCCFFFFFF.toInt() else Color.WHITE
-        white.alpha = (Color.alpha(white.color) * fade * p).toInt()
+        white.alpha = (Color.alpha(white.color) * fade).toInt()
         val glyph = pill.glyphFor(e)
-        Glyphs.draw(canvas, glyph, lx, y, r * 0.95f, white)
+        Glyphs.draw(canvas, glyph, x, y, r * 0.95f, white)
         if (e.off && !glyph.startsWith("S:")) {
             stroke.strokeWidth = r * 0.12f
             stroke.strokeCap = Paint.Cap.ROUND
-            stroke.color = Color.argb((204 * fade * p).toInt(), 255, 255, 255)
+            stroke.color = Color.argb((204 * fade).toInt(), 255, 255, 255)
             val k = r * 0.42f
-            canvas.drawLine(lx - k, y - k, lx + k, y + k, stroke)
+            canvas.drawLine(x - k, y - k, x + k, y + k, stroke)
             stroke.strokeCap = Paint.Cap.BUTT
         }
+        white.color = Color.WHITE
+    }
+
+    /** Its state in the right one: a progress ring, or an on/off dot. */
+    private fun drawEventState(canvas: Canvas, e: IslandEvent, x: Float, y: Float, r: Float, fade: Float) {
         if (e.progress >= 0f) {
             val rr = r * 0.55f
             stroke.strokeWidth = r * 0.16f
             stroke.strokeCap = Paint.Cap.ROUND
             stroke.color = (e.tint and 0x00FFFFFF) or ((64 * fade).toInt() shl 24)
-            canvas.drawCircle(rx, y, rr, stroke)
+            canvas.drawCircle(x, y, rr, stroke)
             stroke.color = (e.tint and 0x00FFFFFF) or ((255 * fade).toInt() shl 24)
-            oval.set(rx - rr, y - rr, rx + rr, y + rr)
-            canvas.drawArc(oval, -90f, 360f * e.progress * p, false, stroke)
+            oval.set(x - rr, y - rr, x + rr, y + rr)
+            canvas.drawArc(oval, -90f, 360f * punches.right.face.progress, false, stroke)
             stroke.strokeCap = Paint.Cap.BUTT
         } else if (e.off) {
             stroke.strokeWidth = r * 0.12f
             stroke.color = Color.argb((150 * fade).toInt(), 255, 255, 255)
-            canvas.drawCircle(rx, y, r * 0.32f, stroke)
+            canvas.drawCircle(x, y, r * 0.32f, stroke)
         } else {
             white.color = e.tint
             white.alpha = (255 * fade).toInt()
-            canvas.drawCircle(rx, y, r * 0.32f * (0.5f + 0.5f * p), white)
+            canvas.drawCircle(x, y, r * 0.32f, white)
         }
         white.color = Color.WHITE
-        if (t < 1f) postInvalidateOnAnimation()
     }
 
-    /** A quick squeeze of the side punch in the swipe direction, for next/previous swipes. */
+    /** The side punches swing the way of a next/previous swipe. */
     fun nudge(forward: Boolean) {
-        if (sideR.value > 1f) sideR.velocity -= visualR * 7f
-        side.velocity += if (forward) visualR * 4f else -visualR * 4f
+        if (!punches.isGone) punches.nudge(forward)
         kick()
     }
     private var active = false
@@ -200,15 +191,17 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     /** Called when the tappable area changes, so the service can move its touch window. */
     var onTargetsChanged: (() -> Unit)? = null
 
-    private val side = Spring(0f, epsilon = 0.3f)
-    private val sideR = Spring(0f, epsilon = 0.2f)
+    private val punches = Punches(dp)
+    /** The meter: 1 while the music plays, 0 when it stands still. */
+    private val energy = Spring(0f, epsilon = 0.01f)
+    /** The record's jelly wobble after it drops off the camera. */
+    private val discWobble = Spring(0f, epsilon = 0.002f)
     private val discR = Spring(0f, epsilon = 0.3f)
     private val discY = Spring(0f, epsilon = 0.3f)
 
     private var rotation = 0f
     /** Set once the record has pinched off, so its bounce doesn't glue it back to the hole. */
     private var discDetached = false
-    private var sideDetached = false
     private var clock = 0f
 
     val discRadius get() = 58f * dp * recordScale
@@ -218,8 +211,6 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     // Side holes are as big as the camera hole, with a clear gap once they have popped apart.
     private val sideDistance get() = visualR * (if (bigMain) 2.95f else 2.75f)
     private val sideRadius get() = visualR
-    /** Beyond this centre distance the side drops have pinched off (less than [sideDistance]). */
-    private val sideSnapDistance get() = visualR * 2.3f
 
     private val separatedY get() = punchY + visualR + gap + discRadius
 
@@ -270,8 +261,10 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
             s.stiffness = Motion.stiffness(response) * k
             s.dampingRatio = d(Motion.dampingRatio(bounce))
         }
-        tune(side, 0.42f, 0.38f)
-        tune(sideR, 0.32f, 0.26f)
+        val play = p.getInt(Prefs.ISLAND_SPLIT_PLAY, 70) / 100f
+        punches.configure(play, p.getInt(Prefs.ISLAND_SPLIT_STRETCH, 65) / 100f, ::tune)
+        tune(energy, 0.35f, 0f)
+        tune(discWobble, 0.3f, 0.6f + 0.1f * play)
         tune(discR, 0.44f, 0.38f)
         tune(discY, 0.46f, 0.36f)
         pill.applySprings(speed, ::d)
@@ -305,26 +298,24 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     fun setActive(show: Boolean) {
         if (show == active) return
         active = show
-        sideDetached = false
+        placePunches()
+        punches.show(show)
         if (show) {
-            side.target = sideDistance
-            sideR.target = sideRadius
             if (phase == Phase.HIDDEN) phase = Phase.COLLAPSED
         } else {
             if (phase == Phase.OPENING || phase == Phase.OPEN) close()
-            side.target = 0f
-            sideR.target = 0f
         }
         onTargetsChanged?.invoke()
         kick()
     }
 
+    /** The punch as drawn, covering the real one's anti-aliased rim (and the bigger rings). */
+    private val mainR get() = visualR * mainScale + 0.5f * dp
+    private fun placePunches() = punches.place(punchX, punchY, mainR, sideRadius, sideDistance)
+
     /** Re-applies targets after the punch geometry changed. */
     fun onGeometryChanged() {
-        if (active) {
-            side.target = sideDistance
-            sideR.target = sideRadius
-        }
+        placePunches()
         if (phase == Phase.OPEN) discY.target = separatedY
         onTargetsChanged?.invoke()
         kick()
@@ -345,6 +336,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         if (phase == Phase.COLLAPSED) discY.snapTo(punchY)
         discDetached = false
         phase = Phase.OPENING
+        punches.bulge(5f)
         // A dark drop pushes out of the camera hole, stretches into a teardrop, pinches off and
         // drops into place while it swells into the record; the record's colour fades in last.
         discR.target = discRadius
@@ -507,8 +499,9 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         val dt = if (lastFrameNanos == 0L) firstFrameDt() else ((now - lastFrameNanos) / 1e9f).coerceIn(0f, 1f / 20f)
         lastFrameNanos = now
         clock += dt
+        updateFaces()
 
-        var moving = side.step(dt) or sideR.step(dt) or discR.step(dt) or discY.step(dt)
+        var moving = punches.step(dt) or energy.step(dt) or discWobble.step(dt) or discR.step(dt) or discY.step(dt)
         if (pill.step(dt)) moving = true
         when (phase) {
             Phase.OPENING -> {
@@ -521,12 +514,13 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
                     discR.snapTo(0f)
                     discY.snapTo(punchY)
                     phase = if (active) Phase.COLLAPSED else Phase.HIDDEN
+                    punches.bulge(10f)
                     onTargetsChanged?.invoke()
                 }
                 moving = true
             }
             Phase.OPEN -> Unit
-            Phase.COLLAPSED -> if (!active && sideR.isAtRest && sideR.value == 0f) {
+            Phase.COLLAPSED -> if (!active && punches.isGone) {
                 phase = Phase.HIDDEN
                 onTargetsChanged?.invoke()
             }
@@ -545,8 +539,8 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         // The progress ring only moves while the song plays (it used to spin the loop when paused).
         if (phase == Phase.OPEN && (playing || scrub >= 0f)) moving = true
         var ambient = false
-        if (playing && sideR.value > 1f) ambient = true // level meter
-        if (sides == Sides.ACTION && action == ACTION_RECORD && sideR.value > 1f) ambient = true // pulsing dot
+        if (playing && !punches.isGone) ambient = true // level meter
+        if (sides == Sides.ACTION && action == ACTION_RECORD && !punches.isGone) ambient = true // pulsing dot
         if (pill.ticking) ambient = true
 
         fullSpeed(moving)
@@ -579,7 +573,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     override fun onDraw(canvas: Canvas) {
         if (!portrait) return
-        if (phase == Phase.HIDDEN && sideR.value <= 0f && discR.value <= 0f && bigPunchPx <= 0f && !bigMain && !pill.isVisible && !calibrating) return
+        if (phase == Phase.HIDDEN && punches.isGone && discR.value <= 0f && bigPunchPx <= 0f && !bigMain && !pill.isVisible && !calibrating) return
         val saved = canvas.save()
         try {
             drawIsland(canvas)
@@ -597,22 +591,8 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
         val px = punchX
         val py = punchY
-        val pr = visualR * mainScale + 0.5f * dp // cover the real punch's anti-aliased rim (and the bigger rings)
-        val sr = sideR.value.coerceAtLeast(0f)
-        val sd = side.value
-
-        // Side punches, bridged to the main one while they are close (the drop pinching off).
-        if (sr > 0.5f) {
-            // Joined only while they squeeze out; once they pop free they stay apart.
-            if (active && sd > sideSnapDistance) sideDetached = true
-            if (!sideDetached) {
-                val maxD = sideSnapDistance
-                if (Metaball.bridge(bridge, px, py, pr, px - sd, py, sr, maxD)) canvas.drawPath(bridge, black)
-                if (Metaball.bridge(bridge, px, py, pr, px + sd, py, sr, maxD)) canvas.drawPath(bridge, black)
-            }
-            canvas.drawCircle(px - sd, py, sr, black)
-            canvas.drawCircle(px + sd, py, sr, black)
-        }
+        val pr = mainR
+        punches.draw(canvas, black)
 
         // The record.
         val dr = discR.value.coerceAtLeast(0f)
@@ -625,21 +605,23 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
                     canvas.drawPath(bridge, black)
                 } else if (opening && dy > py + pr) {
                     discDetached = true
+                    discWobble.velocity -= 2.6f
+                    punches.bulge(-4f)
                 }
             }
             // Squash and stretch along the motion.
             val stretch = (discY.velocity / 3500f).coerceIn(-0.16f, 0.16f)
-            val sy = 1f + abs(stretch)
-            val sx = 1f - abs(stretch) * 0.6f
+            val sy = 1f + abs(stretch) - discWobble.value * 0.8f
+            val sx = 1f - abs(stretch) * 0.6f + discWobble.value
             oval.set(px - dr * sx, dy - dr * sy, px + dr * sx, dy + dr * sy)
             canvas.drawOval(oval, black)
         }
 
-        canvas.drawCircle(px, py, pr, black)
         // Punches stay pure flat black (user feedback 2026-11-30): no rim, no highlight. The
         // liquid glass setting only dresses the pill.
 
-        if (sr > visualR * 0.3f) drawSideContent(canvas, px - sd, px + sd, py, sr)
+        drawFace(canvas, punches.left)
+        drawFace(canvas, punches.right)
         if (dr > discRadius * 0.3f) drawRecord(canvas, px, dy, dr)
 
         // The pill (pill style and live events) sits on top of everything.
@@ -670,50 +652,88 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     }
 
 
-    private fun drawSideContent(canvas: Canvas, lx: Float, rx: Float, y: Float, r: Float) {
-        val fade = ((r / sideRadius - 0.4f) / 0.6f).coerceIn(0f, 1f)
-        (glance ?: liveGlance)?.let {
-            drawGlance(canvas, it, lx, rx, y, r, fade)
-            return
-        }
-        // Idle (the "always out" punches with nothing going on): still camera lenses, or
-        // plain black holes if the user turned them off. Never animated.
-        if (sides == Sides.IDLE) {
-            if (lensOn) {
-                lens.draw(canvas, lx, y, r, fade, lensStyle, lensTint, lensColor, lensSize)
-                lens.draw(canvas, rx, y, r, fade, lensStyle, lensTint, lensColor, lensSize)
+    /** What belongs in the side punches now. While they go in they keep what they had. */
+    private fun updateFaces() {
+        energy.target = if (media.isPlaying) 1f else 0f
+        if (!active) return
+        val e = glance ?: liveGlance
+        val l: Face
+        val r: Face
+        when {
+            e != null -> {
+                l = Face(Face.Kind.EVENT, e = e)
+                r = l
             }
-            return
+            // The "always out" punches with nothing going on: still camera lenses, or plain black
+            // holes if the user turned them off.
+            sides == Sides.IDLE -> {
+                l = Face(Face.Kind.LENS)
+                r = l
+            }
+            else -> {
+                l = Face(Face.Kind.ART, art = media.art.takeIf { showArt })
+                r = if (sides == Sides.ACTION) Face(Face.Kind.ACTION, action = action) else Face(Face.Kind.METER)
+            }
         }
-        // Left: album art inside the "lens".
-        val art = media.art.takeIf { showArt }
-        if (art != null) {
-            val ar = r * 0.78f
-            clip.reset()
-            clip.addCircle(lx, y, ar, Path.Direction.CW)
-            canvas.save()
-            canvas.clipPath(clip)
-            bitmapPaint.alpha = (255 * fade).toInt()
-            oval.set(lx - ar, y - ar, lx + ar, y + ar)
-            canvas.drawBitmap(art, null, oval, bitmapPaint)
-            canvas.restore()
-        } else {
+        for ((s, f) in arrayOf(punches.left to l, punches.right to r)) {
+            if (s.face.set(f, cut = s.split.amount < 0.2f)) s.split.poke()
+        }
+    }
+
+    private fun drawFace(canvas: Canvas, s: Punches.Side) {
+        val split = s.split
+        val a = CoreUi.seg(split.amount, 0.25f, 0.85f)
+        if (a <= 0.01f) return
+        val way = if (s === punches.left) -1f else 1f
+        val x = punches.centre(s)
+        val y = split.cy
+        val r = split.r
+        s.face.draw(canvas, x, y, r, a) { c, f, fade ->
+            c.save()
+            // It rolls out of the camera like a wheel. Lenses are part of the phone: never moved.
+            if (f.kind != Face.Kind.LENS) {
+                c.translate(split.lag * way, 0f)
+                c.rotate((if (f.kind == Face.Kind.ART) -160f else -60f) * split.roll * way, x, y)
+            }
+            when (f.kind) {
+                Face.Kind.EVENT -> f.e?.let { if (way < 0f) drawEventIcon(c, it, x, y, r, fade) else drawEventState(c, it, x, y, r, fade) }
+                Face.Kind.LENS -> if (lensOn) lens.draw(c, x, y, r, fade, lensStyle, lensTint, lensColor, lensSize)
+                Face.Kind.ART -> drawArt(c, f.art, x, y, r, fade)
+                Face.Kind.METER -> drawMeter(c, x, y, r, fade)
+                Face.Kind.ACTION -> drawAction(c, f.action, x, y, r, fade)
+            }
+            c.restore()
+        }
+    }
+
+    /** Album art inside the "lens". */
+    private fun drawArt(canvas: Canvas, art: Bitmap?, x: Float, y: Float, r: Float, fade: Float) {
+        if (art == null || art.isRecycled) {
             stroke.color = Color.argb((60 * fade).toInt(), 255, 255, 255)
             stroke.strokeWidth = r * 0.12f
-            canvas.drawCircle(lx, y, r * 0.55f, stroke)
-        }
-        if (sides == Sides.ACTION) {
-            drawAction(canvas, rx, y, r, fade)
+            canvas.drawCircle(x, y, r * 0.55f, stroke)
             return
         }
-        // Right: a small level meter, still when paused.
-        val playing = media.isPlaying
+        val ar = r * 0.78f
+        clip.reset()
+        clip.addCircle(x, y, ar, Path.Direction.CW)
+        canvas.save()
+        canvas.clipPath(clip)
+        bitmapPaint.alpha = (255 * fade).toInt()
+        oval.set(x - ar, y - ar, x + ar, y + ar)
+        canvas.drawBitmap(art, null, oval, bitmapPaint)
+        canvas.restore()
+    }
+
+    /** A small level meter; it sinks to three dots when paused. */
+    private fun drawMeter(canvas: Canvas, x: Float, y: Float, r: Float, fade: Float) {
         white.color = accentColor()
         white.alpha = (255 * fade).toInt()
         val barW = r * 0.18f
         for (i in 0..2) {
-            val h = if (playing) r * (0.35f + 0.45f * abs(sin(clock * (5f + i * 1.7f) + i * 1.3f))) else r * 0.22f
-            val cx = rx + (i - 1) * barW * 1.7f
+            val live = 0.35f + 0.45f * abs(sin(clock * (5f + i * 1.7f) + i * 1.3f))
+            val h = r * (0.22f + (live - 0.22f) * energy.value.coerceIn(0f, 1f))
+            val cx = x + (i - 1) * barW * 1.7f
             oval.set(cx - barW / 2f, y - h / 2f, cx + barW / 2f, y + h / 2f)
             canvas.drawRoundRect(oval, barW / 2f, barW / 2f, white)
         }
@@ -721,7 +741,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     }
 
     /** The running thing in the right punch: a lit torch, or a pulsing red recording dot. */
-    private fun drawAction(canvas: Canvas, x: Float, y: Float, r: Float, fade: Float) {
+    private fun drawAction(canvas: Canvas, action: Int, x: Float, y: Float, r: Float, fade: Float) {
         when (action) {
             ACTION_TORCH -> {
                 white.color = Color.rgb(255, 244, 214)

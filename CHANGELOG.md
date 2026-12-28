@@ -2,6 +2,16 @@
 
 The app shows the same notes once after an update (`apps/island/.../Changelog.kt`). Keep the two in step.
 
+## 1.9.0 Beta
+
+**Better**
+- The wave runs through the pill every time a dot goes back in, not only when you swap, and the dots that stay feel it too.
+- Camera punches move like liquid: they stretch out of the camera, snap off one after the other and jiggle to rest, and melt back in the same way. What they show changes softly instead of cutting, and a swipe to the next song makes them swing.
+
+**Fixed**
+- Apps going into the island (Beta) stay sharp, and so does the home screen behind them. Nothing blurs any more.
+- Apps go into the island more reliably: also right after unlocking, after a full-screen video, and when a picture failed the first time. If it still skips one, the diagnostic log says why (lines starting with "pour:").
+
 ## 1.8.1 Beta
 
 **Better**

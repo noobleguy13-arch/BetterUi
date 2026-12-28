@@ -439,7 +439,7 @@
     <string name="apps">Apps</string>
     <string name="apps_go_into_the_island">Apps go into the island (Beta)</string>
     <string name="leave_your_player_or_a_running">Leave your player or a running stopwatch, and the app pours into the pill</string>
-    <string name="for_this_it_keeps_a_picture">For this it keeps a picture of that app and of your home screen in memory while you use them. Nothing is saved or sent, and it all goes when the screen turns off.</string>
+    <string name="for_this_it_keeps_a_picture">For this it keeps a picture of that app and of your home screen in memory. Nothing is saved or sent. The app\'s picture goes when the screen turns off; the home screen\'s is replaced by the next one.</string>
     <string name="dots">Dots</string>
     <string name="split_like_liquid">Split into dots</string>
     <string name="with_more_than_one_thing_going">With more than one thing going on, each of the others snaps off the pill as its own dot</string>
@@ -759,4 +759,9 @@
     <string name="blur_last_failed">seen, but the blur failed: %1$s</string>
     <string name="cl_181_swipe">The notification and control panels open on the first swipe again while Native blur is on. The volume-button shortcut caused it and is gone.</string>
     <string name="cl_181_blur">Native blur is stronger from the start, and its page has a test and shows what happened the last time a panel opened.</string>
+    <string name="v1_9_0_beta" translatable="false">1.9.0 Beta</string>
+    <string name="cl_190_wave">The wave runs through the pill every time a dot goes back in, not only when you swap, and the dots that stay feel it too.</string>
+    <string name="cl_190_punch">Camera punches move like liquid: they stretch out of the camera, snap off one after the other and jiggle to rest, and melt back in the same way. What they show changes softly instead of cutting, and a swipe to the next song makes them swing.</string>
+    <string name="cl_190_sharp">Apps going into the island (Beta) stay sharp, and so does the home screen behind them. Nothing blurs any more.</string>
+    <string name="cl_190_steady">Apps go into the island more reliably: also right after unlocking, after a full-screen video, and when a picture failed the first time. If it still skips one, the diagnostic log says why (lines starting with \"pour:\").</string>
 </resources>
