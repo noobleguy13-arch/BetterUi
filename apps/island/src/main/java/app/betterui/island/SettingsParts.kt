@@ -21,6 +21,8 @@ enum class SettingsPart(private vararg val prefixes: String) {
     NONE(
         "island_", "glass_", "art_", "show_", "record_", "auto_close", "punch_", "big_", "calibrating", "always_", "lens_", "pill_",
         "action_", "flash_", "unlock_", "app_", "welcome_", "changelog_", "parallax_",
+        // The trackpad runs in a service of its own and listens for these itself.
+        "pad_",
     );
 
     companion object {

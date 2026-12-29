@@ -23,7 +23,7 @@ object Changelog {
         POUR(R.string.apps_into_the_island), POUR_APPS(R.string.which_apps), DOTS(R.string.dots),
         PARALLAX(R.string.parallax_wallpaper), CHARGE(R.string.charge_animation), AOD(R.string.aod_title),
         STANDBY(R.string.standby), STATUS(R.string.status_icons), BUDDY(R.string.companion),
-        TORCH(R.string.torch), SHAKE(R.string.shake_actions), CUSTOMIZE(R.string.customize_app), CREDITS(R.string.credits),
+        TORCH(R.string.torch), SHAKE(R.string.shake_actions), TRACKPAD(R.string.trackpad), CUSTOMIZE(R.string.customize_app), CREDITS(R.string.credits),
     }
 
     class Note(val kind: Kind, @param:StringRes val title: Int, @param:StringRes val text: Int, val shot: Shot, val dest: Dest)
@@ -38,6 +38,7 @@ object Changelog {
 
     /** Newest first. Numbers that are missing were builds with nothing left to tell. */
     val ALL = listOf(
+        Update(30, null, listOf(new(R.string.t_trackpad, R.string.cl_trackpad, Shot.TRACKPAD, Dest.TRACKPAD))),
         Update(
             29, null,
             listOf(
