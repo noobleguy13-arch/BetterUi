@@ -4,88 +4,151 @@
  */
 package app.betterui.island
 
+import androidx.annotation.StringRes
+
 /**
- * What's new, shown once after an update and any time from the main page. Newest first. Add an
- * entry (with the next [Entry.id]) for each release people get, and mirror it in CHANGELOG.md.
+ * What's new. After an update the newest [Update] opens once, by itself; the older ones are behind
+ * "Earlier updates". Each lists only what that update brought, never what an older one did.
+ *
+ * For every build people get, add an update on top (its id is the versionCode) and mirror it in
+ * CHANGELOG.md. A [Note] needs a title, a text, a small moving picture and the page it is about.
  */
 object Changelog {
-    class Entry(val id: Int, val title: String, val added: List<String>, val better: List<String>, val fixed: List<String>)
+    enum class Kind(@param:StringRes val label: Int) { NEW(R.string.new_label), BETTER(R.string.better), FIXED(R.string.fixed) }
 
-    val ALL get() = listOf(
-        // Test builds since 1.1.0 share its version number; only the id (= versionCode) goes up.
-        Entry(
-            id = 27,
-            title = tr(R.string.test_builds),
-            added = listOf(
-                tr(R.string.cl_parallax),
-                tr(R.string.cl_parallax_4d),
-                tr(R.string.cl_charge),
-                tr(R.string.cl_pour_apps),
-                tr(R.string.cl_1110_corner),
-                tr(R.string.cl_1110_line),
-                tr(R.string.every_event_gets_its_own_small),
-                tr(R.string.toggles_like_wi_fi_or_bluetooth),
-                tr(R.string.dot_size_and_a_switch_for),
-                tr(R.string.apps_go_into_the_island_leave),
-                tr(R.string.the_pill_splits_like_liquid_with),
-                tr(R.string.the_split_has_character_the_pill),
-                tr(R.string.stretch_and_gap_for_the_split),
-            ),
-            better = listOf(
-                tr(R.string.cl_sorted),
-                tr(R.string.cl_sorted_moves),
-                tr(R.string.cl_1100_flow),
-                tr(R.string.cl_1100_light),
-                tr(R.string.cl_190_wave),
-                tr(R.string.cl_190_punch),
-                tr(R.string.cl_150_motion),
-                tr(R.string.cl_150_dots),
-                tr(R.string.cl_150_speed),
-                tr(R.string.the_pill_can_hold_two_live),
-            ),
-            fixed = listOf(
-                tr(R.string.cl_view_button),
-                tr(R.string.cl_hang_up),
-                tr(R.string.cl_pour_picture),
-                tr(R.string.cl_190_sharp),
-                tr(R.string.cl_190_steady),
-                tr(R.string.cl_141_pour),
+    /** Where a note leads. SetupActivity knows how to open each. */
+    enum class Dest(@param:StringRes val title: Int) {
+        HOME(R.string.home_page), EARLIER(R.string.earlier_updates), LOG(R.string.diagnostic_log),
+        LOOK(R.string.look), MOTION(R.string.motion), PUNCH(R.string.camera_punch), EVENTS(R.string.live_events),
+        POUR(R.string.apps_into_the_island), POUR_APPS(R.string.which_apps), DOTS(R.string.dots),
+        PARALLAX(R.string.parallax_wallpaper), CHARGE(R.string.charge_animation), AOD(R.string.aod_title),
+        STANDBY(R.string.standby), STATUS(R.string.status_icons), BUDDY(R.string.companion),
+        TORCH(R.string.torch), SHAKE(R.string.shake_actions), CUSTOMIZE(R.string.customize_app), CREDITS(R.string.credits),
+    }
+
+    class Note(val kind: Kind, @param:StringRes val title: Int, @param:StringRes val text: Int, val shot: Shot, val dest: Dest)
+
+    class Update(val id: Int, private val name: Int?, val notes: List<Note>) {
+        val title get() = if (name != null) tr(name) else tr(R.string.test_build, id)
+    }
+
+    private fun new(title: Int, text: Int, shot: Shot, dest: Dest) = Note(Kind.NEW, title, text, shot, dest)
+    private fun better(title: Int, text: Int, shot: Shot, dest: Dest) = Note(Kind.BETTER, title, text, shot, dest)
+    private fun fixed(title: Int, text: Int, shot: Shot, dest: Dest) = Note(Kind.FIXED, title, text, shot, dest)
+
+    /** Newest first. Numbers that are missing were builds with nothing left to tell. */
+    val ALL = listOf(
+        Update(
+            28, null,
+            listOf(
+                new(R.string.t_groups, R.string.cl_sorted, Shot.GROUPS, Dest.HOME),
+                new(R.string.t_notes, R.string.cl_notes, Shot.NOTES, Dest.EARLIER),
+                new(R.string.t_shots, R.string.cl_shots, Shot.EVENTS, Dest.EVENTS),
+                better(R.string.t_own_pages, R.string.cl_own_pages, Shot.DOTS, Dest.DOTS),
+                better(R.string.t_place, R.string.cl_place, Shot.PLACE, Dest.HOME),
+                better(R.string.t_log, R.string.cl_log, Shot.LOG, Dest.LOG),
             ),
         ),
-        Entry(
-            id = 6,
-            title = tr(R.string.december_2026),
-            added = listOf(
-                tr(R.string.shake_actions_chop_twice_or_flick),
-                tr(R.string.shake_actions_can_leave_the_app),
-                tr(R.string.torch_button_use_betteruis_own_torch),
-                tr(R.string.status_icons_put_pictures_of_yours),
-                tr(R.string.companion_a_little_blob_cat_ghost),
-                tr(R.string.standby_a_dim_clock_with_a),
-                tr(R.string.the_player_takes_the_colours_of),
-                tr(R.string.join_telegram_suletechs_telegram_and_tiktok),
-                tr(R.string.this_page_it_opens_once_after),
+        Update(
+            26, null,
+            listOf(
+                new(R.string.t_4d, R.string.cl_parallax_4d, Shot.PARALLAX, Dest.PARALLAX),
+                fixed(R.string.t_buttons, R.string.cl_view_button, Shot.NOTICE, Dest.EVENTS),
+                fixed(R.string.t_hang_up, R.string.cl_hang_up, Shot.CALL, Dest.EVENTS),
             ),
-            better = listOf(
-                tr(R.string.new_motion_for_the_island_it),
-                tr(R.string.opening_the_pill_melts_the_small),
-                tr(R.string.the_cover_and_the_meter_fly),
-                tr(R.string.side_punches_and_the_record_settle),
-                tr(R.string.pages_rows_and_switches_in_this),
-                tr(R.string.a_cleaner_app_clearer_cards_and),
+        ),
+        Update(25, null, listOf(new(R.string.t_pour_apps, R.string.cl_pour_apps, Shot.POUR, Dest.POUR_APPS))),
+        Update(
+            24, null,
+            listOf(
+                new(R.string.t_parallax, R.string.cl_parallax, Shot.PARALLAX, Dest.PARALLAX),
+                new(R.string.t_charge, R.string.cl_charge, Shot.CHARGE, Dest.CHARGE),
+                fixed(R.string.t_pour_picture, R.string.cl_pour_picture, Shot.POUR, Dest.POUR),
             ),
-            fixed = listOf(
-                tr(R.string.the_torch_now_fades_out_as),
-                tr(R.string.the_battery_icon_picture_shows_up),
-                tr(R.string.standby_starts_when_you_tilt_the),
-                tr(R.string.the_liquid_glass_player_switch_works),
-                tr(R.string.changes_to_the_companion_and_to),
-                tr(R.string.the_long_vibration_of_a_shake),
-                tr(R.string.pressing_volume_down_three_times_no),
-                tr(R.string.opening_two_pages_quickly_no_longer),
+        ),
+        Update(
+            19, null,
+            listOf(
+                new(R.string.t_corner, R.string.cl_1110_corner, Shot.CORNER, Dest.PUNCH),
+                new(R.string.t_line_up, R.string.cl_1110_line, Shot.PUNCHES, Dest.PUNCH),
+            ),
+        ),
+        Update(
+            17, null,
+            listOf(
+                better(R.string.t_flow, R.string.cl_1100_flow, Shot.POUR, Dest.POUR),
+                better(R.string.t_light, R.string.cl_1100_light, Shot.POUR, Dest.POUR),
+            ),
+        ),
+        Update(
+            16, null,
+            listOf(
+                better(R.string.t_wave, R.string.cl_190_wave, Shot.DOTS, Dest.DOTS),
+                better(R.string.t_punches, R.string.cl_190_punch, Shot.PUNCHES, Dest.PUNCH),
+                fixed(R.string.t_sharp, R.string.cl_190_sharp, Shot.POUR, Dest.POUR),
+                fixed(R.string.t_steady, R.string.cl_190_steady, Shot.POUR, Dest.POUR),
+            ),
+        ),
+        Update(
+            12, null,
+            listOf(
+                better(R.string.t_motion, R.string.cl_150_motion, Shot.PLAYER, Dest.MOTION),
+                better(R.string.t_dots_row, R.string.cl_150_dots, Shot.DOTS, Dest.DOTS),
+                better(R.string.t_full_speed, R.string.cl_150_speed, Shot.PLAYER, Dest.MOTION),
+            ),
+        ),
+        Update(10, null, listOf(fixed(R.string.t_steady_pour, R.string.cl_141_pour, Shot.POUR, Dest.POUR))),
+        Update(
+            9, null,
+            listOf(
+                new(R.string.t_event_dots, R.string.every_event_gets_its_own_small, Shot.DOTS, Dest.DOTS),
+                new(R.string.t_toggle_dots, R.string.toggles_like_wi_fi_or_bluetooth, Shot.DOTS, Dest.DOTS),
+                new(R.string.t_dot_size, R.string.dot_size_and_a_switch_for, Shot.DOTS, Dest.DOTS),
+            ),
+        ),
+        Update(
+            8, null,
+            listOf(
+                new(R.string.apps_into_the_island, R.string.apps_go_into_the_island_leave, Shot.POUR, Dest.POUR),
+                new(R.string.t_character, R.string.the_split_has_character_the_pill, Shot.DOTS, Dest.DOTS),
+                new(R.string.t_stretch, R.string.stretch_and_gap_for_the_split, Shot.DOTS, Dest.DOTS),
+            ),
+        ),
+        Update(
+            7, null,
+            listOf(
+                new(R.string.t_split, R.string.the_pill_splits_like_liquid_with, Shot.DOTS, Dest.DOTS),
+                better(R.string.t_two, R.string.the_pill_can_hold_two_live, Shot.DOTS, Dest.EVENTS),
+            ),
+        ),
+        Update(
+            6, R.string.december_2026,
+            listOf(
+                new(R.string.shake_actions, R.string.shake_actions_chop_twice_or_flick, Shot.SHAKE, Dest.SHAKE),
+                new(R.string.t_shake_leave, R.string.shake_actions_can_leave_the_app, Shot.SHAKE, Dest.SHAKE),
+                new(R.string.t_torch_button, R.string.torch_button_use_betteruis_own_torch, Shot.TORCH, Dest.TORCH),
+                new(R.string.status_icons, R.string.status_icons_put_pictures_of_yours, Shot.STATUS, Dest.STATUS),
+                new(R.string.companion, R.string.companion_a_little_blob_cat_ghost, Shot.BUDDY, Dest.BUDDY),
+                new(R.string.standby, R.string.standby_a_dim_clock_with_a, Shot.STANDBY, Dest.STANDBY),
+                new(R.string.album_art_colours, R.string.the_player_takes_the_colours_of, Shot.PLAYER, Dest.LOOK),
+                new(R.string.join_telegram, R.string.join_telegram_suletechs_telegram_and_tiktok, Shot.LINKS, Dest.CREDITS),
+                better(R.string.t_island_motion, R.string.new_motion_for_the_island_it, Shot.PLAYER, Dest.MOTION),
+                better(R.string.t_melt, R.string.opening_the_pill_melts_the_small, Shot.PLAYER, Dest.MOTION),
+                better(R.string.t_cover_flies, R.string.the_cover_and_the_meter_fly, Shot.PLAYER, Dest.MOTION),
+                better(R.string.t_settle, R.string.side_punches_and_the_record_settle, Shot.PUNCHES, Dest.MOTION),
+                better(R.string.t_springs, R.string.pages_rows_and_switches_in_this, Shot.GROUPS, Dest.HOME),
+                better(R.string.t_cleaner, R.string.a_cleaner_app_clearer_cards_and, Shot.GROUPS, Dest.CUSTOMIZE),
+                fixed(R.string.t_torch_fade, R.string.the_torch_now_fades_out_as, Shot.TORCH, Dest.TORCH),
+                fixed(R.string.battery_icon, R.string.the_battery_icon_picture_shows_up, Shot.STATUS, Dest.STATUS),
+                fixed(R.string.t_standby_tilt, R.string.standby_starts_when_you_tilt_the, Shot.STANDBY, Dest.STANDBY),
+                fixed(R.string.liquid_glass_player, R.string.the_liquid_glass_player_switch_works, Shot.PLAYER, Dest.LOOK),
+                fixed(R.string.t_right_away, R.string.changes_to_the_companion_and_to, Shot.BUDDY, Dest.BUDDY),
+                fixed(R.string.t_long_buzz, R.string.the_long_vibration_of_a_shake, Shot.SHAKE, Dest.SHAKE),
+                fixed(R.string.t_volume_key, R.string.pressing_volume_down_three_times_no, Shot.AOD, Dest.AOD),
+                fixed(R.string.t_stuck, R.string.opening_two_pages_quickly_no_longer, Shot.GROUPS, Dest.HOME),
             ),
         ),
     )
 
-    val LATEST get() = ALL.first().id
+    val LATEST = ALL.first().id
 }
