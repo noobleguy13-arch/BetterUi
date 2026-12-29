@@ -122,7 +122,13 @@ class SetupActivity : Activity() {
         refreshPage()
     }
 
+    override fun onStop() {
+        super.onStop()
+        music?.pause()
+    }
+
     override fun onDestroy() {
+        music?.let { it.onChange = {}; it.stop() }
         CaptureHub.removeStateListener(captureListener)
         if (Build.VERSION.SDK_INT >= 33 && backRegistered) {
             runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backCallback as android.window.OnBackInvokedCallback) }
@@ -226,6 +232,9 @@ class SetupActivity : Activity() {
     /** Set by [punchPage] while it builds, so the island can show its calibration guide. */
     private var buildingPunchPage = false
 
+    /** Set by [musicPage] while it builds. */
+    private var buildingMusicPage = false
+
     /** Set by [picturePage] while it builds, so that picture shows even without a connection. */
     private var editingPicture: StatusSlot? = null
 
@@ -235,8 +244,11 @@ class SetupActivity : Activity() {
         // pick the leaving one and leave the page in between stuck underneath.
         val old = current?.takeIf { it.parent === pages }
         buildingPunchPage = false
+        buildingMusicPage = false
         editingPicture = null
         val v = page()
+        // Its controls are gone with the page, so the music goes too.
+        if (!buildingMusicPage) music?.pause()
         setCalibrating(buildingPunchPage)
         IslandAccessibilityService.instance?.pictures?.editing = editingPicture
         current = v
@@ -414,6 +426,7 @@ class SetupActivity : Activity() {
                 null to listOf(
                     page(R.string.torch, R.string.in_torch, Glyphs.TORCH, page = ::torchPage),
                     page(R.string.shake_actions, R.string.in_shake, Icons.SHAKE, shakeLabel(), ::shakePage),
+                    page(R.string.mh_title, R.string.in_music, Glyphs.VIBRATE, page = ::musicPage),
                 ),
             ),
         )
@@ -579,6 +592,7 @@ class SetupActivity : Activity() {
         Changelog.Dest.BUDDY -> open(::buddyPage)
         Changelog.Dest.TORCH -> open(::torchPage)
         Changelog.Dest.SHAKE -> open(::shakePage)
+        Changelog.Dest.MUSIC -> open(::musicPage)
         Changelog.Dest.CUSTOMIZE -> open(::customizePage)
         Changelog.Dest.CREDITS -> open(::creditsPage)
     }
@@ -1170,6 +1184,109 @@ class SetupActivity : Activity() {
         return scroll(list)
     }
 
+    private var music: MusicHaptics? = null
+    /** Counts up while a song is read, without rebuilding the page. */
+    private var musicProgress: TextView? = null
+    private var musicState = MusicHaptics.State.EMPTY
+
+    private fun haptics() = music ?: MusicHaptics(this).also { m ->
+        music = m
+        m.onChange = {
+            if (m.state != musicState) {
+                musicState = m.state
+                if (buildingMusicPage) refreshPage()
+            }
+            musicProgress?.text = tr(R.string.mh_reading, (m.progress * 100).toInt())
+        }
+    }
+
+    /** Plays a song through the motor, and says what this phone's motor can do. */
+    private fun musicPage(): View {
+        buildingMusicPage = true
+        musicProgress = null
+        val m = haptics()
+        m.melody = prefs.getInt(Prefs.MUSIC_MELODY, 100) / 100f
+        m.rhythm = prefs.getInt(Prefs.MUSIC_RHYTHM, 60) / 100f
+        m.volume = prefs.getInt(Prefs.MUSIC_VOLUME, 50) / 100f
+        m.delay = prefs.getInt(Prefs.MUSIC_DELAY, 0)
+        m.whisper = prefs.getBoolean(Prefs.MUSIC_WHISPER, false)
+        m.followTune = prefs.getString(Prefs.MUSIC_MODE, Prefs.MUSIC_TUNE) != Prefs.MUSIC_SONG
+        val list = pageList()
+        titleBar(list, tr(R.string.mh_title))
+        shotCard(list, Shot.MUSIC)
+        val score = m.score
+        if (m.state == MusicHaptics.State.READING) {
+            card(list) { c ->
+                val row = rowBox(null)
+                val t = titles(m.title, tr(R.string.mh_reading, (m.progress * 100).toInt()))
+                musicProgress = t.getChildAt(1) as? TextView
+                row.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+                c.addView(row)
+            }
+        } else if (m.state == MusicHaptics.State.FAILED) {
+            tip(list, tr(R.string.mh_failed))
+        } else if (score != null) {
+            card(list) { c ->
+                val playing = m.state == MusicHaptics.State.PLAYING
+                val how = when {
+                    !playing -> tr(R.string.mh_ready)
+                    m.way == MusicHaptics.Way.EFFECT -> tr(R.string.mh_way_effect)
+                    m.way == MusicHaptics.Way.STRENGTH -> tr(R.string.mh_way_strength)
+                    else -> tr(R.string.mh_way_none)
+                }
+                c.addView(rowBox(null).apply { addView(titles(m.title, how), LinearLayout.LayoutParams(0, -2, 1f)) })
+                c.addView(ScoreView(this, m), LinearLayout.LayoutParams(-1, -2))
+                button(c, tr(if (playing) R.string.mh_pause else R.string.mh_play)) { if (playing) m.pause() else m.play() }
+            }
+            if (!score.hasTune && m.followTune) tip(list, tr(R.string.mh_no_tune))
+        }
+        card(list) {
+            button(it, tr(R.string.mh_choose)) {
+                @Suppress("DEPRECATION")
+                runCatching { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("audio/*"), REQUEST_SONG) }
+            }
+            nav(it, tr(R.string.mh_test_tune), tr(R.string.mh_test_tune_about)) { m.loadTestTune(tr(R.string.mh_test_tune)) }
+            nav(it, tr(R.string.mh_sweep), tr(R.string.mh_sweep_about)) { m.loadSweep(tr(R.string.mh_sweep)) }
+        }
+        caption(list, tr(R.string.mh_feel))
+        card(list) {
+            choice(
+                it, tr(R.string.mh_mode), Prefs.MUSIC_MODE, Prefs.MUSIC_TUNE,
+                listOf(Prefs.MUSIC_TUNE to tr(R.string.mh_mode_tune), Prefs.MUSIC_SONG to tr(R.string.mh_mode_song)),
+            )
+            fun live(s: OneUiSlider, set: (Int) -> Unit) {
+                val save = s.onChange
+                s.onChange = { v -> save?.invoke(v); set(v) }
+            }
+            if (m.followTune) {
+                live(slider(it, tr(R.string.mh_melody), Prefs.MUSIC_MELODY, 100, 0, 100, "%")) { v -> m.melody = v / 100f }
+                live(slider(it, tr(R.string.mh_rhythm), Prefs.MUSIC_RHYTHM, 60, 0, 100, "%")) { v -> m.rhythm = v / 100f }
+            }
+            live(slider(it, tr(R.string.mh_volume), Prefs.MUSIC_VOLUME, 50, 0, 100, "%")) { v -> m.volume = v / 100f }
+            if (m.followTune) {
+                live(slider(it, tr(R.string.mh_delay), Prefs.MUSIC_DELAY, 0, -200, 200, " ms", tr(R.string.mh_earlier), tr(R.string.mh_later))) { v -> m.delay = v }
+                switch(it, tr(R.string.mh_whisper), tr(R.string.mh_whisper_about), Prefs.MUSIC_WHISPER, false) { on -> m.whisper = on }
+            }
+        }
+        tip(list, tr(R.string.mh_tip))
+        caption(list, tr(R.string.mh_phone))
+        card(list) { c ->
+            for (f in MusicHaptics.facts(this)) {
+                val row = rowBox(null)
+                row.addView(titles(tr(f.title), null), LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(text(f.value, 15f, 600, if (f.good == false) OneUi.SECONDARY else OneUi.SUMMARY))
+                c.addView(row)
+            }
+            button(c, tr(R.string.mh_copy)) {
+                getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("BetterUI motor", MusicHaptics.report(this)))
+                android.widget.Toast.makeText(this, tr(R.string.mh_copied), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        tip(list, tr(R.string.mh_phone_tip))
+        return scroll(list)
+    }
+
     private fun pickPicture(request: Int) {
         val pick = if (Build.VERSION.SDK_INT >= 33) {
             Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*")
@@ -1561,6 +1678,10 @@ class SetupActivity : Activity() {
                     if (stack.isNotEmpty()) show(stack[stack.size - 1], 0)
                 }
             }.start()
+            return
+        }
+        if (requestCode == REQUEST_SONG) {
+            haptics().load(uri)
             return
         }
         if (requestCode == REQUEST_PARALLAX) {
@@ -2634,5 +2755,6 @@ class SetupActivity : Activity() {
         const val REQUEST_WIDGET_SETUP = 46
         const val REQUEST_CHARGE_VIDEO = 50
         const val REQUEST_PARALLAX = 51
+        const val REQUEST_SONG = 52
     }
 }

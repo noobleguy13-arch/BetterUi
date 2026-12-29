@@ -29,7 +29,7 @@ enum class Shot(val pose: Float) {
     GROUPS(0.5f), NOTES(1f), PLACE(1f), LOG(3f),
     EVENTS(0.8f), NOTICE(2f), CALL(1.6f), POUR(1.3f), DOTS(2f), PUNCHES(2f), CORNER(2f), PLAYER(2f), TOUCH(1.9f),
     PARALLAX(1f), SUPER(1.4f), CHARGE(2f), UNLOCK(1.5f), AOD(2f), STANDBY(1f),
-    TORCH(2f), SHAKE(2.2f), STATUS(2.4f), BUDDY(0.2f), LINKS(0f),
+    TORCH(2f), SHAKE(2.2f), MUSIC(2f), STATUS(2.4f), BUDDY(0.2f), LINKS(0f),
 }
 
 /**
@@ -209,6 +209,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
             Shot.STANDBY -> standby(canvas)
             Shot.TORCH -> torch(canvas)
             Shot.SHAKE -> shake(canvas)
+            Shot.MUSIC -> music(canvas)
             Shot.STATUS -> status(canvas)
             Shot.BUDDY -> buddy(canvas)
             Shot.LINKS -> {
@@ -599,6 +600,35 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         c.drawCircle(0f, 26f, 2.2f, ink(0xFF8A8F9A.toInt()))
         beam(c, 0f, 26f, 60f, k)
         c.restore()
+    }
+
+    /** A phone hums a tune: the notes come out of it as waves, higher ones quicker. */
+    private fun music(c: Canvas) {
+        val notes = floatArrayOf(0.35f, 0.35f, 0.5f, 0.8f, 0.8f, 0.5f, 0.35f, 0.15f)
+        val at = clock / LOOP * notes.size
+        val k = at.toInt().coerceAtMost(notes.size - 1)
+        val hit = 1f - (at - k)
+        val shake = 1.6f * hit * sin(clock * (50f + 50f * notes[k]))
+        c.save()
+        c.translate(shake, 0f)
+        box(c, -22f, 14f, 22f, 104f, 9f, ink(0xFF08090B.toInt()))
+        paint.shader = screen
+        box(c, -19f, 17f, 19f, 101f, 7f, paint)
+        glyph(c, Glyphs.NOTE, 0f, 59f, 22f)
+        c.restore()
+        for (side in intArrayOf(-1, 1)) {
+            path.rewind()
+            for (i in 0..60) {
+                val x = 32f + i * 1.3f
+                val y = 59f + 20f * hit * (1f - i / 60f) * sin(i * (0.25f + 0.55f * notes[k]) - clock * 14f)
+                if (i == 0) path.moveTo(side * x, y) else path.lineTo(side * x, y)
+            }
+            val p = ink(accent, 0.35f + 0.65f * hit)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 3f
+            c.drawPath(path, p)
+            p.style = Paint.Style.FILL
+        }
     }
 
     /** A picture lands on the battery, and empties with it. */

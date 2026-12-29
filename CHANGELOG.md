@@ -2,6 +2,11 @@
 
 The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds all carry version 1.1.0 Beta; the number is the build's `versionCode`.
 
+## Test build 32
+
+**New**
+- Music vibration: It follows a song's melody and plays it on the vibration motor, low enough for the motor to move at each note's speed, with the beat under it. Pick a song or try the test tune, in Music vibration under Torch and shake. The page also shows what your phone's motor can do. No root.
+
 ## Test build 29
 
 **New**

@@ -178,6 +178,16 @@ object Prefs {
     const val FLASH_FADE_MS = "flash_fade_ms"
     /** Two quick chops switch the torch; how light a shake counts (0-100); also with the screen off. */
     /** Two chops. The name dates from when they could only switch the torch. */
+    // Music in the vibration motor (MusicHaptics).
+    const val MUSIC_MODE = "music_mode"
+    const val MUSIC_TUNE = "tune"
+    const val MUSIC_SONG = "song"
+    const val MUSIC_MELODY = "music_melody"
+    const val MUSIC_RHYTHM = "music_rhythm"
+    const val MUSIC_VOLUME = "music_volume"
+    const val MUSIC_DELAY = "music_delay"
+    const val MUSIC_WHISPER = "music_whisper"
+
     const val SHAKE_TORCH = "shake_torch"
     const val SHAKE_CHOP_ACTION = "shake_chop_action"
     const val SHAKE_FLICK = "shake_flick"
