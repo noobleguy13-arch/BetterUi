@@ -266,7 +266,8 @@ class LiveEvents(
             IslandEvent.Kind.PROGRESS -> 0xFFFF9F0A.toInt()
             else -> if (n.color != 0 && n.color != Notification.COLOR_DEFAULT) n.color or 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
         }
-        val actions = n.actions.orEmpty().filter { it.remoteInputs.isNullOrEmpty() && it.actionIntent != null }.take(2)
+        val actions = n.actions.orEmpty().filter { it.remoteInputs.isNullOrEmpty() && it.actionIntent != null }
+            .let { if (kind == IslandEvent.Kind.CALL) CallEnd.two(it) else it.take(2) }
         val short = when (kind) {
             IslandEvent.Kind.NAVIGATION -> title
             else -> null

@@ -775,4 +775,6 @@
     <string name="parallax_dust">Dust in the light</string>
     <string name="parallax_snow">Snow</string>
     <string name="cl_parallax_4d">4D parallax: the parallax wallpaper can move by itself. The picture drifts in depth, and dust, snow or sparks float through it, behind the things that are nearer. It rests a few seconds after your last tilt or touch. Off unless you turn it on under Parallax wallpaper; it uses more battery.</string>
+    <string name="cl_view_button">A notification\'s own buttons in the island, like View or Answer, open their app again. Android was silently blocking them.</string>
+    <string name="cl_hang_up">Hanging up from the island works harder: if the phone app ignores the button, the island ends the call the way a headset button does (Android 12 and newer). With three or more buttons, ending the call is always one of the two shown.</string>
 </resources>
