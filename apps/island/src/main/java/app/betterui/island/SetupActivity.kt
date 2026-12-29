@@ -44,6 +44,8 @@ class SetupActivity : Activity() {
     /** The page on show; others in [pages] are on their way out. */
     private var current: View? = null
     private val stack = ArrayList<() -> View>()
+    /** How far down each page under the open one was scrolled, to go back to that place. */
+    private val places = ArrayList<Int>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -168,8 +170,18 @@ class SetupActivity : Activity() {
     private fun goBack() {
         if (stack.size > 1) {
             stack.removeAt(stack.size - 1)
-            show(stack[stack.size - 1], -1)
+            show(stack[stack.size - 1], -1, places.removeAt(places.size - 1))
         }
+    }
+
+    /** Back to the main page from any depth, at its top. */
+    private fun goHome() {
+        while (stack.size > 2) {
+            stack.removeAt(stack.size - 1)
+            places.removeAt(places.size - 1)
+        }
+        if (places.isNotEmpty()) places[0] = 0
+        goBack()
     }
 
     /**
@@ -197,8 +209,7 @@ class SetupActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (stack.size > 1) {
-            stack.removeAt(stack.size - 1)
-            show(stack[stack.size - 1], -1)
+            goBack()
         } else {
             @Suppress("DEPRECATION")
             super.onBackPressed()
@@ -206,6 +217,7 @@ class SetupActivity : Activity() {
     }
 
     private fun open(page: () -> View, animate: Boolean = true) {
+        if (stack.isNotEmpty()) places += (current as? ScrollView)?.scrollY ?: 0
         stack += page
         show(page, if (animate) 1 else 0)
     }
@@ -217,7 +229,7 @@ class SetupActivity : Activity() {
     /** Set by [picturePage] while it builds, so that picture shows even without a connection. */
     private var editingPicture: StatusSlot? = null
 
-    private fun show(page: () -> View, dir: Int) {
+    private fun show(page: () -> View, dir: Int, place: Int = 0) {
         syncBack()
         // The page on show, not one still on its way out: opening a second page quickly used to
         // pick the leaving one and leave the page in between stuck underneath.
@@ -250,6 +262,13 @@ class SetupActivity : Activity() {
                 Motion.spring(v, DynamicAnimation.SCALE_X, 1f, 0.42f)
                 Motion.spring(v, DynamicAnimation.SCALE_Y, 1f, 0.42f)
                 if (dir > 0) enter(v, dir)
+                // As soon as it has a size, so it never shows at the top first.
+                if (place > 0) v.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                    override fun onLayoutChange(p: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                        p.removeOnLayoutChangeListener(this)
+                        p.scrollTo(0, place)
+                    }
+                })
                 val s = if (dir > 0) depth else 1f
                 Motion.spring(old, DynamicAnimation.TRANSLATION_X, if (dir > 0) under else over, 0.42f)
                 Motion.spring(old, DynamicAnimation.SCALE_X, s, 0.42f)
@@ -309,80 +328,258 @@ class SetupActivity : Activity() {
                 nav(it, tr(R.string.finish_setting_up), Lang.plural(R.plurals.permissions_needed, missing), Icons.SHIELD) { open(::permissionsPage) }
             }
         }
-        caption(list, tr(R.string.island))
-        card(list) {
-            switch(it, tr(R.string.dynamic_punch), tr(R.string.the_island_around_your_camera), Prefs.ISLAND_ENABLED, true)
-            choice(
-                it, tr(R.string.style), Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH,
-                listOf(Prefs.STYLE_PUNCH to tr(R.string.camera_punches), Prefs.STYLE_PILL to tr(R.string.pill)),
-            )
-            if (prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) {
-                nav(it, tr(R.string.pill_size_and_position), if (prefs.getBoolean(Prefs.PILL_ALWAYS, true)) tr(R.string.always_shown_dp_long, prefs.getInt(Prefs.PILL_WIDTH, 104)) else tr(R.string.only_when_something_is_on)) { open(::pillPage) }
-                switch(it, tr(R.string.apps_go_into_the_island), tr(R.string.leave_your_player_or_a_running), Prefs.ISLAND_POUR, true)
-                nav(it, tr(R.string.which_apps), tr(R.string.which_apps_about)) { open(::pourAppsPage) }
-                switch(it, tr(R.string.split_like_liquid), tr(R.string.split_summary_main), Prefs.ISLAND_SPLIT, true)
-            }
-        }
-        card(list) {
-            nav(it, tr(R.string.look), tr(R.string.colours_album_art_liquid_glass_refraction), Icons.PALETTE) { open(::lookPage) }
-            nav(it, tr(R.string.motion), tr(R.string.speed_bounciness, prefs.getInt(Prefs.ISLAND_SPEED, 50), prefs.getInt(Prefs.ISLAND_BOUNCE, 50)), Icons.MOTION) { open(::motionPage) }
-            nav(it, tr(R.string.live_events), eventsSummary(), Glyphs.BOLT) { open(::eventsPage) }
-            nav(it, tr(R.string.quick_actions), tr(R.string.double_tap, Actions.label(prefs.getString(Prefs.ACTION_DOUBLE_TAP, Actions.default(Prefs.ACTION_DOUBLE_TAP))!!)), Icons.TOUCH) { open(::actionsPage) }
-            nav(it, tr(R.string.torch), tr(R.string.its_own_button_the_fade_and), Glyphs.TORCH) { open(::torchPage) }
-            nav(it, tr(R.string.shake_actions), shakeLabel(), Icons.SHAKE) { open(::shakePage) }
-            nav(it, tr(R.string.status_icons), picturesLabel(), Glyphs.BATTERY) { open(::picturesPage) }
-            nav(it, tr(R.string.companion), if (prefs.getBoolean(Prefs.BUDDY_ON, false)) tr(R.string.on_your_screen) else tr(R.string.a_little_friend_anywhere_on_your), Glyphs.HEART) { open(::buddyPage) }
-            nav(it, tr(R.string.camera_punch), tr(R.string.three_cameras_calibrate_or_make_it), Icons.PUNCHES) { open(::punchPage) }
-        }
-        caption(list, tr(R.string.screen))
-        card(list) {
-            nav(it, tr(R.string.super_wallpaper), if (SuperWallpaperService.videoFile(this).exists()) tr(R.string.your_video_lock_to_home) else tr(R.string.a_live_wallpaper_from_your_own), Icons.IMAGE) { open(::superPage) }
-            nav(it, tr(R.string.parallax_wallpaper), if (Parallax.inUse(this)) tr(R.string.on) else tr(R.string.parallax_summary), Icons.LAYERS) { open(::parallaxPage) }
-            nav(it, tr(R.string.charge_animation), chargeLabel(), Symbols.BATTERY_CHARGING_FULL) { open(::chargePage) }
-            nav(it, tr(R.string.aod_title), if (prefs.getBoolean(Prefs.AOD_ENABLED, false)) tr(R.string.on) else tr(R.string.a_picture_of_yours_on_always), Glyphs.MOON) { open(::aodPage) }
-            nav(it, tr(R.string.standby), standbyLabel(), Glyphs.TIMER) { open(::standbyPage) }
-            nav(it, tr(R.string.unlock_animation), unlockLabel(), Icons.LOCK_OPEN) { open(::unlockPage) }
-        }
-        caption(list, tr(R.string.app))
-        card(list) {
-            nav(it, tr(R.string.permissions), tr(R.string.of_allowed, permissions().size - missing, permissions().size), Icons.SHIELD) { open(::permissionsPage) }
-            if (Lang.available().size > 1) languageRow(it)
-            nav(it, tr(R.string.whats_new), Changelog.ALL.first().title, Icons.INFO) { open(::changelogPage) }
-            nav(it, tr(R.string.credits), tr(R.string.the_people_behind_betterui_core), Glyphs.HEART) { open(::creditsPage) }
-            nav(it, tr(R.string.customize_app), AppTheme.STYLES.first { s -> s.first == AppTheme.style }.second + " · " + AppTheme.accent.name, Icons.BRUSH) { open(::customizePage) }
-        }
-        card(list) {
-            nav(it, tr(R.string.about_betterui_core), tr(R.string.version_open_source_gpl_3_0, runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""), Icons.INFO) {
-                openLink("https://github.com/noobleguy13-arch/BetterUi")
-            }
-            nav(it, tr(R.string.report_a_problem), tr(R.string.opens_a_bug_report_on_github), Icons.BUG) {
-                openLink("https://github.com/noobleguy13-arch/BetterUi/issues/new")
-            }
+        for (part in groups()) card(list) { c ->
+            for (g in part) nav(c, g.title, g.contents, g.icon, state = g.only?.state) { g.only?.open?.invoke() ?: open({ groupPage(g.title) }) }
         }
         followCard(list)
         return scroll(list)
     }
 
-    /** What's new. Seen once it has been opened, so it only comes up by itself after an update. */
+    /**
+     * A page inside a group. [contents] says what is on it; [state] is how it is set now, if that
+     * can be said in a word or two.
+     */
+    private class Item(val title: String, val contents: String, val icon: String, val state: String? = null, val open: () -> Unit)
+
+    /**
+     * An area: a row of the main page. Its small text names every page in it, so the two can't
+     * disagree. A feature with a single page is an area by itself ([only]) and opens at once.
+     */
+    private class Group(val title: String, val icon: String, val parts: List<Pair<String?, List<Item>>>, first: List<String> = emptyList(), val only: Item? = null) {
+        val contents = only?.contents ?: (first + parts.flatMap { it.second }.map { it.title }).joinToString(", ")
+    }
+
+    private fun area(i: Item) = Group(i.title, i.icon, emptyList(), only = i)
+
+    private fun page(title: Int, contents: Int, icon: String, state: String? = null, page: () -> View) =
+        Item(tr(title), tr(contents), icon, state) { open(page) }
+
+    /** Everything in the app, sorted: one list for each card of the main page. */
+    private fun groups(): List<List<Group>> {
+        val pill = pillStyle()
+        // The two that only work in the Pill style say so instead of On.
+        fun pillOnly(key: String) = if (pill) onOff(prefs.getBoolean(key, true)) else tr(R.string.pill_style_only)
+        val island = Group(
+            tr(R.string.island), Icons.PUNCHES,
+            listOf(
+                tr(R.string.how_it_looks) to listOfNotNull(
+                    if (pill) page(
+                        R.string.pill_size_and_position, R.string.in_pill, Icons.TUNE,
+                        if (prefs.getBoolean(Prefs.PILL_ALWAYS, true)) tr(R.string.always_shown_dp_long, prefs.getInt(Prefs.PILL_WIDTH, 104)) else tr(R.string.only_when_something_is_on), ::pillPage,
+                    ) else null,
+                    page(R.string.look, R.string.in_look, Icons.PALETTE, page = ::lookPage),
+                    page(R.string.motion, R.string.in_motion, Icons.MOTION, tr(R.string.speed_bounciness, prefs.getInt(Prefs.ISLAND_SPEED, 50), prefs.getInt(Prefs.ISLAND_BOUNCE, 50)), ::motionPage),
+                    page(R.string.camera_punch, R.string.in_camera_punch, Icons.PUNCHES, page = ::punchPage),
+                ),
+                tr(R.string.what_it_shows) to listOf(
+                    page(R.string.live_events, R.string.in_live_events, Glyphs.BOLT, eventsState(), ::eventsPage),
+                    page(R.string.apps_into_the_island, R.string.in_apps_into_the_island, Glyphs.DOWNLOAD, pillOnly(Prefs.ISLAND_POUR), ::pourPage),
+                    page(R.string.dots, R.string.in_dots, Icons.SPLIT, pillOnly(Prefs.ISLAND_SPLIT), ::dotsPage),
+                ),
+                tr(R.string.what_your_touch_does) to listOf(
+                    page(R.string.quick_actions, R.string.in_quick_actions, Icons.TOUCH, tr(R.string.double_tap, Actions.label(prefs.getString(Prefs.ACTION_DOUBLE_TAP, Actions.default(Prefs.ACTION_DOUBLE_TAP))!!)), ::actionsPage),
+                ),
+            ),
+            listOf(tr(R.string.style)),
+        )
+        val screen = Group(
+            tr(R.string.screen), Icons.IMAGE,
+            listOf(
+                null to listOf(
+                    page(R.string.aod_title, R.string.in_aod, Glyphs.MOON, onOff(prefs.getBoolean(Prefs.AOD_ENABLED, false)), ::aodPage),
+                    page(R.string.super_wallpaper, R.string.in_super_wallpaper, Icons.IMAGE, if (SuperWallpaperService.videoFile(this).exists()) tr(R.string.your_video_lock_to_home) else null, ::superPage),
+                    page(R.string.parallax_wallpaper, R.string.in_parallax, Icons.LAYERS, onOff(Parallax.inUse(this)), ::parallaxPage),
+                    page(R.string.standby, R.string.in_standby, Glyphs.TIMER, standbyLabel(), ::standbyPage),
+                ),
+            ),
+        )
+        val animations = Group(
+            tr(R.string.animations), Icons.MOTION,
+            listOf(
+                null to listOf(
+                    page(R.string.unlock_animation, R.string.in_unlock, Icons.LOCK_OPEN, unlockLabel(), ::unlockPage),
+                    page(R.string.charge_animation, R.string.in_charge, Symbols.BATTERY_CHARGING_FULL, chargeLabel(), ::chargePage),
+                ),
+            ),
+        )
+        val torch = area(page(R.string.torch, R.string.in_torch, Glyphs.TORCH, page = ::torchPage))
+        val shake = area(page(R.string.shake_actions, R.string.in_shake, Icons.SHAKE, shakeLabel(), ::shakePage))
+        val icons = area(page(R.string.status_icons, R.string.in_status_icons, Glyphs.BATTERY, picturesLabel(), ::picturesPage))
+        val companion = area(page(R.string.companion, R.string.in_companion, Glyphs.HEART, onOff(prefs.getBoolean(Prefs.BUDDY_ON, false)), ::buddyPage))
+        val app = Group(
+            tr(R.string.this_app), Icons.BRUSH,
+            listOf(
+                null to listOf(
+                    page(R.string.customize_app, R.string.in_customize, Icons.BRUSH, AppTheme.STYLES.first { s -> s.first == AppTheme.style }.second + " · " + AppTheme.accent.name, ::customizePage),
+                    page(R.string.permissions, R.string.in_permissions, Icons.SHIELD, tr(R.string.of_allowed, permissions().count { it.second }, permissions().size), ::permissionsPage),
+                ),
+            ),
+            if (Lang.available().size > 1) listOf(tr(R.string.language)) else emptyList(),
+        )
+        val help = Group(
+            tr(R.string.help_and_about), Icons.INFO,
+            listOf(
+                tr(R.string.help) to listOf(
+                    page(R.string.whats_new, R.string.in_whats_new, Icons.INFO, page = ::changelogPage),
+                    Item(tr(R.string.report_a_problem), tr(R.string.opens_a_bug_report_on_github), Icons.BUG) { openLink("https://github.com/noobleguy13-arch/BetterUi/issues/new") },
+                    page(R.string.diagnostic_log, R.string.in_diagnostic_log, Glyphs.EDIT, page = ::logPage),
+                ),
+                tr(R.string.about) to listOf(
+                    page(R.string.credits, R.string.the_people_behind_betterui_core, Glyphs.HEART, page = ::creditsPage),
+                    Item(tr(R.string.about_betterui_core), tr(R.string.version_open_source_gpl_3_0, runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""), Icons.INFO) { openLink("https://github.com/noobleguy13-arch/BetterUi") },
+                ),
+            ),
+        )
+        return listOf(listOf(island), listOf(screen, animations), listOf(torch, shake), listOf(icons, companion), listOf(app, help))
+    }
+
+    /** One group, opened: its pages, each with what is in it and how it is set. Read again each time it shows. */
+    private fun groupPage(title: String): View {
+        val g = groups().flatten().firstOrNull { it.title == title }
+        // Only after a language change, when the title it was opened by is gone.
+            ?: return mainPage()
+        val list = pageList()
+        titleBar(list, g.title)
+        if (title == tr(R.string.island)) {
+            previewCard(list)
+            card(list) {
+                switch(it, tr(R.string.dynamic_punch), tr(R.string.the_island_around_your_camera), Prefs.ISLAND_ENABLED, true)
+                choice(
+                    it, tr(R.string.style), Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH,
+                    listOf(Prefs.STYLE_PUNCH to tr(R.string.camera_punches), Prefs.STYLE_PILL to tr(R.string.pill)),
+                )
+            }
+        }
+        if (title == tr(R.string.this_app) && Lang.available().size > 1) card(list) { languageRow(it) }
+        for ((name, items) in g.parts) {
+            if (name != null) caption(list, name)
+            card(list) { c -> for (i in items) nav(c, i.title, i.contents, i.icon, state = i.state, onClick = i.open) }
+        }
+        return scroll(list)
+    }
+
+    private fun onOff(on: Boolean) = if (on) tr(R.string.on) else tr(R.string.off)
+
+    private fun pillStyle() = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
+
+    /** The log that bug reports need. It covers the whole app, not only Fullscreen AOD. */
+    private fun logPage(): View {
+        val list = pageList()
+        titleBar(list, tr(R.string.diagnostic_log))
+        card(list) {
+            button(it, tr(R.string.copy_diagnostic_log)) {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("BetterUi AOD log", AodLog.text(this).ifEmpty { tr(R.string.empty) }))
+                android.widget.Toast.makeText(this, tr(R.string.log_copied_paste_it_into_your), android.widget.Toast.LENGTH_SHORT).show()
+            }
+            button(it, tr(R.string.clear_log)) {
+                AodLog.clear(this)
+                android.widget.Toast.makeText(this, tr(R.string.log_cleared), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        tip(list, tr(R.string.diagnostic_log_about))
+        return scroll(list)
+    }
+
+    /** What's new in this version, and only that. Seen once it has been opened, so it comes up by itself once. */
     private fun changelogPage(): View {
         prefs.edit().putInt(Prefs.CHANGELOG_SEEN, Changelog.LATEST).apply()
         val list = pageList()
         titleBar(list, tr(R.string.whats_new))
-        for (e in Changelog.ALL) {
-            tip(list, e.title)
-            for ((name, items) in listOf(tr(R.string.new_label) to e.added, tr(R.string.better) to e.better, tr(R.string.fixed) to e.fixed)) {
-                if (items.isEmpty()) continue
-                caption(list, name)
-                card(list) { c ->
-                    for (t in items) {
-                        c.addView(text(t, 15.5f, 400, Color.WHITE).apply { setPadding(px(22f), px(13f), px(22f), px(13f)) })
-                    }
-                }
-            }
-        }
+        caption(list, Changelog.ALL.first().title)
+        updateNotes(list, Changelog.ALL.first())
         card(list) { button(it, tr(R.string.continue_label)) { onBackPressed() } }
+        card(list) {
+            nav(it, tr(R.string.earlier_updates), Changelog.ALL.drop(1).take(3).joinToString(", ") { u -> u.title }, Glyphs.REWIND) { open(::earlierPage) }
+        }
         followCard(list)
         return scroll(list)
+    }
+
+    /** The updates before this one, each with its pictures and what it brought in small text. */
+    private fun earlierPage(): View {
+        val list = pageList()
+        titleBar(list, tr(R.string.earlier_updates))
+        card(list) {
+            for (u in Changelog.ALL.drop(1)) {
+                val names = u.notes.map { n -> tr(n.title) }
+                val more = names.size - 5
+                val text = names.take(5).joinToString(", ") + if (more > 0) " " + tr(R.string.and_more, more) else ""
+                val row = rowBox { open({ updatePage(u) }) }
+                row.setPadding(px(14f), px(12f), px(14f), px(12f))
+                row.addView(FeatureShot(this, u.notes.map { n -> n.shot }, 54f), LinearLayout.LayoutParams(px(98f), -2).apply { rightMargin = px(14f) })
+                row.addView(titles(u.title, text), LinearLayout.LayoutParams(0, -2, 1f))
+                it.addView(row)
+            }
+        }
+        return scroll(list)
+    }
+
+    private fun updatePage(u: Changelog.Update): View {
+        val list = pageList()
+        titleBar(list, u.title)
+        updateNotes(list, u)
+        return scroll(list)
+    }
+
+    /** A card for each note: a moving picture of it, what it is, and a tap away its setting. */
+    private fun updateNotes(list: LinearLayout, u: Changelog.Update) {
+        tip(list, tr(R.string.tap_one_to_open_it))
+        for (n in u.notes) {
+            val c = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = AppTheme.card(dp)
+                setPadding(px(10f), px(10f), px(10f), px(16f))
+                isClickable = true
+                foreground = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x22FFFFFF), null,
+                    GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = AppTheme.radius * dp },
+                )
+                setOnClickListener { goTo(n.dest) }
+                pressIn(this)
+            }
+            c.addView(FeatureShot(this, n.shot), LinearLayout.LayoutParams(-1, -2))
+            val new = n.kind == Changelog.Kind.NEW
+            c.addView(text(tr(n.kind.label), 12f, 600, Color.WHITE).apply {
+                setPadding(px(10f), px(3f), px(10f), px(3f))
+                background = GradientDrawable().apply {
+                    setColor(if (new) AppTheme.accent.color else 0x26FFFFFF)
+                    cornerRadius = 20 * dp
+                }
+            }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(px(12f), px(14f), 0, 0) })
+            c.addView(text(tr(n.title), 18f, 600, Color.WHITE).apply { setPadding(px(12f), px(8f), px(12f), 0) })
+            c.addView(text(tr(n.text), 14f, 400, 0xA6FFFFFF.toInt()).apply { setPadding(px(12f), px(4f), px(12f), 0) })
+            c.addView(text(tr(R.string.open_page, tr(n.dest.title)), 14f, 500, OneUi.SUMMARY).apply { setPadding(px(12f), px(10f), px(12f), 0) })
+            list.addView(c, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
+        }
+    }
+
+    private fun goTo(d: Changelog.Dest) = when (d) {
+        Changelog.Dest.HOME -> goHome()
+        Changelog.Dest.EARLIER -> open(::earlierPage)
+        Changelog.Dest.LOG -> open(::logPage)
+        Changelog.Dest.LOOK -> open(::lookPage)
+        Changelog.Dest.MOTION -> open(::motionPage)
+        Changelog.Dest.PUNCH -> open(::punchPage)
+        Changelog.Dest.EVENTS -> open(::eventsPage)
+        Changelog.Dest.POUR -> open(::pourPage)
+        Changelog.Dest.POUR_APPS -> open(::pourAppsPage)
+        Changelog.Dest.DOTS -> open(::dotsPage)
+        Changelog.Dest.PARALLAX -> open(::parallaxPage)
+        Changelog.Dest.CHARGE -> open(::chargePage)
+        Changelog.Dest.AOD -> open(::aodPage)
+        Changelog.Dest.STANDBY -> open(::standbyPage)
+        Changelog.Dest.STATUS -> open(::picturesPage)
+        Changelog.Dest.BUDDY -> open(::buddyPage)
+        Changelog.Dest.TORCH -> open(::torchPage)
+        Changelog.Dest.SHAKE -> open(::shakePage)
+        Changelog.Dest.CUSTOMIZE -> open(::customizePage)
+        Changelog.Dest.CREDITS -> open(::creditsPage)
+    }
+
+    /** A moving picture of what a page is about, at its top. */
+    private fun shotCard(list: LinearLayout, shot: Shot) {
+        list.addView(FeatureShot(this, shot), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
     }
 
     /** Where to find SuleTech, at the bottom of the main page, What's new and Credits. */
@@ -419,6 +616,7 @@ class SetupActivity : Activity() {
     private fun unlockPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.unlock_animation))
+        shotCard(list, Shot.UNLOCK)
         val k = prefs.getString(Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE) ?: Prefs.UNLOCK_NONE
         card(list) {
             choice(it, tr(R.string.effect), Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE, unlockEffects)
@@ -592,6 +790,7 @@ class SetupActivity : Activity() {
                 prefs.edit().putBoolean(Prefs.WELCOME_DONE, true).putInt(Prefs.CHANGELOG_SEEN, Changelog.LATEST).apply()
                 vibe(2)
                 stack.clear()
+                places.clear()
                 open(::mainPage)
             }
         }
@@ -733,6 +932,7 @@ class SetupActivity : Activity() {
     private fun aodPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.aod_title))
+        shotCard(list, Shot.AOD)
         val has = AodOverlay.mediaFile(this).exists()
         card(list) {
             button(it, if (has) tr(R.string.change_picture) else tr(R.string.choose_picture)) {
@@ -772,18 +972,6 @@ class SetupActivity : Activity() {
                 show(::aodPage, 0)
             }
         }
-        caption(list, tr(R.string.diagnostics_beta))
-        card(list) {
-            button(it, tr(R.string.copy_diagnostic_log)) {
-                val cm = getSystemService(android.content.ClipboardManager::class.java)
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("BetterUi AOD log", AodLog.text(this).ifEmpty { tr(R.string.empty) }))
-                android.widget.Toast.makeText(this, tr(R.string.log_copied_paste_it_into_your), android.widget.Toast.LENGTH_SHORT).show()
-            }
-            button(it, tr(R.string.clear_log)) {
-                AodLog.clear(this)
-                android.widget.Toast.makeText(this, tr(R.string.log_cleared), android.widget.Toast.LENGTH_SHORT).show()
-            }
-        }
         tip(
             list,
             tr(R.string.if_the_picture_ever_stays_on),
@@ -794,7 +982,7 @@ class SetupActivity : Activity() {
     private fun picturesLabel(): String {
         val on = StatusSlot.entries.filter { prefs.getBoolean(it.on, false) && StatusOverlay.file(this, it).exists() }
         return when (on.size) {
-            0 -> tr(R.string.your_own_pictures_over_battery_wi)
+            0 -> tr(R.string.off)
             1 -> if (on[0].isOther) tr(R.string.your_picture_over_one_icon) else tr(R.string.your_picture_over, on[0].title.replaceFirstChar { c -> if (on[0] == StatusSlot.WIFI) c else c.lowercaseChar() })
             else -> Lang.plural(R.plurals.pictures_of_yours, on.size)
         }
@@ -804,6 +992,7 @@ class SetupActivity : Activity() {
     private fun picturesPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.status_icons))
+        shotCard(list, Shot.STATUS)
         fun has(s: StatusSlot) = StatusOverlay.file(this, s).exists()
         card(list) {
             for (s in StatusSlot.entries.filter { s -> !s.isOther || has(s) }) {
@@ -985,7 +1174,7 @@ class SetupActivity : Activity() {
     }
 
     private fun standbyLabel() = when {
-        !prefs.getBoolean(Prefs.STANDBY_ON, false) -> tr(R.string.a_clock_with_a_calendar_or)
+        !prefs.getBoolean(Prefs.STANDBY_ON, false) -> tr(R.string.off)
         else -> standbyWhen.first { it.first == (prefs.getString(Prefs.STANDBY_WHEN, null) ?: Prefs.STANDBY_WHEN_DEFAULT) }.second
     }
 
@@ -1132,7 +1321,7 @@ class SetupActivity : Activity() {
     }
 
     private fun chargeLabel(): String {
-        if (!prefs.getBoolean(Prefs.CHARGE_ON, false)) return tr(R.string.charge_summary)
+        if (!prefs.getBoolean(Prefs.CHARGE_ON, false)) return tr(R.string.off)
         val s = prefs.getString(Prefs.CHARGE_STYLE, Prefs.CHARGE_LIQUID)
         return chargeStyles().let { all -> all.firstOrNull { it.first == s } ?: all.first() }.second
     }
@@ -1182,6 +1371,8 @@ class SetupActivity : Activity() {
         val list = pageList()
         titleBar(list, tr(R.string.parallax_wallpaper))
         val has = Parallax.picture(this).exists()
+        // With a picture picked, the page shows that one instead.
+        if (!has) shotCard(list, Shot.PARALLAX)
         card(list) {
             if (has) it.addView(ParallaxPreview(this), LinearLayout.LayoutParams(-1, -2))
             if (parallaxBusy) {
@@ -1267,6 +1458,7 @@ class SetupActivity : Activity() {
     private fun superPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.super_wallpaper))
+        shotCard(list, Shot.SUPER)
         val has = SuperWallpaperService.videoFile(this).exists()
         card(list) {
             button(it, if (has) tr(R.string.change_video) else tr(R.string.choose_video)) {
@@ -1556,14 +1748,32 @@ class SetupActivity : Activity() {
             slider(it, tr(R.string.speed), Prefs.ISLAND_SPEED, 50, 0, 100, "", tr(R.string.slow), tr(R.string.fast))
             slider(it, tr(R.string.bounciness), Prefs.ISLAND_BOUNCE, 50, 0, 100, "", tr(R.string.calm), tr(R.string.jelly))
         }
-        caption(list, tr(R.string.apps))
+        card(list) {
+            slider(it, tr(R.string.close_the_record_after), Prefs.AUTO_CLOSE, 12, 4, 30, tr(R.string.unit_s))
+        }
+        return scroll(list)
+    }
+
+    /** Leaving an app sends it into the pill: whether, and which apps. */
+    private fun pourPage(): View {
+        val list = pageList()
+        titleBar(list, tr(R.string.apps_into_the_island))
+        shotCard(list, Shot.POUR)
         card(list) {
             switch(it, tr(R.string.apps_go_into_the_island), tr(R.string.leave_your_player_or_a_running), Prefs.ISLAND_POUR, true)
             nav(it, tr(R.string.which_apps), tr(R.string.which_apps_about)) { open(::pourAppsPage) }
         }
         tip(list, tr(R.string.for_this_it_keeps_a_picture))
-        caption(list, tr(R.string.dots))
-        val pill = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
+        if (!pillStyle()) tip(list, tr(R.string.these_work_in_the_pill_style))
+        return scroll(list)
+    }
+
+    /** Everything else that is going on, as dots beside the pill. */
+    private fun dotsPage(): View {
+        val list = pageList()
+        titleBar(list, tr(R.string.dots))
+        shotCard(list, Shot.DOTS)
+        val pill = pillStyle()
         card(list) {
             switch(it, tr(R.string.split_like_liquid), tr(R.string.with_more_than_one_thing_going), Prefs.ISLAND_SPLIT, true)
             switch(it, tr(R.string.a_dot_for_everything), tr(R.string.torch_charging_screen_recording_new_notifications), Prefs.ISLAND_DOT_ALL, true)
@@ -1578,28 +1788,34 @@ class SetupActivity : Activity() {
             }
         }
         tip(list, if (pill) tr(R.string.tap_a_dot_to_bring_it) else tr(R.string.these_work_in_the_pill_style))
-        card(list) {
-            slider(it, tr(R.string.close_the_record_after), Prefs.AUTO_CLOSE, 12, 4, 30, tr(R.string.unit_s))
-        }
         return scroll(list)
     }
 
     private fun eventsPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.live_events))
+        shotCard(list, Shot.EVENTS)
+        caption(list, tr(R.string.ev_media))
         card(list) {
             switch(it, tr(R.string.music), tr(R.string.punches_or_pill_while_something_plays), Prefs.EV_MUSIC, true)
+            switch(it, tr(R.string.volume), tr(R.string.a_level_bar_while_media_plays), Prefs.EV_VOLUME, true)
+        }
+        caption(list, tr(R.string.ev_messages))
+        card(list) {
             switch(it, tr(R.string.notifications), tr(R.string.pops_open_with_the_apps_icon), Prefs.EV_NOTIFICATIONS, true)
+            slider(it, tr(R.string.keep_notifications_open_for), Prefs.EV_DURATION, 4, 2, 8, tr(R.string.unit_s))
             switch(it, tr(R.string.calls), tr(R.string.answer_or_decline_from_the_island), Prefs.EV_CALLS, true)
+        }
+        caption(list, tr(R.string.ev_running))
+        card(list) {
             switch(it, tr(R.string.timers_and_stopwatches), tr(R.string.time_left_right_next_to_the), Prefs.EV_TIMERS, true)
             switch(it, tr(R.string.navigation), tr(R.string.next_turn_from_maps_and_other), Prefs.EV_NAVIGATION, true)
-            switch(it, tr(R.string.charging), tr(R.string.battery_level_when_you_plug_in), Prefs.EV_CHARGING, true)
-            switch(it, tr(R.string.volume), tr(R.string.a_level_bar_while_media_plays), Prefs.EV_VOLUME, true)
             switch(it, tr(R.string.live_updates_and_progress), tr(R.string.downloads_uploads_and_other_progress_from), Prefs.EV_PROGRESS, true)
-            nav(it, tr(R.string.system_events), tr(R.string.unlock_battery_wi_fi_bluetooth_sound)) { open(::systemEventsPage) }
         }
+        caption(list, tr(R.string.ev_phone))
         card(list) {
-            slider(it, tr(R.string.keep_notifications_open_for), Prefs.EV_DURATION, 4, 2, 8, tr(R.string.unit_s))
+            switch(it, tr(R.string.charging), tr(R.string.battery_level_when_you_plug_in), Prefs.EV_CHARGING, true)
+            nav(it, tr(R.string.system_events), tr(R.string.unlock_battery_wi_fi_bluetooth_sound)) { open(::systemEventsPage) }
         }
         tip(list, tr(R.string.tap_the_small_pill_to_open))
         return scroll(list)
@@ -1608,13 +1824,14 @@ class SetupActivity : Activity() {
     private fun torchPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.torch))
+        shotCard(list, Shot.TORCH)
         card(list) {
             nav(
                 it, tr(R.string.use_betteruis_own_torch_button),
                 if (Build.VERSION.SDK_INT >= 33) tr(R.string.in_your_control_panel_quick_settings)
                 else tr(R.string.in_your_control_panel_quick_settings_2),
             ) { addTorchTile() }
-            nav(it, tr(R.string.shake_actions), shakeLabel()) { open(::shakePage) }
+            nav(it, tr(R.string.shake_actions), tr(R.string.in_shake), state = shakeLabel()) { open(::shakePage) }
         }
         card(list) {
             switch(it, tr(R.string.torch_card), tr(R.string.opens_with_the_beam_when_the), Prefs.EV_FLASHLIGHT, true)
@@ -1632,7 +1849,7 @@ class SetupActivity : Activity() {
         return listOfNotNull(
             if (prefs.getBoolean(Prefs.SHAKE_TORCH, false)) tr(R.string.chop, action(Prefs.SHAKE_CHOP_ACTION)) else null,
             if (prefs.getBoolean(Prefs.SHAKE_FLICK, false)) tr(R.string.flick, action(Prefs.SHAKE_FLICK_ACTION)) else null,
-        ).joinToString(" · ").ifEmpty { tr(R.string.chop_or_flick_your_phone_for) }
+        ).joinToString(" · ").ifEmpty { tr(R.string.off) }
     }
 
     private fun shakePage(): View {
@@ -1719,6 +1936,7 @@ class SetupActivity : Activity() {
     private fun actionsPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.quick_actions))
+        shotCard(list, Shot.TOUCH)
         card(list) {
             action(it, tr(R.string.tap), Prefs.ACTION_TAP)
             action(it, tr(R.string.double_tap_2), Prefs.ACTION_DOUBLE_TAP)
@@ -1733,6 +1951,7 @@ class SetupActivity : Activity() {
         buildingPunchPage = true
         val list = pageList()
         titleBar(list, tr(R.string.camera_punch))
+        shotCard(list, Shot.PUNCHES)
         caption(list, tr(R.string.camera_position))
         card(list) {
             val hole = windowManager.currentWindowMetrics.let { m -> m.windowInsets.displayCutout?.boundingRectTop?.takeIf { r -> !r.isEmpty }?.let { r -> IslandView.cornerOf(r.exactCenterX(), m.bounds.width()) } }
@@ -1848,12 +2067,14 @@ class SetupActivity : Activity() {
         else -> RUNNING
     }
 
-    private fun eventsSummary(): String {
-        val names = listOf(
-            Prefs.EV_MUSIC to tr(R.string.music), Prefs.EV_NOTIFICATIONS to tr(R.string.notifications), Prefs.EV_CALLS to tr(R.string.calls),
-            Prefs.EV_TIMERS to tr(R.string.timers), Prefs.EV_NAVIGATION to tr(R.string.navigation), Prefs.EV_CHARGING to tr(R.string.charging),
-        ).filter { prefs.getBoolean(it.first, true) }.map { it.second }
-        return if (names.isEmpty()) tr(R.string.off) else names.joinToString(", ")
+    /** How many of the switches on the Live events page are on. */
+    private fun eventsState(): String {
+        val keys = listOf(
+            Prefs.EV_MUSIC, Prefs.EV_VOLUME, Prefs.EV_NOTIFICATIONS, Prefs.EV_CALLS,
+            Prefs.EV_TIMERS, Prefs.EV_NAVIGATION, Prefs.EV_PROGRESS, Prefs.EV_CHARGING,
+        )
+        val on = keys.count { prefs.getBoolean(it, true) }
+        return if (on == 0) tr(R.string.off) else tr(R.string.of_on, on, keys.size)
     }
 
     private fun isListenerEnabled(): Boolean {
@@ -1895,10 +2116,14 @@ class SetupActivity : Activity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(8f), px(18f), px(8f), px(22f))
+            setPadding(px(2f), px(14f), px(8f), px(18f))
         }
         bar.addView(text("‹", 34f, 300, Color.WHITE).apply {
-            setPadding(px(8f), 0, px(18f), px(4f))
+            gravity = Gravity.CENTER
+            minWidth = px(48f)
+            minHeight = px(48f)
+            setPadding(0, 0, px(6f), px(4f))
+            contentDescription = tr(R.string.back)
             setOnClickListener { onBackPressed() }
         })
         bar.addView(text(title, 24f, 700, Color.WHITE))
@@ -1962,8 +2187,11 @@ class SetupActivity : Activity() {
         v.setOnTouchListener(PressSpring())
     }
 
-    /** [value]: the second line is the current setting, so it gets the accent; explanations stay grey. */
-    private fun titles(title: String, summary: String?, value: Boolean = false): LinearLayout = LinearLayout(this).apply {
+    /**
+     * [value]: the second line is the current setting, so it gets the accent; explanations stay
+     * grey. [state]: the current setting on a line of its own, under an explanation.
+     */
+    private fun titles(title: String, summary: String?, value: Boolean = false, state: String? = null): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         addView(text(title, 17f, 500, Color.WHITE))
         if (!summary.isNullOrEmpty()) {
@@ -1974,12 +2202,13 @@ class SetupActivity : Activity() {
                 ellipsize = TextUtils.TruncateAt.END
             })
         }
+        if (state != null) addView(text(state, 14f, 500, OneUi.SUMMARY).apply { setPadding(0, px(3f), 0, 0) })
     }
 
-    private fun nav(card: LinearLayout, title: String, summary: String?, icon: String? = null, value: Boolean = false, onClick: () -> Unit) {
+    private fun nav(card: LinearLayout, title: String, summary: String?, icon: String? = null, value: Boolean = false, state: String? = null, onClick: () -> Unit) {
         val row = rowBox(onClick)
         if (icon != null) row.addView(IconTile(this, icon), LinearLayout.LayoutParams(px(36f), px(36f)).apply { rightMargin = px(16f) })
-        row.addView(titles(title, summary, value), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(titles(title, summary, value, state), LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(row)
     }
 

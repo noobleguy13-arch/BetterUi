@@ -136,6 +136,20 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             field = v
             retarget()
         }
+
+    /**
+     * The flashlight card is open where the pill is. The two are windows of their own, so the pill
+     * would stick out from behind the card: it folds into the camera instead, and what it showed
+     * comes back when the card is gone.
+     */
+    var covered = false
+        set(v) {
+            if (field == v) return
+            field = v
+            // Came in while the card was folding away: it opens as it would have.
+            if (!v && flash?.kind?.let { it != IslandEvent.Kind.SYSTEM } == true) expanded = true
+            retarget()
+        }
     /** Resting pill length (px), height scale, and nudge from the camera (px). */
     var restW = 0f
     var heightScale = 1f
@@ -567,11 +581,13 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         else -> (a as Content.Event).e.key == (b as Content.Event).e.key
     }
 
+    private val resting get() = restPill && !covered
+
     fun retarget(byFinger: Boolean = false) {
         val going = ongoing()
-        val c = flash?.let { Content.Event(it) } ?: going.firstOrNull()
+        val c = if (covered) null else flash?.let { Content.Event(it) } ?: going.firstOrNull()
         // A card or a pop-up is one body: the dots go back into it and return afterwards.
-        wants = if (splitOn && flash == null && !expanded) going.drop(1).take(dotRoom) else emptyList()
+        wants = if (splitOn && !covered && flash == null && !expanded) going.drop(1).take(dotRoom) else emptyList()
         if (c != shown && sameContent(c, shown)) {
             shown = c
         } else if (c != shown) {
@@ -596,8 +612,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         }
         if (c == null) {
             expanded = false
-            w.target = if (restPill) restWidth else pr * 2f
-            h.target = if (restPill) compactH else pr * 2f
+            w.target = if (resting) restWidth else pr * 2f
+            h.target = if (resting) compactH else pr * 2f
             fade.target = 0f
         } else {
             w.target = if (expanded) expandedW else if (isGlance(c)) glanceW else compactW
@@ -613,8 +629,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         if (w.value == 0f) {
             w.snapTo(pr * 2f)
             h.snapTo(pr * 2f)
-            w.target = if (c == null) (if (restPill) restWidth else pr * 2f) else if (expanded) expandedW else if (isGlance(c)) glanceW else compactW
-            h.target = if (c == null) (if (restPill) compactH else pr * 2f) else if (expanded) expandedH(c) else if (isGlance(c)) glanceH else compactH
+            w.target = if (c == null) (if (resting) restWidth else pr * 2f) else if (expanded) expandedW else if (isGlance(c)) glanceW else compactW
+            h.target = if (c == null) (if (resting) compactH else pr * 2f) else if (expanded) expandedH(c) else if (isGlance(c)) glanceH else compactH
         }
         host.onTargetsChanged?.invoke()
         host.kick()
