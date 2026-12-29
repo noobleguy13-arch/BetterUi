@@ -6,6 +6,7 @@ package app.betterui.island
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -41,6 +42,11 @@ class ChargeScene(private val density: Float) {
     var level = 0.5f
     var showPercent = true
 
+    /** How long the chosen style takes. */
+    val seconds get() = if (style == Prefs.CHARGE_HEAVEN) ChargeHeaven.SECONDS else SECONDS
+
+    private val heaven by lazy { ChargeHeaven(density) }
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -60,13 +66,14 @@ class ChargeScene(private val density: Float) {
     /** One frame, [t] seconds in. */
     fun draw(canvas: Canvas, w: Float, h: Float, t: Float) {
         if (w <= 0f || h <= 0f) return
-        val env = envelope(t)
+        val env = envelope(t, seconds)
         if (env <= 0f) return
         prepare(w, h)
         // The level climbs to where it is, quickly and then slower.
         val rise = 1f - (1f - (t / RISE).coerceIn(0f, 1f)).let { it * it * it }
         canvas.drawColor(alpha(Color.BLACK, 0.62f * env))
         when (style) {
+            Prefs.CHARGE_HEAVEN -> heaven.draw(canvas, w, h, t, env, color, showPercent)
             Prefs.CHARGE_ENERGY -> energy(canvas, w, h, t, env, rise)
             Prefs.CHARGE_EDGE -> edge(canvas, w, h, env, rise)
             else -> liquid(canvas, w, h, t, env, rise)
@@ -228,11 +235,16 @@ class ChargeScene(private val density: Float) {
             0xFFFF5C8A.toInt(), 0xFFFFA62B.toInt(), 0xFFE8EBF0.toInt(),
         )
 
+        /** Where the colour of [style] is kept, and the colours to choose from (the first is the default). */
+        fun colorKey(style: String?) = if (style == Prefs.CHARGE_HEAVEN) Prefs.CHARGE_HEAVEN_COLOR else Prefs.CHARGE_COLOR
+        fun colors(style: String?) = if (style == Prefs.CHARGE_HEAVEN) ChargeHeaven.COLORS else COLORS
+        fun color(prefs: SharedPreferences, style: String?) = prefs.getInt(colorKey(style), colors(style)[0])
+
         /** A fixed 0..1 for spark [i]; [n] picks which of its traits. */
         private fun chance(i: Int, n: Int): Float = abs(sin(i * 12.9898f + n * 78.233f) * 43758.547f) % 1f
 
         /** 0..1: how much of the animation shows [t] seconds in. */
-        fun envelope(t: Float): Float = minOf(t / IN, (SECONDS - t) / OUT, 1f).coerceAtLeast(0f)
+        fun envelope(t: Float, seconds: Float = SECONDS): Float = minOf(t / IN, (seconds - t) / OUT, 1f).coerceAtLeast(0f)
     }
 }
 
@@ -270,7 +282,7 @@ class ChargePreview(context: Context) : View(context), Choreographer.FrameCallba
     override fun doFrame(now: Long) {
         if (!running) return
         if (from == 0L) from = now
-        clock = ((now - from) / 1e9f) % (ChargeScene.SECONDS + 0.4f)
+        clock = ((now - from) / 1e9f) % (scene.seconds + 0.4f)
         invalidate()
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -286,7 +298,7 @@ class ChargePreview(context: Context) : View(context), Choreographer.FrameCallba
         canvas.clipPath(clip)
         canvas.drawRect(0f, 0f, w, h, back)
         scene.style = prefs.getString(Prefs.CHARGE_STYLE, Prefs.CHARGE_LIQUID) ?: Prefs.CHARGE_LIQUID
-        scene.color = prefs.getInt(Prefs.CHARGE_COLOR, ChargeScene.COLORS[0])
+        scene.color = ChargeScene.color(prefs, scene.style)
         scene.showPercent = prefs.getBoolean(Prefs.CHARGE_PERCENT, true)
         scene.level = level
         scene.draw(canvas, w, h, clock)
