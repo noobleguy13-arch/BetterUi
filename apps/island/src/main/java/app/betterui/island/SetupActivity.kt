@@ -329,7 +329,7 @@ class SetupActivity : Activity() {
             }
         }
         for (part in groups()) card(list) { c ->
-            for (g in part) nav(c, g.title, g.contents, g.icon) { open({ groupPage(g.title) }) }
+            for (g in part) nav(c, g.title, g.contents, g.icon, state = g.only?.state) { g.only?.open?.invoke() ?: open({ groupPage(g.title) }) }
         }
         followCard(list)
         return scroll(list)
@@ -341,10 +341,15 @@ class SetupActivity : Activity() {
      */
     private class Item(val title: String, val contents: String, val icon: String, val state: String? = null, val open: () -> Unit)
 
-    /** A row of the main page. Its small text names every page in it, so the two can't disagree. */
-    private class Group(val title: String, val icon: String, val parts: List<Pair<String?, List<Item>>>, first: List<String> = emptyList()) {
-        val contents = (first + parts.flatMap { it.second }.map { it.title }).joinToString(", ")
+    /**
+     * An area: a row of the main page. Its small text names every page in it, so the two can't
+     * disagree. A feature with a single page is an area by itself ([only]) and opens at once.
+     */
+    private class Group(val title: String, val icon: String, val parts: List<Pair<String?, List<Item>>>, first: List<String> = emptyList(), val only: Item? = null) {
+        val contents = only?.contents ?: (first + parts.flatMap { it.second }.map { it.title }).joinToString(", ")
     }
+
+    private fun area(i: Item) = Group(i.title, i.icon, emptyList(), only = i)
 
     private fun page(title: Int, contents: Int, icon: String, state: String? = null, page: () -> View) =
         Item(tr(title), tr(contents), icon, state) { open(page) }
@@ -377,46 +382,30 @@ class SetupActivity : Activity() {
             ),
             listOf(tr(R.string.style)),
         )
-        val wallpapers = Group(
-            tr(R.string.wallpapers_and_animations), Icons.IMAGE,
+        val screen = Group(
+            tr(R.string.screen), Icons.IMAGE,
             listOf(
-                tr(R.string.wallpapers) to listOf(
+                null to listOf(
+                    page(R.string.aod_title, R.string.in_aod, Glyphs.MOON, onOff(prefs.getBoolean(Prefs.AOD_ENABLED, false)), ::aodPage),
                     page(R.string.super_wallpaper, R.string.in_super_wallpaper, Icons.IMAGE, if (SuperWallpaperService.videoFile(this).exists()) tr(R.string.your_video_lock_to_home) else null, ::superPage),
                     page(R.string.parallax_wallpaper, R.string.in_parallax, Icons.LAYERS, onOff(Parallax.inUse(this)), ::parallaxPage),
+                    page(R.string.standby, R.string.in_standby, Glyphs.TIMER, standbyLabel(), ::standbyPage),
                 ),
-                tr(R.string.animations) to listOf(
+            ),
+        )
+        val animations = Group(
+            tr(R.string.animations), Icons.MOTION,
+            listOf(
+                null to listOf(
                     page(R.string.unlock_animation, R.string.in_unlock, Icons.LOCK_OPEN, unlockLabel(), ::unlockPage),
                     page(R.string.charge_animation, R.string.in_charge, Symbols.BATTERY_CHARGING_FULL, chargeLabel(), ::chargePage),
                 ),
             ),
         )
-        val alwaysOn = Group(
-            tr(R.string.always_on_and_standby), Glyphs.MOON,
-            listOf(
-                null to listOf(
-                    page(R.string.aod_title, R.string.in_aod, Glyphs.MOON, onOff(prefs.getBoolean(Prefs.AOD_ENABLED, false)), ::aodPage),
-                    page(R.string.standby, R.string.in_standby, Glyphs.TIMER, standbyLabel(), ::standbyPage),
-                ),
-            ),
-        )
-        val pictures = Group(
-            tr(R.string.status_bar_and_companion), Glyphs.HEART,
-            listOf(
-                null to listOf(
-                    page(R.string.status_icons, R.string.in_status_icons, Glyphs.BATTERY, picturesLabel(), ::picturesPage),
-                    page(R.string.companion, R.string.in_companion, Glyphs.HEART, onOff(prefs.getBoolean(Prefs.BUDDY_ON, false)), ::buddyPage),
-                ),
-            ),
-        )
-        val torch = Group(
-            tr(R.string.torch_and_shake), Glyphs.TORCH,
-            listOf(
-                null to listOf(
-                    page(R.string.torch, R.string.in_torch, Glyphs.TORCH, page = ::torchPage),
-                    page(R.string.shake_actions, R.string.in_shake, Icons.SHAKE, shakeLabel(), ::shakePage),
-                ),
-            ),
-        )
+        val torch = area(page(R.string.torch, R.string.in_torch, Glyphs.TORCH, page = ::torchPage))
+        val shake = area(page(R.string.shake_actions, R.string.in_shake, Icons.SHAKE, shakeLabel(), ::shakePage))
+        val icons = area(page(R.string.status_icons, R.string.in_status_icons, Glyphs.BATTERY, picturesLabel(), ::picturesPage))
+        val companion = area(page(R.string.companion, R.string.in_companion, Glyphs.HEART, onOff(prefs.getBoolean(Prefs.BUDDY_ON, false)), ::buddyPage))
         val app = Group(
             tr(R.string.this_app), Icons.BRUSH,
             listOf(
@@ -441,7 +430,7 @@ class SetupActivity : Activity() {
                 ),
             ),
         )
-        return listOf(listOf(island), listOf(wallpapers, alwaysOn, pictures, torch), listOf(app, help))
+        return listOf(listOf(island), listOf(screen, animations), listOf(torch, shake), listOf(icons, companion), listOf(app, help))
     }
 
     /** One group, opened: its pages, each with what is in it and how it is set. Read again each time it shows. */

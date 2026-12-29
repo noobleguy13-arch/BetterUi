@@ -1,6 +1,11 @@
 # BetterUI Core changelog
 
-The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds 7 to 28 came between 1.1.0 and 1.2.0; the number is the build's `versionCode`.
+The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds 7 to 28 came between 1.1.0 and 1.2.0, and those from 31 on after it; the number is the build's `versionCode`.
+
+## Test build 33
+
+**Better**
+- An area for each feature: Screen has the AOD, wallpapers and Standby. Animations has unlock and charging. Torch, Shake actions, Status icons and Companion each have an area of their own, and open with one tap less.
 
 ## 1.2.0 Beta
 

@@ -758,16 +758,12 @@
     <string name="cl_hang_up">Hanging up from the island works harder: if the phone app ignores the button, the island ends the call the way a headset button does (Android 12 and newer). With three or more buttons, ending the call is always one of the two shown.</string>
 
     <!-- The groups on the main page. The small text under a group lists the titles of its pages. -->
-    <string name="wallpapers_and_animations">Wallpapers and animations</string>
-    <string name="always_on_and_standby">Always On and standby</string>
-    <string name="status_bar_and_companion">Status bar and companion</string>
-    <string name="torch_and_shake">Torch and shake</string>
+    <string name="screen">Screen</string>
     <string name="this_app">This app</string>
     <string name="help_and_about">Help and about</string>
     <string name="how_it_looks">How it looks</string>
     <string name="what_it_shows">What it shows</string>
     <string name="what_your_touch_does">What your touch does</string>
-    <string name="wallpapers">Wallpapers</string>
     <string name="animations">Animations</string>
     <string name="help">Help</string>
     <string name="about">About</string>
@@ -812,6 +808,8 @@
     <string name="home_page">Main page</string>
     <string name="earlier_updates">Earlier updates</string>
     <string name="and_more">and %1$s more</string>
+    <string name="t_areas">An area for each feature</string>
+    <string name="cl_areas">Screen has the AOD, wallpapers and Standby. Animations has unlock and charging. Torch, Shake actions, Status icons and Companion each have an area of their own, and open with one tap less.</string>
     <string name="v1_2_0_beta">1.2.0 Beta</string>
     <string name="test_build">Test build %1$s</string>
     <string name="tap_one_to_open_it">Only what this update brought. Tap one to open it.</string>
