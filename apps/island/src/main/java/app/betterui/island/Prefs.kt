@@ -30,6 +30,9 @@ object Prefs {
     /** Pill style: leaving an app that is in the island pours it into the pill; apps seen to do so. */
     const val ISLAND_POUR = "island_pour"
     const val ISLAND_POUR_APPS = "island_pour_apps"
+    /** Apps the user let in or kept out; for the rest see [PourApps]. */
+    const val ISLAND_POUR_YES = "island_pour_yes"
+    const val ISLAND_POUR_NO = "island_pour_no"
     const val ISLAND_COLOR = "island_color"
     const val ISLAND_ACCENT = "island_accent"
     /** The player, meters and progress take the cover's colours. */
@@ -136,6 +139,14 @@ object Prefs {
     const val PUNCH_SCALE = "punch_scale"
     /** Vertical nudge in px, for cutouts that report a slightly offset box. */
     const val PUNCH_OFFSET_Y = "punch_offset_y"
+    /** The same sideways. */
+    const val PUNCH_OFFSET_X = "punch_offset_x"
+    /** The camera sits at the top left or top right, so the island grows into the screen from there. */
+    const val PUNCH_CORNER = "punch_corner"
+    const val PUNCH_CORNER_SIDE = "punch_corner_side"
+    const val CORNER_AUTO = "auto"
+    const val CORNER_LEFT = "left"
+    const val CORNER_RIGHT = "right"
     /** Extra black ring drawn around the real punch so it looks bigger, in dp (0 = off). */
     const val BIG_PUNCH = "big_punch"
     /** True while the Camera punch settings page is open: the punch is drawn with a bright guide. */

@@ -319,6 +319,7 @@ class SetupActivity : Activity() {
             if (prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) {
                 nav(it, tr(R.string.pill_size_and_position), if (prefs.getBoolean(Prefs.PILL_ALWAYS, true)) tr(R.string.always_shown_dp_long, prefs.getInt(Prefs.PILL_WIDTH, 104)) else tr(R.string.only_when_something_is_on)) { open(::pillPage) }
                 switch(it, tr(R.string.apps_go_into_the_island), tr(R.string.leave_your_player_or_a_running), Prefs.ISLAND_POUR, true)
+                nav(it, tr(R.string.which_apps), tr(R.string.which_apps_about)) { open(::pourAppsPage) }
                 switch(it, tr(R.string.split_like_liquid), tr(R.string.split_summary_main), Prefs.ISLAND_SPLIT, true)
             }
         }
@@ -1324,6 +1325,58 @@ class SetupActivity : Activity() {
         return scroll(list)
     }
 
+    /** Which apps go into the island: the ones seen there first, then all the others. */
+    private fun pourAppsPage(): View {
+        val list = pageList()
+        titleBar(list, tr(R.string.which_apps))
+        tip(list, tr(R.string.which_apps_tip))
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        list.addView(rows, LinearLayout.LayoutParams(-1, -2))
+        card(list) {
+            button(it, tr(R.string.back_to_the_usual_choice)) {
+                PourApps.reset(prefs)
+                show(stack[stack.size - 1], 0)
+            }
+        }
+        class App(val pkg: String, val name: String, val icon: android.graphics.drawable.Drawable?, val on: Boolean)
+        // Names and icons of every app take a moment to read.
+        Thread {
+            val apps = runCatching {
+                packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                    .distinctBy { it.activityInfo.packageName }
+                    .filter { it.activityInfo.packageName != packageName }
+                    .map { r ->
+                        val pkg = r.activityInfo.packageName
+                        App(pkg, r.loadLabel(packageManager).toString(), runCatching { r.loadIcon(packageManager) }.getOrNull(), PourApps.may(this, prefs, pkg))
+                    }
+                    .sortedBy { it.name.lowercase() }
+            }.getOrDefault(emptyList())
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                val seen = prefs.getStringSet(Prefs.ISLAND_POUR_APPS, null).orEmpty()
+                val (first, rest) = apps.partition { it.pkg in seen }
+                for ((title, part) in listOf(R.string.seen_in_the_island to first, R.string.all_other_apps to rest)) {
+                    if (part.isEmpty()) continue
+                    caption(rows, tr(title))
+                    card(rows) { c ->
+                        for (a in part) {
+                            val sw = OneUiSwitch(this).apply {
+                                setInitial(a.on)
+                                onChange = { on -> PourApps.choose(prefs, a.pkg, on) }
+                            }
+                            val row = rowBox { sw.toggle() }
+                            row.addView(android.widget.ImageView(this).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(px(36f), px(36f)).apply { rightMargin = px(16f) })
+                            row.addView(titles(a.name, null), LinearLayout.LayoutParams(0, -2, 1f))
+                            row.addView(sw)
+                            c.addView(row)
+                        }
+                    }
+                }
+            }
+        }.start()
+        return scroll(list)
+    }
+
     private fun motionPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.motion))
@@ -1335,6 +1388,7 @@ class SetupActivity : Activity() {
         caption(list, tr(R.string.apps))
         card(list) {
             switch(it, tr(R.string.apps_go_into_the_island), tr(R.string.leave_your_player_or_a_running), Prefs.ISLAND_POUR, true)
+            nav(it, tr(R.string.which_apps), tr(R.string.which_apps_about)) { open(::pourAppsPage) }
         }
         tip(list, tr(R.string.for_this_it_keeps_a_picture))
         caption(list, tr(R.string.dots))
@@ -1508,6 +1562,13 @@ class SetupActivity : Activity() {
         buildingPunchPage = true
         val list = pageList()
         titleBar(list, tr(R.string.camera_punch))
+        caption(list, tr(R.string.camera_position))
+        card(list) {
+            val hole = windowManager.currentWindowMetrics.let { m -> m.windowInsets.displayCutout?.boundingRectTop?.takeIf { r -> !r.isEmpty }?.let { r -> IslandView.cornerOf(r.exactCenterX(), m.bounds.width()) } }
+            val about = if (hole == -1) R.string.your_camera_is_top_left else if (hole == 1) R.string.your_camera_is_top_right else R.string.corner_camera_about
+            switch(it, tr(R.string.corner_camera), tr(about), Prefs.PUNCH_CORNER, false)
+            choice(it, tr(R.string.where_it_is), Prefs.PUNCH_CORNER_SIDE, Prefs.CORNER_AUTO, listOf(Prefs.CORNER_AUTO to tr(R.string.find_it), Prefs.CORNER_LEFT to tr(R.string.top_left), Prefs.CORNER_RIGHT to tr(R.string.top_right)))
+        }
         caption(list, tr(R.string.three_cameras))
         card(list) {
             switch(it, tr(R.string.always_show_all_3_punches), tr(R.string.with_nothing_playing_they_look_like), Prefs.ALWAYS_PUNCHES, false)
@@ -1529,9 +1590,10 @@ class SetupActivity : Activity() {
         caption(list, tr(R.string.line_up_with_the_camera))
         card(list) {
             slider(it, tr(R.string.size), Prefs.PUNCH_SCALE, 100, 70, 140, "%")
+            slider(it, tr(R.string.left_right), Prefs.PUNCH_OFFSET_X, 0, -60, 60, tr(R.string.unit_px))
             slider(it, tr(R.string.up_down), Prefs.PUNCH_OFFSET_Y, 0, -30, 30, tr(R.string.unit_px))
             button(it, tr(R.string.revert_calibration)) {
-                prefs.edit().putInt(Prefs.PUNCH_SCALE, 100).putInt(Prefs.PUNCH_OFFSET_Y, 0).apply()
+                prefs.edit().putInt(Prefs.PUNCH_SCALE, 100).putInt(Prefs.PUNCH_OFFSET_Y, 0).putInt(Prefs.PUNCH_OFFSET_X, 0).apply()
                 show(stack[stack.size - 1], 0)
             }
         }
@@ -2043,8 +2105,8 @@ class SetupActivity : Activity() {
      * Burn-in and beta warnings before full AOD turns on. Each one has a countdown before its
      * button works, and a buzz when it appears. [onAccept] runs only after both.
      */
-    private fun aodWarnings(onAccept: () -> Unit) {
-        val steps = listOf(
+    private fun aodWarnings(onAccept: () -> Unit) = warnings(
+        listOf(
             Triple(
                 tr(R.string.screen_burn_in),
                 tr(R.string.aod_keeps_your_picture_on_the),
@@ -2055,7 +2117,13 @@ class SetupActivity : Activity() {
                 tr(R.string.the_picture_is_drawn_over_always),
                 3,
             ),
-        )
+        ),
+        tr(R.string.turn_on_fullscreen_aod),
+        onAccept,
+    )
+
+    /** Shows each step (title, text, seconds before its button works), then runs [onAccept]. */
+    private fun warnings(steps: List<Triple<String, String, Int>>, turnOn: String, onAccept: () -> Unit) {
         val scrim = FrameLayout(this).apply {
             setBackgroundColor(0xB3000000.toInt())
             isClickable = true
@@ -2116,7 +2184,7 @@ class SetupActivity : Activity() {
                         if (left < secs - 1) vibe(1)
                         return
                     }
-                    ok.text = if (i == steps.size - 1) tr(R.string.turn_on_fullscreen_aod) else tr(R.string.i_understand_2)
+                    ok.text = if (i == steps.size - 1) turnOn else tr(R.string.i_understand_2)
                     ok.animate().alpha(1f).setDuration(200).start()
                     ok.setOnClickListener {
                         handler.removeCallbacksAndMessages(null)

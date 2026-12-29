@@ -73,6 +73,7 @@ class IslandAccessibilityService : AccessibilityService() {
             if (i.action == Intent.ACTION_SCREEN_ON) CoreLog.guard(svc, "unlock arm") { UnlockEffect.arm(svc) }
             // The phone is in use: the AOD picture must be gone, whatever the display reports.
             CoreLog.guard(svc, "aod hide") { aodOverlay?.hide(fade = true) }
+            if (i.action == Intent.ACTION_USER_PRESENT) CoreLog.guard(svc, "app pour") { pour?.unlocked() }
             if (i.action == Intent.ACTION_USER_PRESENT) CoreLog.guard(svc, "unlock effect") { UnlockEffect.play(svc) }
             heal()
         }
@@ -174,8 +175,13 @@ class IslandAccessibilityService : AccessibilityService() {
             ownedBy = { pkg ->
                 val pill = island?.pill
                 // A notification key is user|package|id|tag|uid.
-                lastLive.firstOrNull { it.key.split('|').getOrNull(1) == pkg }?.key
-                    ?: pill?.musicId?.takeIf { pill.hasMusic && media.controller?.packageName == pkg }
+                val own = lastLive.filter { it.key.split('|').getOrNull(1) == pkg }
+                val music = pill?.musicId?.takeIf { pill.hasMusic && media.controller?.packageName == pkg }
+                // Also the ones that may not go in: the settings list them first.
+                val seen = prefs.getStringSet(Prefs.ISLAND_POUR_APPS, null).orEmpty()
+                if ((own.isNotEmpty() || music != null) && pkg !in seen) prefs.edit().putStringSet(Prefs.ISLAND_POUR_APPS, seen + pkg).apply()
+                own.firstOrNull { PourApps.mayWith(this, prefs, pkg, it.kind) }?.key
+                    ?: music?.takeIf { PourApps.mayWith(this, prefs, pkg, null) }
             },
             pill = { island?.pill },
             busy = { lastLive.isNotEmpty() || island?.pill?.hasMusic == true },
@@ -295,8 +301,8 @@ class IslandAccessibilityService : AccessibilityService() {
         val v = island ?: return false
         if (!v.isAttachedToWindow) return false
         v.pill.bounds(out)
-        val half = v.visualR * 4f + 18 * dp
-        val around = android.graphics.RectF(v.punchX - half, v.punchY - v.visualR * 1.8f, v.punchX + half, v.punchY + v.visualR * 1.8f)
+        val around = android.graphics.RectF()
+        v.around(around)
         if (out.width() <= 0f || out.height() <= 0f) out.set(around) else out.union(around)
         v.getLocationOnScreen(islandLoc)
         out.offset(islandLoc[0].toFloat(), islandLoc[1].toFloat())
@@ -528,7 +534,7 @@ class IslandAccessibilityService : AccessibilityService() {
                 if (!scrubbing) return false
                 val raw = view.rimFraction(e.rawX, e.rawY) ?: run {
                     // Off the band: keep following the angle, so a loose finger still works.
-                    val dx = e.rawX - view.punchX
+                    val dx = e.rawX - view.discCenterX
                     val dy = e.rawY - view.discCenterY
                     ((((kotlin.math.atan2(dx.toDouble(), (-dy).toDouble())) / (2 * Math.PI)) + 1.0) % 1.0).toFloat()
                 }
@@ -597,13 +603,24 @@ class IslandAccessibilityService : AccessibilityService() {
         val rect = cutout?.boundingRectTop?.takeIf { !it.isEmpty }
         val scale = prefs.getInt(Prefs.PUNCH_SCALE, 100) / 100f
         val offset = prefs.getInt(Prefs.PUNCH_OFFSET_Y, 0).toFloat()
+        val sideways = prefs.getInt(Prefs.PUNCH_OFFSET_X, 0).toFloat()
+        val width = metrics.bounds.width()
         view.portrait = isPortrait()
+        view.corner = if (!prefs.getBoolean(Prefs.PUNCH_CORNER, false)) 0 else when (prefs.getString(Prefs.PUNCH_CORNER_SIDE, Prefs.CORNER_AUTO)) {
+            Prefs.CORNER_LEFT -> -1
+            Prefs.CORNER_RIGHT -> 1
+            else -> if (rect == null) 0 else IslandView.cornerOf(rect.exactCenterX(), width)
+        }
         if (rect != null) {
-            view.punchX = rect.exactCenterX()
+            view.punchX = rect.exactCenterX() + sideways
             view.punchY = rect.exactCenterY() + offset
             view.punchR = minOf(rect.width(), rect.height()) / 2f * scale
         } else {
-            view.punchX = metrics.bounds.width() / 2f
+            view.punchX = sideways + when (view.corner) {
+                -1 -> 30 * dp
+                1 -> width - 30 * dp
+                else -> width / 2f
+            }
             view.punchY = 14 * dp + offset
             view.punchR = 11 * dp * scale
         }
@@ -837,6 +854,7 @@ class IslandAccessibilityService : AccessibilityService() {
                 pi.send(context, 0, null, null, null, null, options)
             } catch (e: PendingIntent.CanceledException) {
                 // The app withdrew it; nothing to open.
+                AodLog.log(context, "island: ${pi.creatorPackage} withdrew what the tap opens")
             }
         }
     }

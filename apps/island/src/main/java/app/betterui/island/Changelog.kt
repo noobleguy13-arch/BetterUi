@@ -12,54 +12,41 @@ object Changelog {
     class Entry(val id: Int, val title: String, val added: List<String>, val better: List<String>, val fixed: List<String>)
 
     val ALL get() = listOf(
+        // Test builds since 1.1.0 share its version number; only the id (= versionCode) goes up.
         Entry(
-            id = 11,
-            title = tr(R.string.v1_5_0_beta),
-            added = emptyList(),
-            better = listOf(
-                tr(R.string.cl_150_motion),
-                tr(R.string.cl_150_dots),
-                tr(R.string.cl_150_speed),
-                tr(R.string.cl_150_pour),
-            ),
-            fixed = emptyList(),
-        ),
-        Entry(
-            id = 10,
-            title = tr(R.string.v1_4_1_beta),
-            added = emptyList(),
-            better = listOf(
-                tr(R.string.cl_141_dots),
-                tr(R.string.cl_141_switches),
-            ),
-            fixed = listOf(
-                tr(R.string.cl_141_pour),
-            ),
-        ),
-        Entry(
-            id = 9,
-            title = tr(R.string.v1_4_0_beta),
+            id = 26,
+            title = tr(R.string.test_builds),
             added = listOf(
+                tr(R.string.cl_pour_apps),
+                tr(R.string.cl_1110_corner),
+                tr(R.string.cl_1110_line),
                 tr(R.string.every_event_gets_its_own_small),
                 tr(R.string.toggles_like_wi_fi_or_bluetooth),
                 tr(R.string.dot_size_and_a_switch_for),
-            ),
-            better = emptyList(),
-            fixed = emptyList(),
-        ),
-        Entry(
-            id = 8,
-            title = tr(R.string.v1_3_0_beta),
-            added = listOf(
                 tr(R.string.apps_go_into_the_island_leave),
                 tr(R.string.the_pill_splits_like_liquid_with),
                 tr(R.string.the_split_has_character_the_pill),
                 tr(R.string.stretch_and_gap_for_the_split),
             ),
             better = listOf(
+                tr(R.string.cl_1100_flow),
+                tr(R.string.cl_1100_light),
+                tr(R.string.cl_190_wave),
+                tr(R.string.cl_190_punch),
+                tr(R.string.cl_150_motion),
+                tr(R.string.cl_150_dots),
+                tr(R.string.cl_150_speed),
+                tr(R.string.cl_141_switches),
                 tr(R.string.the_pill_can_hold_two_live),
             ),
-            fixed = emptyList(),
+            fixed = listOf(
+                tr(R.string.cl_view_button),
+                tr(R.string.cl_hang_up),
+                tr(R.string.cl_pour_picture),
+                tr(R.string.cl_190_sharp),
+                tr(R.string.cl_190_steady),
+                tr(R.string.cl_141_pour),
+            ),
         ),
         Entry(
             id = 6,

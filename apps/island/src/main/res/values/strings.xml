@@ -33,12 +33,9 @@
     <string name="see_through_glass">See-through glass</string>
     <string name="see_through_glass_is_on">See-through glass is on</string>
     <string name="the_island_reads_the_screen_to">The island reads the screen to bend it through the glass. Nothing is saved or sent.</string>
-    <string name="v1_5_0_beta" translatable="false">1.5.0 Beta</string>
-    <string name="v1_4_0_beta" translatable="false">1.4.0 Beta</string>
     <string name="every_event_gets_its_own_small">Every event gets its own small dot: music, calls, timers, navigation, downloads, torch, charging, screen recording and new notifications snap off the pill one by one, up to three at a time. Tap a dot to bring it into the pill, hold it to open it. Pill style.</string>
     <string name="toggles_like_wi_fi_or_bluetooth">Toggles like Wi-Fi or Bluetooth pass by as a dot while the pill is busy, instead of taking it over.</string>
     <string name="dot_size_and_a_switch_for" formatted="false">Dot size, and a switch for which events get a dot, in Motion. At 100% a dot is as tall as the pill, like before.</string>
-    <string name="v1_3_0_beta" translatable="false">1.3.0 Beta</string>
     <string name="apps_go_into_the_island_leave">Apps go into the island (Beta): leave your player or a running stopwatch, and the app itself pours into the pill. Pill style; the switch is in Motion.</string>
     <string name="the_pill_splits_like_liquid_with">The pill splits like liquid: with two things going on, like music and a timer, its end stretches, snaps off and becomes a bubble with the second one. Tap the bubble to swap them, hold it to open its app.</string>
     <string name="the_split_has_character_the_pill">The split has character: the pill swells before it lets go, flicks a droplet that the bubble catches, recoils, and gulps when you swap. Covers roll out and keep turning. Personality in Motion sets how much.</string>
@@ -438,7 +435,7 @@
     <string name="apps">Apps</string>
     <string name="apps_go_into_the_island">Apps go into the island (Beta)</string>
     <string name="leave_your_player_or_a_running">Leave your player or a running stopwatch, and the app pours into the pill</string>
-    <string name="for_this_it_keeps_a_picture">For this it keeps a picture of that app and of your home screen in memory while you use them. Nothing is saved or sent, and it all goes when the screen turns off.</string>
+    <string name="for_this_it_keeps_a_picture">For this it keeps a picture of that app and of your home screen in memory. Nothing is saved or sent. The app\'s picture goes when the screen turns off; the home screen\'s is replaced by the next one.</string>
     <string name="dots">Dots</string>
     <string name="split_like_liquid">Split into dots</string>
     <string name="with_more_than_one_thing_going">With more than one thing going on, each of the others snaps off the pill as its own dot</string>
@@ -706,9 +703,6 @@
     <string name="cl_150_motion">Motion matched to the reference frame by frame: cards open in one go and close faster, what they show melts in and out of focus instead of cutting, and swaps have no pause in the middle.</string>
     <string name="cl_150_dots">Dots move as one liquid row: they stretch as they travel, follow the pill a beat late like a wave, and their icons come into focus as they leave it. The wave through the pill stays.</string>
     <string name="cl_150_speed">Full display speed while the island moves, also when you\'re not touching the screen (Android 15 and newer).</string>
-    <string name="cl_150_pour">Apps going into the island melt around the pill, which already shows what came in. This one is marked Beta: it covers the phone\'s own animation and depends on when the phone reports it.</string>
-    <string name="v1_4_1_beta" translatable="false">1.4.1 Beta</string>
-    <string name="cl_141_dots">Dots are as tall as the pill now. Dot size in Motion makes them smaller, which also makes room for a third one.</string>
     <string name="cl_141_switches">The switches for \"Apps go into the island\" and \"Split into dots\" are on the main page too, right under Style.</string>
     <string name="cl_141_pour">Apps going into the island: the app no longer jumps back to full size, shows a second island inside it, or flashes an old home screen page. It also skips the animation when the phone reports it too late.</string>
     <string name="split_summary_main">Everything else that is going on gets its own dot beside the pill</string>
@@ -720,4 +714,32 @@
         <item quantity="one">%d picture of yours</item>
         <item quantity="other">%d pictures of yours</item>
     </plurals>
+    <string name="cl_190_wave">The wave runs through the pill every time a dot goes back in, not only when you swap, and the dots that stay feel it too.</string>
+    <string name="cl_190_punch">Camera punches move like liquid: they stretch out of the camera, snap off one after the other and jiggle to rest, and melt back in the same way. What they show changes softly instead of cutting, and a swipe to the next song makes them swing.</string>
+    <string name="cl_190_sharp">Apps going into the island (Beta) stay sharp, and so does the home screen behind them. Nothing blurs any more.</string>
+    <string name="cl_190_steady">Apps go into the island more reliably: also right after unlocking, after a full-screen video, and when a picture failed the first time. If it still skips one, the diagnostic log says why (lines starting with \"pour:\").</string>
+    <string name="cl_1100_flow">Apps flow into the island (Beta) as one drop of liquid: the pill draws the app in from the top, it narrows into a neck, rounds up and slips inside, and the wave runs through the pill.</string>
+    <string name="cl_1100_light">The light, the reflections and the shadow of that drop are rendered in 3D beforehand; your phone plays them on a sharp picture of your own app.</string>
+    <string name="camera_position">Camera position</string>
+    <string name="corner_camera">Camera in a corner</string>
+    <string name="corner_camera_about">For phones with the camera at the top left or top right: the island grows from there into the screen. Off: made for a camera in the middle.</string>
+    <string name="your_camera_is_top_left">Your camera is at the top left. Turn this on so the island grows from there into the screen.</string>
+    <string name="your_camera_is_top_right">Your camera is at the top right. Turn this on so the island grows from there into the screen.</string>
+    <string name="where_it_is">Where it is</string>
+    <string name="find_it">Automatic</string>
+    <string name="top_left">Top left</string>
+    <string name="top_right">Top right</string>
+    <string name="cl_1110_corner">Cameras at the top left or top right are supported: the pill, pop-ups, dots, side punches, the record and apps going into the island all grow from the camera into the screen. Turn on Camera in a corner under Camera punch; it is off, and made for a camera in the middle, unless you do.</string>
+    <string name="cl_1110_line">The camera punch can be lined up left and right too, not only up and down.</string>
+    <string name="test_builds">Test builds</string>
+    <string name="cl_pour_picture">Apps going into the island show the app again. After a very quick look at an app, a picture of your home screen could be kept as the app\'s, and the home screen went into the island instead. After a visit too short for a new picture (about a second), you get the phone\'s own animation.</string>
+    <string name="which_apps">Which apps</string>
+    <string name="which_apps_about">Players, clocks, calls and maps, unless you choose</string>
+    <string name="which_apps_tip">An app goes in when you leave it while it has something in the island. Browsers, games and apps for video, photos, news and social media start switched off. An app that only shows a download stays out, unless you switch it on yourself.</string>
+    <string name="back_to_the_usual_choice">Back to the usual choice</string>
+    <string name="seen_in_the_island">Seen in the island</string>
+    <string name="all_other_apps">All other apps</string>
+    <string name="cl_pour_apps">Pick which apps go into the island. Music players, clocks, calls and maps do unless you say otherwise; browsers, games and apps for video, photos, news and social media stay out until you let them in, and so do apps that only show a download.</string>
+    <string name="cl_view_button">A notification\'s own buttons in the island, like View or Answer, open their app again. Android was silently blocking them.</string>
+    <string name="cl_hang_up">Hanging up from the island works harder: if the phone app ignores the button, the island ends the call the way a headset button does (Android 12 and newer). With three or more buttons, ending the call is always one of the two shown.</string>
 </resources>

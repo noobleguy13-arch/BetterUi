@@ -65,12 +65,18 @@ class LiquidSplit(private val dp: Float) {
     var rank = 0
     /** The dot's sideways speed over the usual way out, as [out] would have it. */
     private var pace = 0f
+    /** It leaves through the pill's left end instead (camera at the top right). All of it is mirrored. */
+    var flip = false
+    /** +1 when out is to the right, -1 when it is to the left. */
+    val way get() = if (flip) -1f else 1f
+    private val mirrored = RectF()
+    private fun seen(pill: RectF) = if (flip) mirrored.apply { set(-pill.right, pill.top, -pill.left, pill.bottom) } else pill
     /** The neck just broke. */
     var onSnap: (() -> Unit)? = null
 
     /** The bubble as last laid out (screen coordinates). */
-    var cx = 0f
-        private set
+    val cx get() = ix * way
+    private var ix = 0f
     var cy = 0f
         private set
     var r = 0f
@@ -105,7 +111,7 @@ class LiquidSplit(private val dp: Float) {
         shift.target = px
     }
 
-    /** The pill's end is at [px] now; [now] when nothing is out to lag behind it. */
+    /** The pill's end ([way] times its x) is at [px] now; [now] when nothing is out to lag behind it. */
     fun follow(px: Float, now: Boolean) {
         if (now) anchor.snapTo(px) else anchor.target = px
     }
@@ -123,6 +129,8 @@ class LiquidSplit(private val dp: Float) {
     }
     /** A finger on the bubble: it squishes. */
     fun poke() { wobble.velocity += 5f * play }
+    /** Shoves it sideways (px/s); it swings back. */
+    fun push(v: Float) { shift.velocity += v }
     fun absorb() { out.target = 0f }
     fun cutTo(v: Float) { cut.target = v }
 
@@ -140,28 +148,29 @@ class LiquidSplit(private val dp: Float) {
     /** How far the bubble still has to roll, in turns of its travel; the icon rolls with it. */
     val roll get() = (1f - out.value) * play
     /** The icon lags behind the bubble's motion (px). */
-    val lag get() = (-pace * 0.32f * dp * play).coerceIn(-3.5f * dp, 3.5f * dp)
+    val lag get() = way * (-pace * 0.32f * dp * play).coerceIn(-3.5f * dp, 3.5f * dp)
 
-    /** Pulls the pill's right end in. [height] is the resting pill's height. */
+    /** Pulls the pill's right end in ([PillLayer] mirrors it back afterwards). [height] is the resting pill's height. */
     fun trim(pill: RectF, height: Float) {
         pill.right -= cut.value * pitch(height)
     }
 
-    /** Places the bubble against the (trimmed) [pill] with [corner]s and breaks or rejoins the neck. */
-    fun layout(pill: RectF, corner: Float, height: Float) {
+    /** Places the bubble against the (trimmed) pill [body] with [corner]s and breaks or rejoins the neck. */
+    fun layout(body: RectF, corner: Float, height: Float, y: Float = body.top + height / 2f) {
+        val pill = seen(body)
         // The neck grows from the pill's round end, or from a card's corner while one opens.
         capR = corner
         capX = pill.right - capR
         capY = pill.top + capR
         val rest = height * size / 2f
-        cy = pill.top + height / 2f
+        cy = y
         val t = out.value.coerceAtLeast(0f)
         val span = pitch(height)
         val late = ((anchor.value - pill.right) * CoreUi.seg(t, 0.5f, 1f)).coerceIn(-gap * 0.6f, 14f * dp)
-        cx = pill.right - rest + t * (span + shift.value) + late
+        ix = pill.right - rest + t * (span + shift.value) + late
         pace = out.velocity + (shift.velocity + anchor.velocity * 0.6f) / span
         r = rest * (0.72f + 0.28f * CoreUi.seg(t, 0f, 0.8f))
-        free = hypot(cx - capX, cy - capY) - capR - r
+        free = hypot(ix - capX, cy - capY) - capR - r
         if (isOut) {
             // At rest it is always free, however long the neck was allowed to get.
             if (!detached && (free > neck || (t > 0.96f && abs(out.velocity) < 0.6f))) {
@@ -182,7 +191,17 @@ class LiquidSplit(private val dp: Float) {
     private val oval = RectF()
 
     /** The pill's own bulges, under it: the wind-up at its end and the gulp running through. */
-    fun drawBody(canvas: Canvas, pill: RectF, fill: Paint) {
+    fun drawBody(canvas: Canvas, body: RectF, fill: Paint) = facing(canvas) { bulges(canvas, seen(body), fill) }
+
+    private inline fun facing(canvas: Canvas, draw: () -> Unit) {
+        if (!flip) return draw()
+        canvas.save()
+        canvas.scale(-1f, 1f)
+        draw()
+        canvas.restore()
+    }
+
+    private fun bulges(canvas: Canvas, pill: RectF, fill: Paint) {
         val half = pill.height() / 2f
         val y = pill.centerY()
         val s = swell.value * play
@@ -191,10 +210,12 @@ class LiquidSplit(private val dp: Float) {
             val x = pill.right - half + 1.5f * dp * s
             // The flat edges rise into the round end without a corner.
             path.reset()
-            path.moveTo(x - half * 2.4f, y - half)
+            // On a short pill it starts at the other round end, not past it.
+            val start = maxOf(x - half * 2.4f, pill.left + half)
+            path.moveTo(start, y - half)
             path.cubicTo(x - half * 1.4f, y - half, x - half * 0.9f, y - k, x, y - k)
             path.arcTo(x - k, y - k, x + k, y + k, -90f, 180f, false)
-            path.cubicTo(x - half * 0.9f, y + k, x - half * 1.4f, y + half, x - half * 2.4f, y + half)
+            path.cubicTo(x - half * 0.9f, y + k, x - half * 1.4f, y + half, start, y + half)
             path.close()
             canvas.drawPath(path, fill)
         }
@@ -219,7 +240,9 @@ class LiquidSplit(private val dp: Float) {
     }
 
     /** Neck and bubble. Drawn before the pill, which covers what is still inside it. */
-    fun draw(canvas: Canvas, fill: Paint) {
+    fun draw(canvas: Canvas, fill: Paint) = facing(canvas) { drop(canvas, fill) }
+
+    private fun drop(canvas: Canvas, fill: Paint) {
         if (r < 0.5f || out.value <= 0.01f) return
         val speed = (abs(pace) * 0.022f * (0.4f + 1.2f * stretch)).coerceAtMost(0.24f)
         val sx = 1f + speed + wobble.value
@@ -229,20 +252,20 @@ class LiquidSplit(private val dp: Float) {
             // Thick while they still touch, down to a thread just before it breaks.
             val near = (free / neck).coerceIn(0f, 1f)
             val v = 0.55f - 0.43f * near
-            if (Metaball.bridge(path, capX, capY, capR, cx, cy, rn, Float.MAX_VALUE, v, HANDLE)) canvas.drawPath(path, fill)
+            if (Metaball.bridge(path, capX, capY, capR, ix, cy, rn, Float.MAX_VALUE, v, HANDLE)) canvas.drawPath(path, fill)
         } else if (tips.value > 0.02f) {
             tip(canvas, fill, capX, capY, capR, 1f)
-            tip(canvas, fill, cx, cy, r * sx, -1f)
+            tip(canvas, fill, ix, cy, r * sx, -1f)
         }
         if (detached && drop < 1f) {
             // Out of the middle of the neck, down in a small arc, and into the bubble.
-            val from = (capX + capR + cx - r) / 2f
+            val from = (capX + capR + ix - r) / 2f
             val e = drop * drop
-            val x = from + (cx - r * 0.55f - from) * e
+            val x = from + (ix - r * 0.55f - from) * e
             val y = cy + r * (0.95f * sin(Math.PI.toFloat() * drop * 0.86f))
             canvas.drawCircle(x, y, (1.4f + 1.5f * play) * dp * (1f - 0.35f * drop), fill)
         }
-        oval.set(cx - r * sx, cy - r * sy, cx + r * sx, cy + r * sy)
+        oval.set(ix - r * sx, cy - r * sy, ix + r * sx, cy + r * sy)
         canvas.drawOval(oval, fill)
     }
 
@@ -268,7 +291,7 @@ class LiquidSplit(private val dp: Float) {
 
     /** True for a touch on the bubble while it is out. */
     fun hit(x: Float, y: Float): Boolean =
-        isOut && out.value > 0.5f && x > cx - r - gap / 2f - dp && x < cx + r + 10f * dp && abs(y - cy) < r + 14f * dp
+        isOut && out.value > 0.5f && x * way > ix - r - gap / 2f - dp && x * way < ix + r + 10f * dp && abs(y - cy) < r + 14f * dp
 
     private companion object {
         const val DROP_S = 0.26f

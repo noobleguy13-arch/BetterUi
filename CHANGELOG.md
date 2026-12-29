@@ -2,40 +2,38 @@
 
 The app shows the same notes once after an update (`apps/island/.../Changelog.kt`). Keep the two in step.
 
-## 1.5.0 Beta
-
-**Better**
-- Motion matched to the reference frame by frame: cards open in one go and close faster, what they show melts in and out of focus instead of cutting, and swaps have no pause in the middle.
-- Dots move as one liquid row: they stretch as they travel, follow the pill a beat late like a wave, and their icons come into focus as they leave it. The wave through the pill stays.
-- Full display speed while the island moves, also when you're not touching the screen (Android 15 and newer).
-- Apps going into the island melt around the pill, which already shows what came in. This one is marked Beta: it covers the phone's own animation and depends on when the phone reports it.
-
-## 1.4.1 Beta
-
-**Better**
-- Dots are as tall as the pill now. Dot size in Motion makes them smaller, which also makes room for a third one.
-- The switches for "Apps go into the island" and "Split into dots" are on the main page too, right under Style.
-
-**Fixed**
-- Apps going into the island: the app no longer jumps back to full size, shows a second island inside it, or flashes an old home screen page. It also skips the animation when the phone reports it too late.
-
-## 1.4.0 Beta
+## Test builds (still 1.1.0 Beta)
 
 **New**
+- Pick which apps go into the island. Music players, clocks, calls and maps do unless you say otherwise; browsers, games and apps for video, photos, news and social media stay out until you let them in, and so do apps that only show a download.
+- Cameras at the top left or top right are supported: the pill, pop-ups, dots, side punches, the record and apps going into the island all grow from the camera into the screen. Turn on Camera in a corner under Camera punch; it is off, and made for a camera in the middle, unless you do.
+- The camera punch can be lined up left and right too, not only up and down.
 - Every event gets its own small dot: music, calls, timers, navigation, downloads, torch, charging, screen recording and new notifications snap off the pill one by one, up to three at a time. Tap a dot to bring it into the pill, hold it to open it. Pill style.
 - Toggles like Wi-Fi or Bluetooth pass by as a dot while the pill is busy, instead of taking it over.
 - Dot size, and a switch for which events get a dot, in Motion. At 100% a dot is as tall as the pill, like before.
-
-## 1.3.0 Beta
-
-**New**
 - Apps go into the island (Beta): leave your player or a running stopwatch, and the app itself pours into the pill. Pill style; the switch is in Motion.
 - The pill splits like liquid: with two things going on, like music and a timer, its end stretches, snaps off and becomes a bubble with the second one. Tap the bubble to swap them, hold it to open its app.
 - The split has character: the pill swells before it lets go, flicks a droplet that the bubble catches, recoils, and gulps when you swap. Covers roll out and keep turning. Personality in Motion sets how much.
 - Stretch and Gap for the split are in Motion too, with a button that shows it on your pill. It works in the Pill style.
 
 **Better**
+- Apps flow into the island (Beta) as one drop of liquid: the pill draws the app in from the top, it narrows into a neck, rounds up and slips inside, and the wave runs through the pill.
+- The light, the reflections and the shadow of that drop are rendered in 3D beforehand; your phone plays them on a sharp picture of your own app.
+- The wave runs through the pill every time a dot goes back in, not only when you swap, and the dots that stay feel it too.
+- Camera punches move like liquid: they stretch out of the camera, snap off one after the other and jiggle to rest, and melt back in the same way. What they show changes softly instead of cutting, and a swipe to the next song makes them swing.
+- Motion matched to the reference frame by frame: cards open in one go and close faster, what they show melts in and out of focus instead of cutting, and swaps have no pause in the middle.
+- Dots move as one liquid row: they stretch as they travel, follow the pill a beat late like a wave, and their icons come into focus as they leave it. The wave through the pill stays.
+- Full display speed while the island moves, also when you're not touching the screen (Android 15 and newer).
+- The switches for "Apps go into the island" and "Split into dots" are on the main page too, right under Style.
 - The pill can hold two live events at once, for example a call and a timer. Before, only the most important one showed.
+
+**Fixed**
+- A notification's own buttons in the island, like View or Answer, open their app again. Android was silently blocking them.
+- Hanging up from the island works harder: if the phone app ignores the button, the island ends the call the way a headset button does (Android 12 and newer). With three or more buttons, ending the call is always one of the two shown.
+- Apps going into the island show the app again. After a very quick look at an app, a picture of your home screen could be kept as the app's, and the home screen went into the island instead. After a visit too short for a new picture (about a second), you get the phone's own animation.
+- Apps going into the island (Beta) stay sharp, and so does the home screen behind them. Nothing blurs any more.
+- Apps go into the island more reliably: also right after unlocking, after a full-screen video, and when a picture failed the first time. If it still skips one, the diagnostic log says why (lines starting with "pour:").
+- Apps going into the island: the app no longer jumps back to full size, shows a second island inside it, or flashes an old home screen page. It also skips the animation when the phone reports it too late.
 
 ## December 2026
 
