@@ -20,7 +20,7 @@ enum class SettingsPart(private vararg val prefixes: String) {
     /** Read by the island itself, which is refreshed on every change, or only when they are used. */
     NONE(
         "island_", "glass_", "art_", "show_", "record_", "auto_close", "punch_", "big_", "calibrating", "always_", "lens_", "pill_",
-        "action_", "flash_", "unlock_", "app_", "welcome_", "changelog_", "parallax_",
+        "action_", "flash_", "unlock_", "app_", "welcome_", "changelog_", "parallax_", "music_",
     );
 
     companion object {

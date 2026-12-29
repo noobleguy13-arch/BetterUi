@@ -2,12 +2,12 @@
 
 The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds 7 to 28 came between 1.1.0 and 1.2.0, and those from 31 on after it; the number is the build's `versionCode`.
 
-## Test build 42
+## Test build 43
 
 **New**
 - Heaven charging animation: Light rises from the charging port to the top of the screen, with golden sparks floating up in it. Pick it under Charging animation, Style; it has colours of its own.
 
-## Test build 40
+## Test build 41
 
 **Better**
 - An animation for every change: Every change since 1.1.0 has a moving picture of its own that shows what it does, instead of sharing one with others. Under Earlier updates, each update plays its pictures in turn next to its name.
@@ -22,10 +22,31 @@ The app shows the newest update once after installing it, and the older ones und
 **Fixed**
 - Torch card: The island no longer shows behind the open torch card. It folds into the camera and comes back when the card closes. A call or message that comes in closes the card first.
 
+## Test build 35
+
+**Fixed**
+- Apps flow in again: Apps flow into the island again when you leave them. Since build 24 the picture of the app was always taken for an old one, so nothing happened. It also works now if you scroll right after opening an app.
+
+## Test build 34
+
+**New**
+- Vibration strength: Music vibration has its own strength slider, from soft to strong, apart from how loud the song is.
+
+**Better**
+- A proper player: The Music vibration page has a player now, in the colours of the song's cover, with the melody moving past, 10 seconds back and ahead, and one tap for melody, beat, both or all of it. Timing and what your motor can do have pages of their own.
+
+**Fixed**
+- Volume and vibration: Turning the volume down no longer makes the vibration weaker. While a song plays there, the volume keys change only the song.
+
 ## Test build 33
 
 **Better**
 - An area for each feature: Screen has the AOD, wallpapers and Standby. Animations has unlock and charging. Torch, Shake actions, Status icons and Companion each have an area of their own, and open with one tap less.
+
+## Test build 32
+
+**New**
+- Music vibration: It follows a song's melody and plays it on the vibration motor, low enough for the motor to move at each note's speed, with the beat under it. Pick a song or try the test tune, in Music vibration. The page also shows what your phone's motor can do. No root.
 
 ## 1.2.0 Beta
 

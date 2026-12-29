@@ -82,6 +82,8 @@ class AppPour(
     /** The app just left, in case it only posts its stopwatch once it is in the background. */
     private var left: String? = null
     private var leftAt = 0L
+    /** When the visit to [left] began: [visitAt] is about the home screen by the time it pours. */
+    private var leftSince = 0L
     private var view: PourView? = null
     private var pending = false
     private var askedAt = 0L
@@ -127,6 +129,7 @@ class AppPour(
             return
         }
         wordAt = now
+        val since = visitAt
         visitAt = now
         if (isHome) homePkg = pkg
         fresh = null
@@ -146,8 +149,10 @@ class AppPour(
         if (isHome && was != null && !wasHome) {
             left = was
             leftAt = at
+            leftSince = since
             tryPour()
             if (left != null && (ownedBy(was) != null || expected(was))) log("waiting for $was to show up in the island")
+            else if (was in known() && !PourApps.may(svc, prefs, was)) log("skipped $was, it is switched off in Which apps")
         }
         loadSheet()
         watchTouches(isHome || ownedBy(pkg) != null || expected(pkg))
@@ -166,7 +171,7 @@ class AppPour(
         if (!frontIsHome) {
             // This may be the swipe home, so no picture until it is clear where it went; but not
             // put off for ever while someone scrolls.
-            if (handler.hasCallbacks(shoot) && touchAt - maxOf(askedAt, visitAt) < 2 * REFRESH_MS) again(maxOf(AWAY_MS, askedAt + REFRESH_MS - touchAt))
+            if (handler.hasCallbacks(shoot) && touchAt - maxOf(askedAt, visitAt) < if (appAt < visitAt) FIRST_MS else 2 * REFRESH_MS) again(maxOf(AWAY_MS, askedAt + REFRESH_MS - touchAt))
             return
         }
         homeTouches++
@@ -227,7 +232,7 @@ class AppPour(
         // Without both pictures the phone's own animation would show next to this one.
         val shot = app?.takeIf { appPkg == pkg && !it.isRecycled }
             // The one from last time may show something else than what was just on the screen.
-            ?.takeIf { appAt >= visitAt }
+            ?.takeIf { appAt >= leftSince }
         val behind = home
         if (shot == null || behind == null) {
             left = null
@@ -442,6 +447,8 @@ class AppPour(
         const val REFRESH_MS = 3_000L
         /** After a touch in an app: by then a swipe home has got there. */
         const val AWAY_MS = 1_100L
+        /** How long touches may put off the first picture of a visit: without one it can't pour. */
+        const val FIRST_MS = 1_200L
         /** Asking for a picture until it is taken. */
         const val SHOT_MS = 60L
         /** How late the news may come. After that the app would jump back up just to leave again. */

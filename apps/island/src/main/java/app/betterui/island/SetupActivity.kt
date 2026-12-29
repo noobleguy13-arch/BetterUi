@@ -122,7 +122,13 @@ class SetupActivity : Activity() {
         refreshPage()
     }
 
+    override fun onStop() {
+        super.onStop()
+        music?.pause()
+    }
+
     override fun onDestroy() {
+        music?.let { it.onChange = {}; it.stop() }
         CaptureHub.removeStateListener(captureListener)
         if (Build.VERSION.SDK_INT >= 33 && backRegistered) {
             runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backCallback as android.window.OnBackInvokedCallback) }
@@ -226,6 +232,9 @@ class SetupActivity : Activity() {
     /** Set by [punchPage] while it builds, so the island can show its calibration guide. */
     private var buildingPunchPage = false
 
+    /** Set by [musicPage] while it builds. */
+    private var buildingMusicPage = false
+
     /** Set by [picturePage] while it builds, so that picture shows even without a connection. */
     private var editingPicture: StatusSlot? = null
 
@@ -235,8 +244,11 @@ class SetupActivity : Activity() {
         // pick the leaving one and leave the page in between stuck underneath.
         val old = current?.takeIf { it.parent === pages }
         buildingPunchPage = false
+        buildingMusicPage = false
         editingPicture = null
         val v = page()
+        // Its controls are gone with the page, so the music goes too.
+        if (!buildingMusicPage) music?.pause()
         setCalibrating(buildingPunchPage)
         IslandAccessibilityService.instance?.pictures?.editing = editingPicture
         current = v
@@ -402,6 +414,7 @@ class SetupActivity : Activity() {
                 ),
             ),
         )
+        val haptic = area(page(R.string.mh_title, R.string.in_music, Glyphs.VIBRATE, page = ::musicPage))
         val torch = area(page(R.string.torch, R.string.in_torch, Glyphs.TORCH, page = ::torchPage))
         val shake = area(page(R.string.shake_actions, R.string.in_shake, Icons.SHAKE, shakeLabel(), ::shakePage))
         val icons = area(page(R.string.status_icons, R.string.in_status_icons, Glyphs.BATTERY, picturesLabel(), ::picturesPage))
@@ -430,7 +443,7 @@ class SetupActivity : Activity() {
                 ),
             ),
         )
-        return listOf(listOf(island), listOf(screen, animations), listOf(torch, shake), listOf(icons, companion), listOf(app, help))
+        return listOf(listOf(island), listOf(screen, animations), listOf(haptic), listOf(torch, shake), listOf(icons, companion), listOf(app, help))
     }
 
     /** One group, opened: its pages, each with what is in it and how it is set. Read again each time it shows. */
@@ -573,6 +586,7 @@ class SetupActivity : Activity() {
         Changelog.Dest.BUDDY -> open(::buddyPage)
         Changelog.Dest.TORCH -> open(::torchPage)
         Changelog.Dest.SHAKE -> open(::shakePage)
+        Changelog.Dest.MUSIC -> open(::musicPage)
         Changelog.Dest.CUSTOMIZE -> open(::customizePage)
         Changelog.Dest.CREDITS -> open(::creditsPage)
     }
@@ -1164,6 +1178,245 @@ class SetupActivity : Activity() {
         return scroll(list)
     }
 
+    private var music: MusicHaptics? = null
+    private var songCard: SongCard? = null
+    private var songVolume: OneUiSlider? = null
+    /** Says so, and offers a way out, when the phone is too quiet for the strength asked for. */
+    private var quietHint: TextView? = null
+    /** What the page was built for: no song, a file that can't be played, or a player. */
+    private var musicKind = 0
+
+    private fun kindOf(m: MusicHaptics) = when {
+        m.state == MusicHaptics.State.EMPTY -> 0
+        m.state == MusicHaptics.State.FAILED -> 1
+        else -> 2
+    }
+
+    private fun haptics() = music ?: MusicHaptics(this).also { m ->
+        music = m
+        m.onChange = {
+            if (buildingMusicPage && kindOf(m) != musicKind) refreshPage() else songCard?.sync()
+            syncQuiet()
+        }
+    }
+
+    /** The slider in even steps for the ear, not for the wave. */
+    private fun songGain(v: Int) = (v / 100f) * (v / 100f)
+
+    /** The settings as they are, given to the player. Every music page starts with this. */
+    private fun musicReady(): MusicHaptics {
+        buildingMusicPage = true
+        songCard = null
+        songVolume = null
+        quietHint = null
+        val m = haptics()
+        musicKind = kindOf(m)
+        m.strength = prefs.getInt(Prefs.MUSIC_STRENGTH, 60) / 100f
+        m.melody = prefs.getInt(Prefs.MUSIC_MELODY, 100) / 100f
+        m.rhythm = prefs.getInt(Prefs.MUSIC_RHYTHM, 60) / 100f
+        m.volume = songGain(prefs.getInt(Prefs.MUSIC_VOLUME, 50))
+        m.delay = prefs.getInt(Prefs.MUSIC_DELAY, 0)
+        m.hold = prefs.getBoolean(Prefs.MUSIC_HOLD, true)
+        m.followTune = prefs.getString(Prefs.MUSIC_MODE, Prefs.MUSIC_TUNE) != Prefs.MUSIC_SONG
+        return m
+    }
+
+    private fun live(s: OneUiSlider, set: (Int) -> Unit): OneUiSlider {
+        val save = s.onChange
+        s.onChange = { v -> save?.invoke(v); set(v) }
+        return s
+    }
+
+    private fun syncQuiet() {
+        val quiet = music?.tooQuiet == true
+        quietHint?.visibility = if (quiet) View.VISIBLE else View.GONE
+    }
+
+    /** Plays a song through the motor. */
+    private fun musicPage(): View {
+        val m = musicReady()
+        val list = pageList()
+        titleBar(list, tr(R.string.mh_title))
+        if (musicKind == 2) {
+            val c = SongCard(this, m)
+            songCard = c
+            list.addView(c, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
+        } else {
+            shotCard(list, Shot.MUSIC)
+            tip(list, tr(if (musicKind == 1) R.string.mh_failed else R.string.mh_intro))
+        }
+        val from = LinearLayout(this).apply { setPadding(0, 0, 0, px(14f)) }
+        fun pill(t: String, main: Boolean, tap: () -> Unit) {
+            val accent = AppTheme.accent.color
+            val v = text(t, 15.5f, 600, if (main && Color.luminance(accent) > 0.4f) 0xFF101012.toInt() else Color.WHITE).apply {
+                gravity = Gravity.CENTER
+                minHeight = px(52f)
+                background = GradientDrawable().apply {
+                    cornerRadius = 26 * dp
+                    setColor(if (main) accent else 0x24FFFFFF)
+                }
+                setOnClickListener { tap() }
+                pressIn(this)
+            }
+            from.addView(v, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = px(4f); rightMargin = px(4f) })
+        }
+        pill(tr(if (musicKind == 2) R.string.mh_another else R.string.mh_choose), musicKind != 2) {
+            @Suppress("DEPRECATION")
+            runCatching { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("audio/*"), REQUEST_SONG) }
+        }
+        pill(tr(R.string.mh_test_tune), false) { m.loadTestTune(tr(R.string.mh_test_tune)) }
+        list.addView(from)
+
+        card(list) {
+            val s = live(slider(it, tr(R.string.mh_strength), Prefs.MUSIC_STRENGTH, 60, 0, 100, "%", tr(R.string.mh_soft), tr(R.string.mh_hard))) { v ->
+                m.strength = v / 100f
+                syncQuiet()
+            }
+            quietHint = text(tr(R.string.mh_quiet), 14f, 500, OneUi.SUMMARY).apply {
+                setPadding(0, px(12f), 0, px(8f))
+                setOnClickListener {
+                    val v = Math.round(kotlin.math.sqrt(m.makeRoom()) * 100)
+                    songVolume?.set(v)
+                    syncQuiet()
+                }
+            }
+            (s.parent as LinearLayout).addView(quietHint)
+            songVolume = live(slider(it, tr(R.string.mh_volume), Prefs.MUSIC_VOLUME, 50, 0, 100, "%")) { v -> m.volume = songGain(v) }
+        }
+        syncQuiet()
+
+        caption(list, tr(R.string.mh_mode))
+        list.addView(feelChips(m), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
+        card(list) {
+            nav(it, tr(R.string.mh_fine), tr(R.string.mh_fine_about), Icons.TUNE) { open(::musicFinePage) }
+            nav(it, tr(R.string.mh_motor), tr(R.string.mh_motor_about), Glyphs.VIBRATE) { open(::motorPage) }
+        }
+        tip(list, tr(R.string.mh_tip))
+        return scroll(list)
+    }
+
+    /** What the motor follows: three mixes of tune and beat, or everything. */
+    private fun feelChips(m: MusicHaptics): View {
+        val mixes = listOf(R.string.mh_mix_tune to (100 to 0), R.string.mh_mix_both to (100 to 60), R.string.mh_mix_beat to (0 to 100), R.string.mh_mix_all to null)
+        val box = LinearLayout(this)
+        val views = ArrayList<TextView>()
+        fun paint() {
+            val now = if (!m.followTune) null else Math.round(m.melody * 100) to Math.round(m.rhythm * 100)
+            for ((i, x) in mixes.withIndex()) {
+                val on = x.second == now
+                views[i].isSelected = on
+                views[i].setTextColor(if (on) Color.WHITE else 0xB3FFFFFF.toInt())
+                views[i].background = GradientDrawable().apply {
+                    cornerRadius = 22 * dp
+                    setColor(if (on) AppTheme.withAlpha(AppTheme.accent.color, 150) else 0x1AFFFFFF)
+                }
+            }
+        }
+        for ((name, mix) in mixes) {
+            val v = text(tr(name), 14f, 600, Color.WHITE).apply {
+                gravity = Gravity.CENTER
+                minHeight = px(48f)
+                setOnClickListener {
+                    performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                    val e = prefs.edit().putString(Prefs.MUSIC_MODE, if (mix == null) Prefs.MUSIC_SONG else Prefs.MUSIC_TUNE)
+                    if (mix != null) {
+                        e.putInt(Prefs.MUSIC_MELODY, mix.first).putInt(Prefs.MUSIC_RHYTHM, mix.second)
+                        m.melody = mix.first / 100f
+                        m.rhythm = mix.second / 100f
+                    }
+                    e.apply()
+                    m.followTune = mix != null
+                    paint()
+                    songCard?.sync()
+                }
+                pressIn(this)
+            }
+            views += v
+            box.addView(v, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = px(3f); rightMargin = px(3f) })
+        }
+        paint()
+        return box
+    }
+
+    /** The mix by hand, the timing, and the way round for phones that do it differently. */
+    private fun musicFinePage(): View {
+        val m = musicReady()
+        val list = pageList()
+        titleBar(list, tr(R.string.mh_fine))
+        caption(list, tr(R.string.mh_mix))
+        card(list) {
+            fun tune() {
+                if (m.followTune) return
+                m.followTune = true
+                prefs.edit().putString(Prefs.MUSIC_MODE, Prefs.MUSIC_TUNE).apply()
+            }
+            live(slider(it, tr(R.string.mh_melody), Prefs.MUSIC_MELODY, 100, 0, 100, "%")) { v -> m.melody = v / 100f; tune() }
+            live(slider(it, tr(R.string.mh_rhythm), Prefs.MUSIC_RHYTHM, 60, 0, 100, "%")) { v -> m.rhythm = v / 100f; tune() }
+        }
+        tip(list, tr(R.string.mh_mix_tip))
+        card(list) {
+            live(slider(it, tr(R.string.mh_delay), Prefs.MUSIC_DELAY, 0, -200, 200, " ms", tr(R.string.mh_earlier), tr(R.string.mh_later))) { v -> m.delay = v }
+        }
+        tip(list, tr(R.string.mh_delay_tip))
+        card(list) {
+            switch(it, tr(R.string.mh_hold), tr(R.string.mh_hold_about), Prefs.MUSIC_HOLD, true) { on -> m.hold = on }
+        }
+        return scroll(list)
+    }
+
+    /** What this phone's motor can do, and a tone to try it with. */
+    private fun motorPage(): View {
+        val m = musicReady()
+        val list = pageList()
+        titleBar(list, tr(R.string.mh_motor))
+        card(list) {
+            nav(it, tr(R.string.mh_sweep), tr(R.string.mh_sweep_about), Icons.MOTION) {
+                m.loadSweep(tr(R.string.mh_sweep))
+                // The player is on the page this one came from.
+                goBack()
+            }
+        }
+        caption(list, tr(R.string.mh_phone))
+        card(list) { c ->
+            for (f in MusicHaptics.facts(this)) {
+                val row = rowBox(null)
+                row.addView(titles(tr(f.title), null), LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(text(f.value, 15f, 600, if (f.good == false) OneUi.SECONDARY else OneUi.SUMMARY))
+                c.addView(row)
+            }
+            button(c, tr(R.string.mh_copy)) {
+                getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("BetterUI motor", MusicHaptics.report(this)))
+                android.widget.Toast.makeText(this, tr(R.string.mh_copied), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        tip(list, tr(R.string.mh_phone_tip))
+        return scroll(list)
+    }
+
+    /**
+     * While a song plays here, the volume keys turn the song up and down and leave the vibration
+     * alone. At the song's loudest they go on with the phone's own volume.
+     */
+    override fun onKeyDown(code: Int, e: android.view.KeyEvent): Boolean {
+        val m = music
+        val up = code == android.view.KeyEvent.KEYCODE_VOLUME_UP
+        if ((up || code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) && buildingMusicPage && m != null && m.hold && !m.tone &&
+            m.state == MusicHaptics.State.PLAYING && m.way == MusicHaptics.Way.EFFECT
+        ) {
+            val now = prefs.getInt(Prefs.MUSIC_VOLUME, 50)
+            if (!(up && now >= 100)) {
+                val v = (now + if (up) 5 else -5).coerceIn(0, 100)
+                val s = songVolume
+                if (s != null) s.set(v) else { prefs.edit().putInt(Prefs.MUSIC_VOLUME, v).apply(); m.volume = songGain(v) }
+                return true
+            }
+        }
+        val done = super.onKeyDown(code, e)
+        songCard?.postDelayed({ syncQuiet() }, 300L)
+        return done
+    }
+
     private fun pickPicture(request: Int) {
         val pick = if (Build.VERSION.SDK_INT >= 33) {
             Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*")
@@ -1557,6 +1810,10 @@ class SetupActivity : Activity() {
                     if (stack.isNotEmpty()) show(stack[stack.size - 1], 0)
                 }
             }.start()
+            return
+        }
+        if (requestCode == REQUEST_SONG) {
+            haptics().load(uri)
             return
         }
         if (requestCode == REQUEST_PARALLAX) {
@@ -2630,5 +2887,6 @@ class SetupActivity : Activity() {
         const val REQUEST_WIDGET_SETUP = 46
         const val REQUEST_CHARGE_VIDEO = 50
         const val REQUEST_PARALLAX = 51
+        const val REQUEST_SONG = 52
     }
 }

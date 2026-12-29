@@ -70,6 +70,10 @@ internal fun FeatureShot.note(c: Canvas, shot: Shot) {
         Shot.STANDBY_TILT -> standbyTilt(c)
         Shot.BUDDY_NOW -> buddyNow(c)
         Shot.AOD_KEY -> aodKey(c)
+        Shot.FLOW_BACK -> flowBack(c)
+        Shot.MUSIC_STRENGTH -> musicStrength(c)
+        Shot.MUSIC_PLAYER -> musicPlayer(c)
+        Shot.MUSIC_VOLUME -> musicVolume(c)
         else -> Unit
     }
 }
@@ -988,4 +992,93 @@ private fun FeatureShot.aodKey(c: Canvas) {
     word(c, "10:08", 0f, 58f, 28f, 0.85f, 300)
     glyph(c, Glyphs.VOLUME, 108f, 78f, 18f, a = 0.4f + 0.6f * press)
     finger(c, 98f, 78f, press)
+}
+
+/** A look at an app, a quick scroll in it, and it still goes in. */
+private fun FeatureShot.flowBack(c: Canvas) {
+    phone(c)
+    val k = go(1.6f, 2.4f)
+    val scroll = 46f * (go(0.7f, 1.2f))
+    onScreen(c) {
+        homeIcons(c, 1f)
+        c.save()
+        c.translate(0f, 160f * (1f - go(0f, 0.35f)))
+        window(c, k, appTint(), null)
+        val a = 1f - go(0f, 0.5f, k)
+        val s = mix(1f, 0.15f, k)
+        c.scale(s, s, 0f, 34f)
+        for (i in 0..5) {
+            val y = 56f + i * 24f - scroll
+            if (y > 48f) {
+                box(c, -92f, y, -76f, y + 16f, 5f, ink(Color.WHITE, 0.8f * a))
+                line(c, -66f, y + 2f, 90f - (i * 29) % 40, 0.9f * a)
+                line(c, -66f, y + 10f, 130f - (i * 37) % 50, 0.4f * a, 3f)
+            }
+        }
+        c.restore()
+    }
+    finger(c, 40f, 98f - scroll, go(0.5f, 0.65f) - go(1.15f, 1.3f))
+    val gulp = go(2.2f, 2.45f) - go(2.45f, 2.9f)
+    val o = stay(2.3f, 3.5f)
+    songPill(c, -30f - 14f * o - 4f * gulp, 30f + 14f * o + 4f * gulp, go(2.5f, 2.8f) - go(3.4f, 3.6f))
+}
+
+/** A phone that hums; [k] is how strongly. */
+private fun FeatureShot.humming(c: Canvas, x: Float, k: Float) {
+    c.save()
+    c.translate(x + 2.2f * k * sin(clock * 80f), 0f)
+    body(c) { glyph(c, Glyphs.NOTE, 0f, 59f, 24f) }
+    c.restore()
+    for (i in 0..2) {
+        val a = ((k * 3f - i).coerceIn(0f, 1f)) * (0.75f + 0.25f * sin(clock * 11f - i))
+        rect.set(x - 36f - i * 9f, 59f - 24f - i * 7f, x + 36f + i * 9f, 59f + 24f + i * 7f)
+        for (s in intArrayOf(150, -30)) c.drawArc(rect, s.toFloat(), 60f, false, outline(AppTheme.lighten(accent, 0.3f), a, 2.6f))
+        paint.style = Paint.Style.FILL
+    }
+}
+
+/** From soft to strong with a slider of its own. */
+private fun FeatureShot.musicStrength(c: Canvas) {
+    val k = 0.2f + 0.8f * (go(0.6f, 1.7f) - go(2.9f, 3.9f))
+    humming(c, -58f, k)
+    box(c, 6f, 42f, 112f, 78f, 12f, ink(DARK, 0.85f))
+    glyph(c, Glyphs.VIBRATE, 20f, 60f, 15f)
+    slider(c, 34f, 60f, 64f, k)
+    finger(c, 34f + 64f * k, 60f, 0.8f)
+}
+
+/** The melody moves past a line in the middle, over the buttons of a player. */
+private fun FeatureShot.musicPlayer(c: Canvas) {
+    box(c, -98f, 8f, 98f, 110f, 16f, ink(AppTheme.mix(0xFF0C0D10.toInt(), accent, 0.22f)))
+    c.save()
+    c.clipRect(-90f, 12f, 90f, 74f)
+    val notes = intArrayOf(2, 2, 3, 4, 4, 3, 2, 1, 0, 0, 1, 2)
+    for (i in -5..16) {
+        val x = i * 22f - clock / FeatureShot.LOOP * 22f * 12f + 0f
+        for (turn in 0..1) {
+            val l = x + turn * 22f * 12f
+            val hit = l <= 0f && l + 18f > 0f
+            if (i in 0..11 || turn == 0) box(c, l, 60f - 10f * notes[i.mod(12)], l + 18f, 66f - 10f * notes[i.mod(12)], 3f, ink(if (hit) Color.WHITE else AppTheme.lighten(accent, 0.2f), if (l < -18f) 0.45f else 0.95f))
+        }
+    }
+    c.restore()
+    box(c, -0.8f, 14f, 0.8f, 74f, 0.8f, ink(Color.WHITE, 0.7f))
+    glyph(c, Glyphs.REWIND, -36f, 92f, 16f)
+    c.drawCircle(0f, 92f, 13f, ink(accent))
+    glyph(c, Glyphs.PAUSE, 0f, 92f, 15f)
+    glyph(c, Glyphs.FORWARD, 36f, 92f, 16f)
+}
+
+/** The song gets quieter, the vibration doesn't. */
+private fun FeatureShot.musicVolume(c: Canvas) {
+    humming(c, -58f, 0.8f)
+    val v = 0.9f - 0.65f * (go(0.8f, 1.9f) - go(3.2f, 4f))
+    for (row in 0..1) {
+        val y = 42f + row * 34f
+        val k = if (row == 0) v else 0.8f
+        box(c, 6f, y - 13f, 112f, y + 13f, 13f, ink(DARK, 0.85f))
+        box(c, 34f, y - 3f, 102f, y + 3f, 3f, ink(Color.WHITE, 0.2f))
+        box(c, 34f, y - 3f, 34f + 68f * k, y + 3f, 3f, ink(if (row == 0) Color.WHITE else accent))
+        glyph(c, if (row == 0) Glyphs.VOLUME else Glyphs.VIBRATE, 20f, y, 14f)
+    }
 }

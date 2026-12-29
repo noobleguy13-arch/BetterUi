@@ -24,7 +24,7 @@ object Changelog {
         POUR(R.string.apps_into_the_island), POUR_APPS(R.string.which_apps), DOTS(R.string.dots),
         PARALLAX(R.string.parallax_wallpaper), CHARGE(R.string.charge_animation), AOD(R.string.aod_title),
         STANDBY(R.string.standby), STATUS(R.string.status_icons), BUDDY(R.string.companion),
-        TORCH(R.string.torch), SHAKE(R.string.shake_actions), CUSTOMIZE(R.string.customize_app), CREDITS(R.string.credits),
+        TORCH(R.string.torch), SHAKE(R.string.shake_actions), MUSIC(R.string.mh_title), CUSTOMIZE(R.string.customize_app), CREDITS(R.string.credits),
     }
 
     class Note(val kind: Kind, @param:StringRes val title: Int, @param:StringRes val text: Int, val shot: Shot, val dest: Dest)
@@ -39,11 +39,21 @@ object Changelog {
 
     /** Newest first. Numbers that are missing were builds with nothing left to tell. */
     val ALL = listOf(
-        Update(42, null, listOf(new(R.string.t_heaven, R.string.cl_heaven, Shot.HEAVEN, Dest.CHARGE))),
-        Update(40, null, listOf(better(R.string.t_thumbs, R.string.cl_thumbs, Shot.THUMBS, Dest.EARLIER))),
+        Update(43, null, listOf(new(R.string.t_heaven, R.string.cl_heaven, Shot.HEAVEN, Dest.CHARGE))),
+        Update(41, null, listOf(better(R.string.t_thumbs, R.string.cl_thumbs, Shot.THUMBS, Dest.EARLIER))),
         Update(38, null, listOf(fixed(R.string.t_smears, R.string.cl_parallax_smears, Shot.SMEARS, Dest.PARALLAX))),
         Update(36, null, listOf(fixed(R.string.t_torch_card, R.string.cl_torch_card, Shot.TORCH_CARD, Dest.TORCH))),
+        Update(35, null, listOf(fixed(R.string.t_flow_back, R.string.cl_flow_back, Shot.FLOW_BACK, Dest.POUR))),
+        Update(
+            34, null,
+            listOf(
+                new(R.string.t_music_strength, R.string.cl_music_strength, Shot.MUSIC_STRENGTH, Dest.MUSIC),
+                better(R.string.t_music_player, R.string.cl_music_player, Shot.MUSIC_PLAYER, Dest.MUSIC),
+                fixed(R.string.t_music_volume, R.string.cl_music_volume, Shot.MUSIC_VOLUME, Dest.MUSIC),
+            ),
+        ),
         Update(33, null, listOf(better(R.string.t_areas, R.string.cl_areas, Shot.AREAS, Dest.HOME))),
+        Update(32, null, listOf(new(R.string.t_music, R.string.cl_music, Shot.MUSIC, Dest.MUSIC))),
         Update(
             30, R.string.v1_2_0_beta,
             listOf(
