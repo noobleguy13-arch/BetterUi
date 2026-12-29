@@ -958,4 +958,6 @@
     <string name="mh_phone_tip">The melody needs only the first two. Frequency control is a newer way that not many phones offer.</string>
     <string name="t_music">Music vibration</string>
     <string name="cl_music">It follows a song\'s melody and plays it on the vibration motor, low enough for the motor to move at each note\'s speed, with the beat under it. Pick a song or try the test tune, in Music vibration. The page also shows what your phone\'s motor can do. No root.</string>
+    <string name="t_flow_back">Apps flow in again</string>
+    <string name="cl_flow_back">Apps flow into the island again when you leave them. Since build 24 the picture of the app was always taken for an old one, so nothing happened. It also works now if you scroll right after opening an app.</string>
 </resources>

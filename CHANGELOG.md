@@ -2,6 +2,11 @@
 
 The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds 7 to 28 came between 1.1.0 and 1.2.0, and those from 31 on after it; the number is the build's `versionCode`.
 
+## Test build 35
+
+**Fixed**
+- Apps flow in again: Apps flow into the island again when you leave them. Since build 24 the picture of the app was always taken for an old one, so nothing happened. It also works now if you scroll right after opening an app.
+
 ## Test build 34
 
 **New**
