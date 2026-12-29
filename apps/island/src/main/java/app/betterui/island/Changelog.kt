@@ -39,7 +39,7 @@ object Changelog {
     /** Newest first. Numbers that are missing were builds with nothing left to tell. */
     val ALL = listOf(
         Update(
-            29, null,
+            30, R.string.v1_2_0_beta,
             listOf(
                 new(R.string.t_groups, R.string.cl_sorted, Shot.GROUPS, Dest.HOME),
                 new(R.string.t_notes, R.string.cl_notes, Shot.NOTES, Dest.EARLIER),

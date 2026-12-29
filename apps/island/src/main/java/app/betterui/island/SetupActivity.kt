@@ -497,6 +497,7 @@ class SetupActivity : Activity() {
         prefs.edit().putInt(Prefs.CHANGELOG_SEEN, Changelog.LATEST).apply()
         val list = pageList()
         titleBar(list, tr(R.string.whats_new))
+        caption(list, Changelog.ALL.first().title)
         updateNotes(list, Changelog.ALL.first())
         card(list) { button(it, tr(R.string.continue_label)) { onBackPressed() } }
         card(list) {
