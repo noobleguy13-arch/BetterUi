@@ -377,7 +377,7 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
     private val discY = Spring(0f)
     private val bridge = android.graphics.Path()
     private var spin = 0f
-    private val punchStyle get() = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) != Prefs.STYLE_PILL
+    private val punchStyle get() = !Prefs.oneBody(prefs)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), (175 * dp).toInt())
@@ -414,13 +414,19 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
         super.onDetachedFromWindow()
     }
 
-    private fun restW() = if (prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) prefs.getInt(Prefs.PILL_WIDTH, 104).toFloat() else 30f
+    private val notch get() = Prefs.notch(prefs)
+    /** The notch as it is set, as far as it fits on this small screen. */
+    private fun notchW() = min(prefs.getInt(Prefs.NOTCH_WIDTH, Prefs.NOTCH_WIDTH_DEFAULT).toFloat(), width / dp * 0.75f)
+    private fun restH() = if (notch) prefs.getInt(Prefs.NOTCH_HEIGHT, Prefs.NOTCH_HEIGHT_DEFAULT).toFloat() else 30f
+    private fun fullW() = if (notch) max(notchW() + 28f, 150f) else 196f
+
+    private fun restW() = if (notch) notchW() else if (prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) prefs.getInt(Prefs.PILL_WIDTH, 104).toFloat() else 30f
 
     private fun target(s: Int) {
         val (tw, th) = when (s) {
-            1, 3 -> 196f to 34f
+            1, 3 -> fullW() to (if (notch) restH() else 34f)
             2 -> min(width / dp - 24f, 340f) to 132f
-            else -> restW() to 30f
+            else -> restW() to restH()
         }
         w.target = tw
         h.target = th
@@ -472,39 +478,51 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
             return
         }
         val cx = width / 2f
-        val top = 14f * dp
+        val top = if (notch) 9.5f * dp else 14f * dp
         // Phone top edge, for scale.
         paint.shader = null
         paint.color = 0x22FFFFFF
-        rect.set(cx - width * 0.46f, top - 6f * dp, cx + width * 0.46f, top - 4.5f * dp)
+        if (notch) rect.set(cx - width * 0.46f, top - 1.5f * dp, cx + width * 0.46f, top)
+        else rect.set(cx - width * 0.46f, top - 6f * dp, cx + width * 0.46f, top - 4.5f * dp)
         canvas.drawRoundRect(rect, dp, dp, paint)
 
         val pw = w.value * dp
         val ph = h.value * dp
         val color = prefs.getInt(Prefs.ISLAND_COLOR, Color.BLACK)
         val style = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH)
-        val open = ((h.value - 30f) / 102f).coerceIn(0f, 1f)
-        val compact = ((w.value - restW()) / (196f - restW())).coerceIn(0f, 1f)
+        val open = ((h.value - restH()) / (132f - restH())).coerceIn(0f, 1f)
+        val compact = ((w.value - restW()) / (fullW() - restW())).coerceIn(0f, 1f)
 
-        if (style != Prefs.STYLE_PILL && compact < 0.02f) {
+        if (style != Prefs.STYLE_PILL && !notch && compact < 0.02f) {
             // Three camera punches at rest.
             paint.color = color
             for (i in -1..1) canvas.drawCircle(cx + i * 34f * dp, top + 15f * dp, 12f * dp, paint)
             return
         }
         rect.set(cx - pw / 2f, top, cx + pw / 2f, top + ph)
-        val radius = min(ph / 2f, 30f * dp + (1f - open) * 100f * dp)
+        val round = restH() * 0.7f * prefs.getInt(Prefs.NOTCH_ROUND, 50) / 100f
+        val radius = if (notch) min(ph, (round + (30f - round) * open) * dp) else min(ph / 2f, 30f * dp + (1f - open) * 100f * dp)
         paint.color = color
+        if (notch) {
+            // Hung from the line that stands for the screen's edge.
+            canvas.save()
+            canvas.clipRect(0f, top, width.toFloat(), height.toFloat())
+            rect.top -= radius + 2f * dp
+        }
         canvas.drawRoundRect(rect, radius, radius, paint)
         // Liquid glass rim, brighter as it opens.
         rimPaint.strokeWidth = 1.1f * dp
         rimPaint.shader = LinearGradient(0f, rect.top, 0f, rect.bottom, Color.argb((70 + 60 * open).toInt(), 255, 255, 255), 0x10FFFFFF, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(rect, radius, radius, rimPaint)
+        if (notch) {
+            canvas.restore()
+            rect.top = top
+        }
         if (compact < 0.3f) return
         val a = ((compact - 0.3f) / 0.7f).coerceIn(0f, 1f)
-        val art = (22f + 44f * open) * dp
+        val art = (restH() - 8f + (74f - restH()) * open) * dp
         val ax = rect.left + (6f + 10f * open) * dp
-        val ay = rect.top + (6f + 10f * open) * dp
+        val ay = rect.top + (if (notch) 4f + 12f * open else 6f + 10f * open) * dp
         paint.shader = LinearGradient(ax, ay, ax + art, ay + art, 0xFF3E7BF6.toInt(), 0xFF8A3BFF.toInt(), Shader.TileMode.CLAMP)
         paint.alpha = (255 * a).toInt()
         rect.set(ax, ay, ax + art, ay + art)
@@ -514,7 +532,7 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
         paint.color = Color.argb((230 * a).toInt(), 255, 255, 255)
         val t = SystemClock.uptimeMillis() / 140.0
         val wx = cx + pw / 2f - (16f + 10f * open) * dp
-        val wy = top + (if (open > 0.5f) 26f else 17f) * dp
+        val wy = top + (if (open > 0.5f) 26f else if (notch) restH() / 2f else 17f) * dp
         for (i in 0 until 5) {
             val bh = (5f + 7f * ((sin(t + i * 1.2) + 1.0) / 2.0).toFloat()) * dp
             rect.set(wx - i * 4f * dp, wy - bh / 2f, wx - i * 4f * dp + 2f * dp, wy + bh / 2f)

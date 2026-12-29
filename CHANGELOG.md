@@ -5,6 +5,7 @@ The app shows the same notes once after an update (`apps/island/.../Changelog.kt
 ## Test builds (still 1.1.0 Beta)
 
 **New**
+- Notch: a third island style, recommended for tablets. The island hangs from the top edge of the screen as a notch, with the same animations: it grows for music, calls and notifications, opens into the player, and sheds dots. Set its width, height and corners under Island > Notch size. On tablets it also stays when the screen is sideways. Your style stays as it is unless you pick it under Island > Style.
 - Parallax wallpaper: pick any picture, and your phone works out what is near and what is far in it. Tilt the phone and the parts move apart, like looking through a window. Off until you set it as your wallpaper.
 - 4D parallax: the parallax wallpaper can move by itself. The picture drifts in depth, and dust, snow or sparks float through it, behind the things that are nearer. It rests a few seconds after your last tilt or touch. Off unless you turn it on under Parallax wallpaper; it uses more battery.
 - Charging animation: plug in and the screen fills with liquid, sparks or light, in your colour, up to your battery level. Or use a short video of your own. Off unless you turn it on.

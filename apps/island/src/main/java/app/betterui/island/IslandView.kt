@@ -50,6 +50,9 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
      */
     var corner = 0
 
+    /** False where the screen has no camera hole to cover (most tablets); only the notch style asks. */
+    var hasCamera = true
+
     /** Extra black ring around the real punch, so it looks like a bigger cutout (px). */
     var bigPunchPx = 0f
     /** The punch as drawn: the real one plus the optional ring. */
@@ -297,6 +300,10 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         pill.heightScale = p.getInt(Prefs.PILL_HEIGHT, 100) / 100f
         pill.offX = p.getInt(Prefs.PILL_X, 0) * dp
         pill.offY = p.getInt(Prefs.PILL_Y, 0) * dp
+        pill.notch = Prefs.notch(p)
+        pill.notchW = p.getInt(Prefs.NOTCH_WIDTH, Prefs.NOTCH_WIDTH_DEFAULT) * dp
+        pill.notchH = p.getInt(Prefs.NOTCH_HEIGHT, Prefs.NOTCH_HEIGHT_DEFAULT) * dp
+        pill.notchRound = p.getInt(Prefs.NOTCH_ROUND, 50) / 100f
         pill.splitOn = p.getBoolean(Prefs.ISLAND_SPLIT, true)
         pill.setSplit(p.getInt(Prefs.ISLAND_SPLIT_STRETCH, 65) / 100f, p.getInt(Prefs.ISLAND_SPLIT_GAP, 7) * dp, p.getInt(Prefs.ISLAND_SPLIT_PLAY, 70) / 100f, p.getInt(Prefs.ISLAND_DOT_SIZE, 100) / 100f)
         pill.dotsForAll = p.getBoolean(Prefs.ISLAND_DOT_ALL, true)
@@ -625,7 +632,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         val px = punchX
         val py = punchY
         val pr = mainR
-        punches.draw(canvas, black)
+        if (hasCamera || !pill.notch) punches.draw(canvas, black)
 
         // The record.
         val dr = discR.value.coerceAtLeast(0f)

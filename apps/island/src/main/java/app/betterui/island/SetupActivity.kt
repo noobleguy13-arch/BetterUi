@@ -332,14 +332,17 @@ class SetupActivity : Activity() {
 
     /** Everything in the app, sorted: one list for each card of the main page. */
     private fun groups(): List<List<Group>> {
-        val pill = pillStyle()
-        // The two that only work in the Pill style say so instead of On.
+        val pill = Prefs.oneBody(prefs)
+        // The two that need the Pill or Notch style say so instead of On.
         fun pillOnly(key: String) = if (pill) onOff(prefs.getBoolean(key, true)) else tr(R.string.pill_style_only)
         val island = Group(
             tr(R.string.island), Icons.PUNCHES,
             listOf(
                 tr(R.string.how_it_looks) to listOfNotNull(
-                    if (pill) page(
+                    if (Prefs.notch(prefs)) page(
+                        R.string.notch_size, R.string.in_notch, Icons.TUNE,
+                        if (prefs.getBoolean(Prefs.NOTCH_ALWAYS, true)) tr(R.string.notch_size_now, prefs.getInt(Prefs.NOTCH_WIDTH, Prefs.NOTCH_WIDTH_DEFAULT), prefs.getInt(Prefs.NOTCH_HEIGHT, Prefs.NOTCH_HEIGHT_DEFAULT)) else tr(R.string.only_when_something_is_on), ::notchPage,
+                    ) else if (pill) page(
                         R.string.pill_size_and_position, R.string.in_pill, Icons.TUNE,
                         if (prefs.getBoolean(Prefs.PILL_ALWAYS, true)) tr(R.string.always_shown_dp_long, prefs.getInt(Prefs.PILL_WIDTH, 104)) else tr(R.string.only_when_something_is_on), ::pillPage,
                     ) else null,
@@ -438,7 +441,7 @@ class SetupActivity : Activity() {
                 switch(it, tr(R.string.dynamic_punch), tr(R.string.the_island_around_your_camera), Prefs.ISLAND_ENABLED, true)
                 choice(
                     it, tr(R.string.style), Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH,
-                    listOf(Prefs.STYLE_PUNCH to tr(R.string.camera_punches), Prefs.STYLE_PILL to tr(R.string.pill)),
+                    listOf(Prefs.STYLE_PUNCH to tr(R.string.camera_punches), Prefs.STYLE_PILL to tr(R.string.pill), Prefs.STYLE_NOTCH to tr(R.string.notch_for_tablets)),
                 )
             }
         }
@@ -451,8 +454,6 @@ class SetupActivity : Activity() {
     }
 
     private fun onOff(on: Boolean) = if (on) tr(R.string.on) else tr(R.string.off)
-
-    private fun pillStyle() = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
 
     /** The log that bug reports need. It covers the whole app, not only Fullscreen AOD. */
     private fun logPage(): View {
@@ -1625,7 +1626,7 @@ class SetupActivity : Activity() {
             nav(it, tr(R.string.which_apps), tr(R.string.which_apps_about)) { open(::pourAppsPage) }
         }
         tip(list, tr(R.string.for_this_it_keeps_a_picture))
-        if (!pillStyle()) tip(list, tr(R.string.these_work_in_the_pill_style))
+        if (!Prefs.oneBody(prefs)) tip(list, tr(R.string.these_work_in_the_pill_style))
         return scroll(list)
     }
 
@@ -1633,7 +1634,7 @@ class SetupActivity : Activity() {
     private fun dotsPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.dots))
-        val pill = pillStyle()
+        val pill = Prefs.oneBody(prefs)
         card(list) {
             switch(it, tr(R.string.split_like_liquid), tr(R.string.with_more_than_one_thing_going), Prefs.ISLAND_SPLIT, true)
             switch(it, tr(R.string.a_dot_for_everything), tr(R.string.torch_charging_screen_recording_new_notifications), Prefs.ISLAND_DOT_ALL, true)
@@ -1870,6 +1871,30 @@ class SetupActivity : Activity() {
             }
         }
         tip(list, tr(R.string.changes_show_on_the_real_pill))
+        return scroll(list)
+    }
+
+    /** Notch style: keep it on screen, its size and corners. */
+    private fun notchPage(): View {
+        val list = pageList()
+        titleBar(list, tr(R.string.notch))
+        tip(list, tr(R.string.notch_recommended))
+        previewCard(list)
+        card(list) {
+            switch(it, tr(R.string.always_show_the_notch), tr(R.string.always_show_the_notch_about), Prefs.NOTCH_ALWAYS, true)
+            if (resources.configuration.smallestScreenWidthDp >= 600) switch(it, tr(R.string.notch_sideways), tr(R.string.notch_sideways_about), Prefs.NOTCH_LANDSCAPE, true)
+        }
+        caption(list, tr(R.string.size))
+        card(list) {
+            slider(it, tr(R.string.width), Prefs.NOTCH_WIDTH, Prefs.NOTCH_WIDTH_DEFAULT, 100, 360, tr(R.string.unit_dp), tr(R.string.narrow), tr(R.string.wide))
+            slider(it, tr(R.string.height), Prefs.NOTCH_HEIGHT, Prefs.NOTCH_HEIGHT_DEFAULT, 24, 64, tr(R.string.unit_dp), tr(R.string.slim), tr(R.string.tall))
+            slider(it, tr(R.string.corners), Prefs.NOTCH_ROUND, 50, 0, 100, "%", tr(R.string.square), tr(R.string.round))
+            button(it, tr(R.string.reset_size)) {
+                prefs.edit().remove(Prefs.NOTCH_WIDTH).remove(Prefs.NOTCH_HEIGHT).remove(Prefs.NOTCH_ROUND).apply()
+                show(stack[stack.size - 1], 0)
+            }
+        }
+        tip(list, tr(R.string.notch_size_tip))
         return scroll(list)
     }
 
