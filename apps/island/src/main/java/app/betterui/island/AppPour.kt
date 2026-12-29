@@ -111,6 +111,7 @@ class AppPour(
 
     /** Apps seen with something in the island: worth a picture before their event is up. */
     private fun known() = prefs.getStringSet(Prefs.ISLAND_POUR_APPS, null).orEmpty()
+    private fun expected(pkg: String) = pkg in known() && PourApps.may(svc, prefs, pkg)
 
     /** [at]: when the window event happened (uptime). */
     fun seen(pkg: String, isHome: Boolean, at: Long) {
@@ -146,10 +147,10 @@ class AppPour(
             left = was
             leftAt = at
             tryPour()
-            if (left != null && (ownedBy(was) != null || was in known())) log("waiting for $was to show up in the island")
+            if (left != null && (ownedBy(was) != null || expected(was))) log("waiting for $was to show up in the island")
         }
         loadSheet()
-        watchTouches(isHome || ownedBy(pkg) != null || pkg in known())
+        watchTouches(isHome || ownedBy(pkg) != null || expected(pkg))
         handler.postDelayed(shoot, SETTLE_MS)
     }
 
@@ -208,7 +209,6 @@ class AppPour(
             tryPour()
             if (busy() && !handler.hasCallbacks(shoot)) handler.postDelayed(shoot, SETTLE_MS)
         } else if (ownedBy(pkg) != null) {
-            if (pkg !in known()) prefs.edit().putStringSet(Prefs.ISLAND_POUR_APPS, known() + pkg).apply()
             watchTouches(true)
             if (!handler.hasCallbacks(shoot)) handler.post(shoot)
         }
@@ -277,7 +277,7 @@ class AppPour(
             val pkg = front ?: return
             if (!on || svc.getSystemService(PowerManager::class.java)?.isInteractive != true) return
             // An app nobody expects anything from: no picture, and nothing to wake up for.
-            if (!frontIsHome && ownedBy(pkg) == null && pkg !in known()) return
+            if (!frontIsHome && ownedBy(pkg) == null && !expected(pkg)) return
             if (view == null) take(pkg)
             // With nothing in the island, one picture of the home screen will do.
             if (!frontIsHome || busy()) handler.postDelayed(this, REFRESH_MS)
@@ -418,7 +418,7 @@ class AppPour(
         val pkg = front ?: return
         if (!on) return
         touchesHere = 0
-        watchTouches(frontIsHome || ownedBy(pkg) != null || pkg in known())
+        watchTouches(frontIsHome || ownedBy(pkg) != null || expected(pkg))
         again(SETTLE_MS)
     }
 

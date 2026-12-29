@@ -30,6 +30,9 @@ object Prefs {
     /** Pill style: leaving an app that is in the island pours it into the pill; apps seen to do so. */
     const val ISLAND_POUR = "island_pour"
     const val ISLAND_POUR_APPS = "island_pour_apps"
+    /** Apps the user let in or kept out; for the rest see [PourApps]. */
+    const val ISLAND_POUR_YES = "island_pour_yes"
+    const val ISLAND_POUR_NO = "island_pour_no"
     const val ISLAND_COLOR = "island_color"
     const val ISLAND_ACCENT = "island_accent"
     /** The player, meters and progress take the cover's colours. */
