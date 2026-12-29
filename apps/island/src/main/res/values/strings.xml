@@ -791,7 +791,7 @@
     <string name="in_dots">What gets a dot, size, personality, stretch, gap</string>
     <string name="in_quick_actions">Tap, double tap, long press, swipe down</string>
     <string name="in_super_wallpaper">Your own video, AOD frame, unlock point, installed live wallpapers</string>
-    <string name="in_parallax">Your picture in depth, strength, direction, 4D motion</string>
+    <string name="in_parallax">Your picture in depth, foreground and background, strength, direction, 4D motion</string>
     <string name="in_unlock">Effect, duration, easing, and the look of the vortex</string>
     <string name="in_charge">Style, colour, battery level, your own video</string>
     <string name="in_aod">Your picture, brightness, size, fade, burn-in care, emergency stop</string>
@@ -821,6 +821,8 @@
     <string name="t_own_pages">Apps and Dots, each on a page</string>
     <string name="t_place">Pages keep their place</string>
     <string name="t_log">The diagnostic log moved</string>
+    <string name="t_objects">Choose what moves</string>
+    <string name="t_edges">Cleaner edges</string>
     <string name="t_4d">4D parallax</string>
     <string name="t_buttons">Notification buttons</string>
     <string name="t_hang_up">Hanging up</string>
@@ -866,4 +868,22 @@
     <string name="cl_own_pages">Apps into the island and Dots have pages of their own under Island, instead of being part of Motion.</string>
     <string name="cl_place">Go back and the page is where you left it, not at the top again. The back arrow is easier to hit too.</string>
     <string name="cl_log">It is under Help and about now, because it covers the whole app and not only Fullscreen AOD.</string>
+    <string name="cl_parallax_edges">Parallax wallpaper: cleaner edges when you tilt far, without the thin torn lines and loose scraps beside things. Pick your picture again to get the cleaner outline too.</string>
+    <string name="objects">Foreground and background</string>
+    <string name="objects_about">Tap things in your picture to bring them forward or push them back</string>
+    <string name="objects_set">You chose some things yourself</string>
+    <string name="objects_picture">Your picture. Tap a thing to select it</string>
+    <string name="objects_near">Set as foreground</string>
+    <string name="objects_near_about">In front of everything, so it moves the most</string>
+    <string name="objects_far">Set as background</string>
+    <string name="objects_far_about">Moves along with what is around it</string>
+    <string name="objects_auto">Leave it to the phone</string>
+    <string name="objects_auto_about">Takes your choice back for this</string>
+    <string name="objects_reset">Start over</string>
+    <string name="objects_failed">That didn\'t work. Your picture stays as it was</string>
+    <string name="objects_nothing">Found nothing there. Try the middle of it</string>
+    <string name="objects_tip">Tap a thing to select it. Tap more to add them, and tap one again to take it out. Things in your colour are foreground, dark ones are background.</string>
+    <string name="magic_touch">MagicTouch by Google MediaPipe</string>
+    <string name="magic_touch_about">Finds the outline of things you tap in a picture (Apache 2.0)</string>
+    <string name="cl_parallax_objects">Tap things in your parallax picture and your phone finds their outline by itself. Set them as foreground or background. In Parallax wallpaper, under Foreground and background; until you use it, the depth is found automatically like before.</string>
 </resources>

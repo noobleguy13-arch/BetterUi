@@ -39,7 +39,7 @@ object Changelog {
     /** Newest first. Numbers that are missing were builds with nothing left to tell. */
     val ALL = listOf(
         Update(
-            28, null,
+            29, null,
             listOf(
                 new(R.string.t_groups, R.string.cl_sorted, Shot.GROUPS, Dest.HOME),
                 new(R.string.t_notes, R.string.cl_notes, Shot.NOTES, Dest.EARLIER),
@@ -49,6 +49,8 @@ object Changelog {
                 better(R.string.t_log, R.string.cl_log, Shot.LOG, Dest.LOG),
             ),
         ),
+        Update(28, null, listOf(new(R.string.t_objects, R.string.cl_parallax_objects, Shot.PARALLAX, Dest.PARALLAX))),
+        Update(27, null, listOf(fixed(R.string.t_edges, R.string.cl_parallax_edges, Shot.PARALLAX, Dest.PARALLAX))),
         Update(
             26, null,
             listOf(

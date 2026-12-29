@@ -37,15 +37,27 @@ object PictureDepth {
         fun backBitmap(): Bitmap = Bitmap.createBitmap(back, w, h, Bitmap.Config.ARGB_8888)
     }
 
-    fun of(context: Context, picture: Bitmap): Maps {
+    /** What the user said about a point: in front, or part of the background. 0 is nothing. */
+    const val NEAR: Byte = 1
+    const val FAR: Byte = 2
+
+    fun height(picture: Bitmap) = max(8, Math.round(picture.height * WIDTH / picture.width.toFloat()))
+
+    /** [marks]: one of [NEAR], [FAR] and 0 for each point, or null. */
+    fun of(context: Context, picture: Bitmap, marks: ByteArray? = null): Maps {
         val w = WIDTH
-        val h = max(8, Math.round(picture.height * w / picture.width.toFloat()))
+        val h = height(picture)
         val small = pixels(picture, w, h)
-        return split(small, scale(infer(context, pixels(picture, IN, IN)), IN, IN, w, h), w, h)
+        return split(small, scale(infer(context, pixels(picture, IN, IN)), IN, IN, w, h), w, h, marks)
+    }
+
+    fun asset(context: Context, name: String): ByteBuffer {
+        val bytes = context.assets.open(name).use { it.readBytes() }
+        return ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).also { it.rewind() }
     }
 
     /** Shrinks by halves first, so fine detail averages out instead of flickering through. */
-    private fun pixels(src: Bitmap, w: Int, h: Int): IntArray {
+    fun pixels(src: Bitmap, w: Int, h: Int): IntArray {
         var b = src
         while (b.width >= w * 2 && b.height >= h * 2) b = Bitmap.createScaledBitmap(b, b.width / 2, b.height / 2, true)
         b = Bitmap.createScaledBitmap(b, w, h, true)
@@ -53,9 +65,7 @@ object PictureDepth {
     }
 
     private fun infer(context: Context, px: IntArray): FloatArray {
-        val bytes = context.assets.open(MODEL).use { it.readBytes() }
-        val model = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes)
-        model.rewind()
+        val model = asset(context, MODEL)
         val input = ByteBuffer.allocateDirect(IN * IN * 3 * 4).order(ByteOrder.nativeOrder())
         for (p in px) {
             input.putFloat(((p shr 16 and 255) / 255f - 0.485f) / 0.229f)
@@ -70,7 +80,7 @@ object PictureDepth {
     }
 
     /** From a raw depth estimate to clean layers. Pure arithmetic, so it can be tested without a phone. */
-    fun split(px: IntArray, raw: FloatArray, w: Int, h: Int): Maps {
+    fun split(px: IntArray, raw: FloatArray, w: Int, h: Int, marks: ByteArray? = null): Maps {
         val n = w * h
         val sorted = raw.copyOf().also { it.sort() }
         val lo = sorted[(n * 0.02f).toInt()]
@@ -96,6 +106,7 @@ object PictureDepth {
             d = FloatArray(n) { if (high[it] - low[it] > 0.08f) (if (d[it] - low[it] > high[it] - d[it]) high[it] else low[it]) else d[it] }
         }
         d = median(d, w, h)
+        if (marks != null) d = place(d, marks, w, h)
         d = soften(grow(d, w, h), w, h)
 
         // A hole is wherever something clearly farther lies within reach.
@@ -116,7 +127,7 @@ object PictureDepth {
         )
     }
 
-    private fun scale(s: FloatArray, sw: Int, sh: Int, w: Int, h: Int): FloatArray {
+    fun scale(s: FloatArray, sw: Int, sh: Int, w: Int, h: Int): FloatArray {
         val out = FloatArray(w * h)
         for (y in 0 until h) {
             val fy = ((y + 0.5f) * sh / h - 0.5f).coerceIn(0f, sh - 1f)
@@ -180,14 +191,68 @@ object PictureDepth {
         return pass(pass(s, w, h), h, w)
     }
 
+    /** Moves what the user marked in front of everything else, or back to what is around it. */
+    private fun place(d: FloatArray, marks: ByteArray, w: Int, h: Int): FloatArray {
+        val out = d.copyOf()
+        // Room in front: the rest keeps its order, a little closer together.
+        if (marks.any { it == NEAR }) for (i in out.indices) out[i] = if (marks[i] == NEAR) 0.88f + 0.12f * d[i] else 0.75f * d[i]
+        val seen = BooleanArray(d.size)
+        val queue = IntArray(d.size)
+        for (start in d.indices) {
+            if (marks[start] != FAR || seen[start]) continue
+            // One thing at a time, each to its own surroundings.
+            var n = 0
+            queue[n++] = start
+            seen[start] = true
+            var head = 0
+            while (head < n) {
+                val i = queue[head++]
+                val x = i % w
+                fun next(j: Int) {
+                    if (marks[j] == FAR && !seen[j]) {
+                        seen[j] = true
+                        queue[n++] = j
+                    }
+                }
+                if (x > 0) next(i - 1)
+                if (x < w - 1) next(i + 1)
+                if (i >= w) next(i - w)
+                if (i < d.size - w) next(i + w)
+            }
+            val inside = FloatArray(d.size)
+            var sum = 0f
+            for (k in 0 until n) {
+                inside[queue[k]] = 1f
+                sum += out[queue[k]]
+            }
+            val old = sum / n
+            val rim = spread(inside, w, h, RIM, true)
+            val reach = spread(inside, w, h, RIM * 3, true)
+            // Beyond the rim, where the estimate no longer smears the thing itself outwards.
+            val around = d.indices.filter { reach[it] > 0f && rim[it] == 0f && marks[it] != NEAR }.map { out[it] }.sorted()
+            var to = if (around.isEmpty()) 0f else around[around.size / 10]
+            // Nothing farther around it, like a sky taken for something near: all the way back.
+            if (to > old - 0.08f) to = 0f
+            for (i in out.indices) {
+                if (inside[i] > 0f) out[i] = min(out[i], to)
+                else if (rim[i] > 0f && marks[i] != NEAR && out[i] > to && out[i] > old - 0.15f) out[i] = to
+            }
+        }
+        return out
+    }
+
+    /** How far beside a thing the depth estimate still counts as part of it. */
+    private const val RIM = 2
+
+    /** Takes out specks beside an outline and evens the outline itself. */
     private fun median(s: FloatArray, w: Int, h: Int): FloatArray {
         val out = FloatArray(w * h)
-        val near = FloatArray(25)
+        val near = FloatArray(49)
         for (y in 0 until h) for (x in 0 until w) {
             var i = 0
-            for (dy in -2..2) for (dx in -2..2) near[i++] = s[(y + dy).coerceIn(0, h - 1) * w + (x + dx).coerceIn(0, w - 1)]
+            for (dy in -3..3) for (dx in -3..3) near[i++] = s[(y + dy).coerceIn(0, h - 1) * w + (x + dx).coerceIn(0, w - 1)]
             near.sort()
-            out[y * w + x] = near[12]
+            out[y * w + x] = near[24]
         }
         return out
     }
