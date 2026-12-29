@@ -44,6 +44,8 @@ class SetupActivity : Activity() {
     /** The page on show; others in [pages] are on their way out. */
     private var current: View? = null
     private val stack = ArrayList<() -> View>()
+    /** How far down each page under the open one was scrolled, to go back to that place. */
+    private val places = ArrayList<Int>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -168,8 +170,18 @@ class SetupActivity : Activity() {
     private fun goBack() {
         if (stack.size > 1) {
             stack.removeAt(stack.size - 1)
-            show(stack[stack.size - 1], -1)
+            show(stack[stack.size - 1], -1, places.removeAt(places.size - 1))
         }
+    }
+
+    /** Back to the main page from any depth, at its top. */
+    private fun goHome() {
+        while (stack.size > 2) {
+            stack.removeAt(stack.size - 1)
+            places.removeAt(places.size - 1)
+        }
+        if (places.isNotEmpty()) places[0] = 0
+        goBack()
     }
 
     /**
@@ -197,8 +209,7 @@ class SetupActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (stack.size > 1) {
-            stack.removeAt(stack.size - 1)
-            show(stack[stack.size - 1], -1)
+            goBack()
         } else {
             @Suppress("DEPRECATION")
             super.onBackPressed()
@@ -206,6 +217,7 @@ class SetupActivity : Activity() {
     }
 
     private fun open(page: () -> View, animate: Boolean = true) {
+        if (stack.isNotEmpty()) places += (current as? ScrollView)?.scrollY ?: 0
         stack += page
         show(page, if (animate) 1 else 0)
     }
@@ -217,7 +229,7 @@ class SetupActivity : Activity() {
     /** Set by [picturePage] while it builds, so that picture shows even without a connection. */
     private var editingPicture: StatusSlot? = null
 
-    private fun show(page: () -> View, dir: Int) {
+    private fun show(page: () -> View, dir: Int, place: Int = 0) {
         syncBack()
         // The page on show, not one still on its way out: opening a second page quickly used to
         // pick the leaving one and leave the page in between stuck underneath.
@@ -250,6 +262,13 @@ class SetupActivity : Activity() {
                 Motion.spring(v, DynamicAnimation.SCALE_X, 1f, 0.42f)
                 Motion.spring(v, DynamicAnimation.SCALE_Y, 1f, 0.42f)
                 if (dir > 0) enter(v, dir)
+                // As soon as it has a size, so it never shows at the top first.
+                if (place > 0) v.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                    override fun onLayoutChange(p: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                        p.removeOnLayoutChangeListener(this)
+                        p.scrollTo(0, place)
+                    }
+                })
                 val s = if (dir > 0) depth else 1f
                 Motion.spring(old, DynamicAnimation.TRANSLATION_X, if (dir > 0) under else over, 0.42f)
                 Motion.spring(old, DynamicAnimation.SCALE_X, s, 0.42f)
@@ -474,26 +493,101 @@ class SetupActivity : Activity() {
         return scroll(list)
     }
 
-    /** What's new. Seen once it has been opened, so it only comes up by itself after an update. */
+    /** What's new in this version, and only that. Seen once it has been opened, so it comes up by itself once. */
     private fun changelogPage(): View {
         prefs.edit().putInt(Prefs.CHANGELOG_SEEN, Changelog.LATEST).apply()
         val list = pageList()
         titleBar(list, tr(R.string.whats_new))
-        for (e in Changelog.ALL) {
-            tip(list, e.title)
-            for ((name, items) in listOf(tr(R.string.new_label) to e.added, tr(R.string.better) to e.better, tr(R.string.fixed) to e.fixed)) {
-                if (items.isEmpty()) continue
-                caption(list, name)
-                card(list) { c ->
-                    for (t in items) {
-                        c.addView(text(t, 15.5f, 400, Color.WHITE).apply { setPadding(px(22f), px(13f), px(22f), px(13f)) })
-                    }
-                }
-            }
-        }
+        updateNotes(list, Changelog.ALL.first())
         card(list) { button(it, tr(R.string.continue_label)) { onBackPressed() } }
+        card(list) {
+            nav(it, tr(R.string.earlier_updates), Changelog.ALL.drop(1).take(3).joinToString(", ") { u -> u.title }, Glyphs.REWIND) { open(::earlierPage) }
+        }
         followCard(list)
         return scroll(list)
+    }
+
+    /** The updates before this one, each with what it brought in small text. */
+    private fun earlierPage(): View {
+        val list = pageList()
+        titleBar(list, tr(R.string.earlier_updates))
+        card(list) {
+            for (u in Changelog.ALL.drop(1)) {
+                val names = u.notes.map { n -> tr(n.title) }
+                val more = names.size - 5
+                val text = names.take(5).joinToString(", ") + if (more > 0) " " + tr(R.string.and_more, more) else ""
+                nav(it, u.title, text) { open({ updatePage(u) }) }
+            }
+        }
+        return scroll(list)
+    }
+
+    private fun updatePage(u: Changelog.Update): View {
+        val list = pageList()
+        titleBar(list, u.title)
+        updateNotes(list, u)
+        return scroll(list)
+    }
+
+    /** A card for each note: a moving picture of it, what it is, and a tap away its setting. */
+    private fun updateNotes(list: LinearLayout, u: Changelog.Update) {
+        tip(list, tr(R.string.tap_one_to_open_it))
+        for (n in u.notes) {
+            val c = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = AppTheme.card(dp)
+                setPadding(px(10f), px(10f), px(10f), px(16f))
+                isClickable = true
+                foreground = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x22FFFFFF), null,
+                    GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = AppTheme.radius * dp },
+                )
+                setOnClickListener { goTo(n.dest) }
+                pressIn(this)
+            }
+            c.addView(FeatureShot(this, n.shot), LinearLayout.LayoutParams(-1, -2))
+            val new = n.kind == Changelog.Kind.NEW
+            c.addView(text(tr(n.kind.label), 12f, 600, Color.WHITE).apply {
+                setPadding(px(10f), px(3f), px(10f), px(3f))
+                background = GradientDrawable().apply {
+                    setColor(if (new) AppTheme.accent.color else 0x26FFFFFF)
+                    cornerRadius = 20 * dp
+                }
+            }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(px(12f), px(14f), 0, 0) })
+            c.addView(text(tr(n.title), 18f, 600, Color.WHITE).apply { setPadding(px(12f), px(8f), px(12f), 0) })
+            c.addView(text(tr(n.text), 14f, 400, 0xA6FFFFFF.toInt()).apply { setPadding(px(12f), px(4f), px(12f), 0) })
+            c.addView(text(tr(R.string.open_page, tr(n.dest.title)), 14f, 500, OneUi.SUMMARY).apply { setPadding(px(12f), px(10f), px(12f), 0) })
+            list.addView(c, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
+        }
+    }
+
+    private fun goTo(d: Changelog.Dest) = when (d) {
+        Changelog.Dest.HOME -> goHome()
+        Changelog.Dest.EARLIER -> open(::earlierPage)
+        Changelog.Dest.LOG -> open(::logPage)
+        Changelog.Dest.ISLAND -> open({ groupPage(tr(R.string.island)) })
+        Changelog.Dest.LOOK -> open(::lookPage)
+        Changelog.Dest.MOTION -> open(::motionPage)
+        Changelog.Dest.PUNCH -> open(::punchPage)
+        Changelog.Dest.EVENTS -> open(::eventsPage)
+        Changelog.Dest.POUR -> open(::pourPage)
+        Changelog.Dest.POUR_APPS -> open(::pourAppsPage)
+        Changelog.Dest.DOTS -> open(::dotsPage)
+        Changelog.Dest.PARALLAX -> open(::parallaxPage)
+        Changelog.Dest.CHARGE -> open(::chargePage)
+        Changelog.Dest.AOD -> open(::aodPage)
+        Changelog.Dest.STANDBY -> open(::standbyPage)
+        Changelog.Dest.STATUS -> open(::picturesPage)
+        Changelog.Dest.BUDDY -> open(::buddyPage)
+        Changelog.Dest.TORCH -> open(::torchPage)
+        Changelog.Dest.SHAKE -> open(::shakePage)
+        Changelog.Dest.CUSTOMIZE -> open(::customizePage)
+        Changelog.Dest.CREDITS -> open(::creditsPage)
+    }
+
+    /** A moving picture of what a page is about, at its top. */
+    private fun shotCard(list: LinearLayout, shot: Shot) {
+        list.addView(FeatureShot(this, shot), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
     }
 
     /** Where to find SuleTech, at the bottom of the main page, What's new and Credits. */
@@ -530,6 +624,7 @@ class SetupActivity : Activity() {
     private fun unlockPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.unlock_animation))
+        shotCard(list, Shot.UNLOCK)
         val k = prefs.getString(Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE) ?: Prefs.UNLOCK_NONE
         card(list) {
             choice(it, tr(R.string.effect), Prefs.UNLOCK_EFFECT, Prefs.UNLOCK_NONE, unlockEffects)
@@ -703,6 +798,7 @@ class SetupActivity : Activity() {
                 prefs.edit().putBoolean(Prefs.WELCOME_DONE, true).putInt(Prefs.CHANGELOG_SEEN, Changelog.LATEST).apply()
                 vibe(2)
                 stack.clear()
+                places.clear()
                 open(::mainPage)
             }
         }
@@ -844,6 +940,7 @@ class SetupActivity : Activity() {
     private fun aodPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.aod_title))
+        shotCard(list, Shot.AOD)
         val has = AodOverlay.mediaFile(this).exists()
         card(list) {
             button(it, if (has) tr(R.string.change_picture) else tr(R.string.choose_picture)) {
@@ -903,6 +1000,7 @@ class SetupActivity : Activity() {
     private fun picturesPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.status_icons))
+        shotCard(list, Shot.STATUS)
         fun has(s: StatusSlot) = StatusOverlay.file(this, s).exists()
         card(list) {
             for (s in StatusSlot.entries.filter { s -> !s.isOther || has(s) }) {
@@ -1279,6 +1377,8 @@ class SetupActivity : Activity() {
         val list = pageList()
         titleBar(list, tr(R.string.parallax_wallpaper))
         val has = Parallax.picture(this).exists()
+        // With a picture picked, the page shows that one instead.
+        if (!has) shotCard(list, Shot.PARALLAX)
         card(list) {
             if (has) it.addView(ParallaxPreview(this), LinearLayout.LayoutParams(-1, -2))
             if (parallaxBusy) {
@@ -1288,6 +1388,9 @@ class SetupActivity : Activity() {
             }
         }
         if (has) {
+            if (!parallaxBusy) card(list) {
+                nav(it, tr(R.string.objects), tr(if (Parallax.hasMarks(this)) R.string.objects_set else R.string.objects_about)) { open(::objectsPage) }
+            }
             card(list) {
                 slider(it, tr(R.string.parallax_strength), Prefs.PARALLAX_STRENGTH, Parallax.STRENGTH, 0, 100, "%", tr(R.string.parallax_calm), tr(R.string.parallax_wild))
                 switch(it, tr(R.string.parallax_flip), tr(R.string.parallax_flip_about), Prefs.PARALLAX_FLIP, false)
@@ -1319,9 +1422,49 @@ class SetupActivity : Activity() {
         return scroll(list)
     }
 
+    /** Tap things in the picture and say whether they are in front or part of the background. */
+    private fun objectsPage(): View {
+        val list = pageList()
+        titleBar(list, tr(R.string.objects))
+        if (parallaxBusy) {
+            card(list) { nav(it, tr(R.string.parallax_working), tr(R.string.parallax_working_about)) {} }
+            return scroll(list)
+        }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        val picker = ObjectPicker(this) { some -> actions.visibility = if (some) View.VISIBLE else View.GONE }
+        fun apply(marks: ByteArray?) {
+            if (parallaxBusy) return
+            parallaxBusy = true
+            refreshPage()
+            Thread {
+                val r = Parallax.mark(this, marks)
+                runOnUiThread {
+                    parallaxBusy = false
+                    if (r != Parallax.Result.OK) android.widget.Toast.makeText(this, tr(R.string.objects_failed), android.widget.Toast.LENGTH_LONG).show()
+                    refreshPage()
+                }
+            }.start()
+        }
+        card(list) { it.addView(picker, LinearLayout.LayoutParams(-1, -2)) }
+        card(actions) {
+            nav(it, tr(R.string.objects_near), tr(R.string.objects_near_about)) { apply(picker.marked(PictureDepth.NEAR)) }
+            nav(it, tr(R.string.objects_far), tr(R.string.objects_far_about)) { apply(picker.marked(PictureDepth.FAR)) }
+            nav(it, tr(R.string.objects_auto), tr(R.string.objects_auto_about)) { apply(picker.marked(0)) }
+        }
+        list.addView(actions, LinearLayout.LayoutParams(-1, -2))
+        card(list) { it.addView(ParallaxPreview(this), LinearLayout.LayoutParams(-1, -2)) }
+        if (Parallax.hasMarks(this)) card(list) { button(it, tr(R.string.objects_reset)) { apply(null) } }
+        tip(list, tr(R.string.objects_tip))
+        return scroll(list)
+    }
+
     private fun superPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.super_wallpaper))
+        shotCard(list, Shot.SUPER)
         val has = SuperWallpaperService.videoFile(this).exists()
         card(list) {
             button(it, if (has) tr(R.string.change_video) else tr(R.string.choose_video)) {
@@ -1621,6 +1764,7 @@ class SetupActivity : Activity() {
     private fun pourPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.apps_into_the_island))
+        shotCard(list, Shot.POUR)
         card(list) {
             switch(it, tr(R.string.apps_go_into_the_island), tr(R.string.leave_your_player_or_a_running), Prefs.ISLAND_POUR, true)
             nav(it, tr(R.string.which_apps), tr(R.string.which_apps_about)) { open(::pourAppsPage) }
@@ -1634,6 +1778,7 @@ class SetupActivity : Activity() {
     private fun dotsPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.dots))
+        shotCard(list, Shot.DOTS)
         val pill = Prefs.oneBody(prefs)
         card(list) {
             switch(it, tr(R.string.split_like_liquid), tr(R.string.with_more_than_one_thing_going), Prefs.ISLAND_SPLIT, true)
@@ -1655,6 +1800,7 @@ class SetupActivity : Activity() {
     private fun eventsPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.live_events))
+        shotCard(list, Shot.EVENTS)
         caption(list, tr(R.string.ev_media))
         card(list) {
             switch(it, tr(R.string.music), tr(R.string.punches_or_pill_while_something_plays), Prefs.EV_MUSIC, true)
@@ -1684,6 +1830,7 @@ class SetupActivity : Activity() {
     private fun torchPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.torch))
+        shotCard(list, Shot.TORCH)
         card(list) {
             nav(
                 it, tr(R.string.use_betteruis_own_torch_button),
@@ -1795,6 +1942,7 @@ class SetupActivity : Activity() {
     private fun actionsPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.quick_actions))
+        shotCard(list, Shot.TOUCH)
         card(list) {
             action(it, tr(R.string.tap), Prefs.ACTION_TAP)
             action(it, tr(R.string.double_tap_2), Prefs.ACTION_DOUBLE_TAP)
@@ -1809,6 +1957,7 @@ class SetupActivity : Activity() {
         buildingPunchPage = true
         val list = pageList()
         titleBar(list, tr(R.string.camera_punch))
+        shotCard(list, Shot.PUNCHES)
         caption(list, tr(R.string.camera_position))
         card(list) {
             val hole = windowManager.currentWindowMetrics.let { m -> m.windowInsets.displayCutout?.boundingRectTop?.takeIf { r -> !r.isEmpty }?.let { r -> IslandView.cornerOf(r.exactCenterX(), m.bounds.width()) } }
@@ -1997,10 +2146,14 @@ class SetupActivity : Activity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(8f), px(18f), px(8f), px(22f))
+            setPadding(px(2f), px(14f), px(8f), px(18f))
         }
         bar.addView(text("‹", 34f, 300, Color.WHITE).apply {
-            setPadding(px(8f), 0, px(18f), px(4f))
+            gravity = Gravity.CENTER
+            minWidth = px(48f)
+            minHeight = px(48f)
+            setPadding(0, 0, px(6f), px(4f))
+            contentDescription = tr(R.string.back)
             setOnClickListener { onBackPressed() }
         })
         bar.addView(text(title, 24f, 700, Color.WHITE))
@@ -2364,6 +2517,9 @@ class SetupActivity : Activity() {
             }
             nav(it, tr(R.string.midas_by_intel), tr(R.string.midas_about)) {
                 openLink("https://github.com/isl-org/MiDaS")
+            }
+            nav(it, tr(R.string.magic_touch), tr(R.string.magic_touch_about)) {
+                openLink("https://github.com/google-ai-edge/mediapipe")
             }
         }
         tip(list, tr(R.string.open_source_under_gpl_3_0, CoreUi.VERSION_LABEL))
