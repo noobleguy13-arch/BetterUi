@@ -6,6 +6,7 @@ The app shows the same notes once after an update (`apps/island/.../Changelog.kt
 
 **New**
 - Parallax wallpaper: pick any picture, and your phone works out what is near and what is far in it. Tilt the phone and the parts move apart, like looking through a window. Off until you set it as your wallpaper.
+- Choose what moves: tap things in your parallax picture and your phone finds their outline by itself. Set them as foreground or background. In Parallax wallpaper, under Foreground and background; until you use it, the depth is found automatically like before.
 - 4D parallax: the parallax wallpaper can move by itself. The picture drifts in depth, and dust, snow or sparks float through it, behind the things that are nearer. It rests a few seconds after your last tilt or touch. Off unless you turn it on under Parallax wallpaper; it uses more battery.
 - Charging animation: plug in and the screen fills with liquid, sparks or light, in your colour, up to your battery level. Or use a short video of your own. Off unless you turn it on.
 - Pick which apps go into the island. Music players, clocks, calls and maps do unless you say otherwise; browsers, games and apps for video, photos, news and social media stay out until you let them in, and so do apps that only show a download.

@@ -187,6 +187,19 @@ object Parallax {
     fun maps(context: Context, v: Long = version(context)) = File(context.filesDir, "parallax_${v}_depth.png")
     fun back(context: Context, v: Long = version(context)) = File(context.filesDir, "parallax_${v}_back.png")
 
+    private fun marksFile(context: Context, v: Long = version(context)) = File(context.filesDir, "parallax_${v}_marks.png")
+
+    /** What the user set as foreground and background, [w] x [h], or null. */
+    fun marks(context: Context, w: Int, h: Int): ByteArray? {
+        val b = marksFile(context).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) } ?: return null
+        if (b.width != w || b.height != h) return null
+        val px = IntArray(w * h)
+        b.getPixels(px, 0, w, 0, 0, w, h)
+        return ByteArray(px.size) { (px[it] and 255).toByte() }
+    }
+
+    fun hasMarks(context: Context) = marksFile(context).exists()
+
     /** The current picture; 0 when none was picked. */
     fun version(context: Context) = Prefs.get(context).getLong(Prefs.PARALLAX_VERSION, 0L)
 
@@ -208,10 +221,37 @@ object Parallax {
                 if (s < 1f) d.setTargetSize((info.size.width * s).toInt().coerceAtLeast(1), (info.size.height * s).toInt().coerceAtLeast(1))
             }
         }.getOrNull() ?: return Result.FAILED
-        fun save(f: File, b: Bitmap, kind: Bitmap.CompressFormat) = SafeImport.write(f) { b.compress(kind, 94, it) } == SafeImport.Result.OK
         if (!save(picture(context, v), src, Bitmap.CompressFormat.JPEG)) return Result.FAILED
+        return finish(context, v, src, null)
+    }
+
+    /** Works the depth of the current picture out again, with things the user set as near or far; null for none. */
+    fun mark(context: Context, marks: ByteArray?): Result {
+        val src = BitmapFactory.decodeFile(picture(context).path) ?: return Result.FAILED
+        val v = System.currentTimeMillis()
+        val set = marks?.takeIf { m -> m.any { it != 0.toByte() } }
+        if (SafeImport.write(picture(context, v)) { o -> picture(context).inputStream().use { it.copyTo(o) } } != SafeImport.Result.OK) return Result.FAILED
+        if (set != null) {
+            val b = Bitmap.createBitmap(IntArray(set.size) { (0xFF shl 24) or set[it].toInt() }, PictureDepth.WIDTH, PictureDepth.height(src), Bitmap.Config.ARGB_8888)
+            if (!save(marksFile(context, v), b, Bitmap.CompressFormat.PNG)) {
+                sweep(context, version(context))
+                return Result.FAILED
+            }
+        }
+        return finish(context, v, src, set, true)
+    }
+
+    private fun save(f: File, b: Bitmap, kind: Bitmap.CompressFormat) = SafeImport.write(f) { b.compress(kind, 94, it) } == SafeImport.Result.OK
+
+    /** Leaves only the files of picture [v]. */
+    private fun sweep(context: Context, v: Long) {
+        context.filesDir.listFiles { f -> f.name.startsWith("parallax_") && !f.name.startsWith("parallax_$v") }?.forEach { it.delete() }
+    }
+
+    /** The depth of picture [v], then on with it; [orKeep]: without depth, the old one stays. */
+    private fun finish(context: Context, v: Long, src: Bitmap, marks: ByteArray?, orKeep: Boolean = false): Result {
         val deep = try {
-            val m = PictureDepth.of(context, src)
+            val m = PictureDepth.of(context, src, marks)
             save(back(context, v), m.backBitmap(), Bitmap.CompressFormat.PNG) && save(maps(context, v), m.bitmap(), Bitmap.CompressFormat.PNG)
         } catch (e: RuntimeException) {
             CoreLog.error(context, "picture depth", e)
@@ -224,8 +264,12 @@ object Parallax {
             CoreLog.error(context, "picture depth", e)
             false
         }
+        if (!deep && orKeep) {
+            sweep(context, version(context))
+            return Result.FAILED
+        }
         Prefs.get(context).edit().putLong(Prefs.PARALLAX_VERSION, v).apply()
-        context.filesDir.listFiles { f -> f.name.startsWith("parallax_") && !f.name.startsWith("parallax_$v") }?.forEach { it.delete() }
+        sweep(context, v)
         return if (deep) Result.OK else Result.FLAT
     }
 
