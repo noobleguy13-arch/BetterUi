@@ -79,6 +79,17 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
     /** Told when [isOn] changes, so the island can show the torch in a side punch. */
     var onTorchChanged: ((Boolean) -> Unit)? = null
 
+    /** The card is on screen, from its first frame until it has folded into the camera. */
+    val cardOpen get() = view != null
+
+    /** Told when [cardOpen] changes: the island steps aside meanwhile. */
+    var onCard: ((Boolean) -> Unit)? = null
+
+    /** Something else needs the place around the camera. A finger on the card keeps it. */
+    fun closeCard() {
+        if (view?.dragging != true) view?.close()
+    }
+
     /** Brings the card back while the torch is on (a tap on the punch or the torch side punch). */
     fun openCard() {
         if (torchOn) show()
@@ -204,8 +215,15 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         runCatching { camera.unregisterTorchCallback(fastDim) }
         runCatching { fastThread.quitSafely() }
         runCatching { camera.unregisterTorchCallback(callback) }
+        onCard = null
         view?.let { v -> runCatching { wm.removeViewImmediate(v) } }
         view = null
+    }
+
+    private fun gone() {
+        if (view == null) return
+        view = null
+        onCard?.invoke(false)
     }
 
     private fun show() {
@@ -245,6 +263,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         v.originR = pr
         if (runCatching { wm.addView(v, lp) }.isFailure) return
         view = v
+        onCard?.invoke(true)
         handler.removeCallbacks(autoClose)
         handler.postDelayed(autoClose, CLOSE_MS)
     }
@@ -464,7 +483,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
             invalidate()
             if (closing && open.value <= 0.01f) {
                 runCatching { wm.removeViewImmediate(this) }
-                if (view === this) view = null
+                if (view === this) gone()
                 return
             }
             // Keep drawing while it moves, and while the torch is on for the shimmering beam.
