@@ -30,6 +30,16 @@ enum class Shot(val pose: Float) {
     EVENTS(0.8f), NOTICE(2f), CALL(1.6f), POUR(1.3f), DOTS(2f), PUNCHES(2f), CORNER(2f), PLAYER(2f), TOUCH(1.9f),
     PARALLAX(1f), SUPER(1.4f), CHARGE(2f), UNLOCK(1.5f), AOD(2f), STANDBY(1f),
     TORCH(2f), SHAKE(2.2f), STATUS(2.4f), BUDDY(0.2f), LINKS(0f),
+
+    // For single notes of What's new, see NoteShots.kt.
+    THUMBS(0.8f), SMEARS(0.6f), TORCH_CARD(2.4f), AREAS(2f), PICTURES(1.8f), OWN_PAGES(2f),
+    OBJECTS(1.7f), EDGES(2.8f), FOUR_D(1f),
+    POUR_APPS(1f), POUR_PICTURE(1.35f), FLOW(1.2f), LIGHT(2.6f), SHARP(1.4f), RELIABLE(2.4f), STEADY(1.6f),
+    LINE_UP(1.2f), SETTLE(2.2f),
+    SPLIT(1.4f), TWO(2f), TOGGLES(1.1f), DOT_SIZE(1.2f), CHARACTER(1.25f), STRETCH(1.6f), DOT_ROW(0.5f), WAVE(1.5f),
+    CARDS(1.2f), FULL_SPEED(0.6f), FLICK(1.1f), MELT(1.15f), ALBUM(0.6f), GLASS(2f),
+    SPRINGS(0.5f), STYLES(2.6f), STUCK(2f),
+    TORCH_TILE(1.9f), SHAKE_LEAVE(1.8f), BUZZ(1.4f), STATUS_PLACE(2.1f), STANDBY_TILT(2.4f), BUDDY_NOW(1.6f), AOD_KEY(1f),
 }
 
 /**
@@ -39,23 +49,27 @@ enum class Shot(val pose: Float) {
  * stands still when the phone's animations are off.
  */
 @SuppressLint("ViewConstructor")
-class FeatureShot(context: Context, private val shot: Shot) : View(context), Choreographer.FrameCallback {
+class FeatureShot(context: Context, private val shots: List<Shot>, private val tall: Float = HEIGHT) : View(context), Choreographer.FrameCallback {
+    constructor(context: Context, shot: Shot) : this(context, listOf(shot))
+
+    /** The one it shows now: several take turns, a loop each. */
+    internal var shot = shots.first()
     private val dp = resources.displayMetrics.density
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    internal val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val words = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private val rect = RectF()
-    private val clip = Path()
-    private val path = Path()
+    internal val rect = RectF()
+    internal val clip = Path()
+    internal val path = Path()
     private val seen = Rect()
-    private val accent = AppTheme.accent.color
+    internal val accent = AppTheme.accent.color
     private val charge by lazy { ChargeScene(0.5f).apply { level = 0.76f; color = accent } }
     private var back: Shader? = null
-    private var screen: Shader? = null
+    internal var screen: Shader? = null
     private var running = false
     private var from = 0L
 
     /** Half the width, in units. */
-    private var half = 160f
+    internal var half = 160f
 
     /** Seconds into the loop. */
     var clock = shot.pose
@@ -64,7 +78,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (HEIGHT * dp).toInt())
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (tall * dp).toInt())
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         half = w / 2f / (h / UNITS)
@@ -86,7 +100,9 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         if (from == 0L) from = now
         // Scrolled off the page: keep time, but don't draw.
         if (getLocalVisibleRect(seen)) {
-            clock = ((now - from) / 1e9f) % LOOP
+            val t = (now - from) / 1e9
+            clock = (t % LOOP).toFloat()
+            shot = shots[((t / LOOP).toLong() % shots.size).toInt()]
             invalidate()
         }
         Choreographer.getInstance().postFrameCallback(this)
@@ -95,42 +111,42 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
     // ---- timing: every shot starts and ends its loop the same way ------------------------------
 
     /** 0 before [a], 1 after [b], soft in between. */
-    private fun go(a: Float, b: Float, t: Float = clock): Float {
+    internal fun go(a: Float, b: Float, t: Float = clock): Float {
         val u = ((t - a) / (b - a)).coerceIn(0f, 1f)
         return u * u * (3f - 2f * u)
     }
 
     /** Like [go], and a little past the mark first, as the island does. */
-    private fun pop(a: Float, b: Float) = CoreUi.pop((clock - a) / (b - a))
+    internal fun pop(a: Float, b: Float) = CoreUi.pop((clock - a) / (b - a))
 
     /** There from [a] to [b], back again by the end of the loop. */
-    private fun stay(a: Float, b: Float) = if (clock < b) pop(a, a + 0.5f) else 1f - go(b, b + 0.4f)
+    internal fun stay(a: Float, b: Float) = if (clock < b) pop(a, a + 0.5f) else 1f - go(b, b + 0.4f)
 
-    private fun wave(speed: Float) = sin(clock / LOOP * 2 * PI * speed).toFloat()
+    internal fun wave(speed: Float) = sin(clock / LOOP * 2 * PI * speed).toFloat()
 
-    private fun mix(a: Float, b: Float, k: Float) = a + (b - a) * k
+    internal fun mix(a: Float, b: Float, k: Float) = a + (b - a) * k
 
     // ---- small things to draw with -------------------------------------------------------------
 
-    private fun ink(c: Int, a: Float = 1f): Paint {
+    internal fun ink(c: Int, a: Float = 1f): Paint {
         paint.shader = null
         paint.style = Paint.Style.FILL
         paint.color = AppTheme.withAlpha(c, (Color.alpha(c) * a.coerceIn(0f, 1f)).toInt())
         return paint
     }
 
-    private fun box(c: Canvas, l: Float, t: Float, r: Float, b: Float, round: Float, p: Paint) {
+    internal fun box(c: Canvas, l: Float, t: Float, r: Float, b: Float, round: Float, p: Paint) {
         rect.set(l, t, r, b)
         c.drawRoundRect(rect, round, round, p)
     }
 
     /** A line of "text". */
-    private fun line(c: Canvas, x: Float, y: Float, w: Float, a: Float = 1f, tall: Float = 4f) = box(c, x, y, x + w, y + tall, tall / 2, ink(Color.WHITE, a))
+    internal fun line(c: Canvas, x: Float, y: Float, w: Float, a: Float = 1f, tall: Float = 4f) = box(c, x, y, x + w, y + tall, tall / 2, ink(Color.WHITE, a))
 
-    private fun glyph(c: Canvas, g: String, x: Float, y: Float, size: Float, color: Int = Color.WHITE, a: Float = 1f) = Glyphs.draw(c, g, x, y, size, ink(color, a))
+    internal fun glyph(c: Canvas, g: String, x: Float, y: Float, size: Float, color: Int = Color.WHITE, a: Float = 1f) = Glyphs.draw(c, g, x, y, size, ink(color, a))
 
     /** The top of a phone, with its status bar; the island goes on top of it. */
-    private fun phone(c: Canvas) {
+    internal fun phone(c: Canvas) {
         box(c, -112f, 12f, 112f, 170f, 24f, ink(0xFF08090B.toInt()))
         paint.shader = screen
         box(c, -108f, 16f, 108f, 170f, 20f, paint)
@@ -142,12 +158,12 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         glyph(c, Glyphs.WIFI, 78f, 29f, 10f, a = 0.8f)
     }
 
-    private fun black(c: Canvas, l: Float, t: Float, r: Float, b: Float, round: Float) {
+    internal fun black(c: Canvas, l: Float, t: Float, r: Float, b: Float, round: Float) {
         box(c, l, t, r, b, round, ink(Color.BLACK))
     }
 
     /** Five bars that move with music. */
-    private fun bars(c: Canvas, x: Float, y: Float, a: Float) {
+    internal fun bars(c: Canvas, x: Float, y: Float, a: Float) {
         for (i in 0..3) {
             val h = 2.5f + 4f * abs(sin(clock * 5f + i * 1.3f))
             box(c, x + i * 3.6f, y - h, x + i * 3.6f + 2f, y + h, 1f, ink(accent, a))
@@ -155,12 +171,12 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
     }
 
     /** Where a finger presses. */
-    private fun finger(c: Canvas, x: Float, y: Float, k: Float) {
+    internal fun finger(c: Canvas, x: Float, y: Float, k: Float) {
         if (k <= 0f) return
         c.drawCircle(x, y, 13f - 4f * k, ink(Color.WHITE, 0.38f * k))
     }
 
-    private fun hills(c: Canvas, y: Float, shift: Float, size: Float, color: Int) {
+    internal fun hills(c: Canvas, y: Float, shift: Float, size: Float, color: Int) {
         path.rewind()
         path.moveTo(-half - 40f, UNITS + 60f)
         var x = -half - 40f
@@ -179,7 +195,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         val u = height / UNITS
         canvas.save()
         clip.rewind()
-        clip.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 18f * dp, 18f * dp, Path.Direction.CW)
+        clip.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), height * CORNER, height * CORNER, Path.Direction.CW)
         canvas.clipPath(clip)
         canvas.translate(width / 2f, 0f)
         canvas.scale(u, u)
@@ -201,7 +217,8 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
             Shot.CORNER -> corner(canvas)
             Shot.PLAYER -> player(canvas)
             Shot.TOUCH -> touch(canvas)
-            Shot.PARALLAX -> parallax(canvas)
+            Shot.PARALLAX -> tilted(canvas)
+            Shot.FOUR_D -> parallax(canvas)
             Shot.SUPER -> film(canvas)
             Shot.CHARGE -> charging(canvas)
             Shot.UNLOCK -> unlock(canvas)
@@ -215,17 +232,18 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
                 tile(canvas, Glyphs.NOTE, -30f, 59f + 3f * wave(2f), 40f)
                 tile(canvas, Icons.SEND, 30f, 59f - 3f * wave(2f), 40f)
             }
+            else -> note(canvas, shot)
         }
         canvas.restore()
     }
 
-    private fun tile(c: Canvas, g: String, x: Float, y: Float, size: Float) {
+    internal fun tile(c: Canvas, g: String, x: Float, y: Float, size: Float) {
         box(c, x - size / 2, y - size / 2, x + size / 2, y + size / 2, size * 0.34f, ink(accent))
         glyph(c, g, x, y, size * 0.54f)
     }
 
     /** The list of groups, and one of them opening. [down] is how far the list is scrolled. */
-    private fun pages(c: Canvas, down: Float) {
+    internal fun pages(c: Canvas, down: Float) {
         val open = go(1.5f, 1.9f) - go(3.1f, 3.5f)
         val icons = arrayOf(Icons.PUNCHES, Icons.IMAGE, Glyphs.MOON, Glyphs.TORCH, Icons.BRUSH)
         c.save()
@@ -255,13 +273,13 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         c.restore()
     }
 
-    private fun toggle(c: Canvas, x: Float, y: Float, on: Float, a: Float) {
+    internal fun toggle(c: Canvas, x: Float, y: Float, on: Float, a: Float) {
         box(c, x - 9f, y - 5f, x + 9f, y + 5f, 5f, ink(if (on > 0.5f) accent else 0xFF646469.toInt(), a))
         c.drawCircle(x - 4f + 8f * on, y, 3.6f, ink(Color.WHITE, a))
     }
 
     /** One entry of What's new; a tap goes to its setting. */
-    private fun notes(c: Canvas) {
+    internal fun notes(c: Canvas) {
         val open = go(1.6f, 2.1f) - go(3.5f, 3.9f)
         c.save()
         c.translate(-46f * open, 0f)
@@ -286,7 +304,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         c.restore()
     }
 
-    private fun log(c: Canvas) {
+    internal fun log(c: Canvas) {
         box(c, -92f, 14f, 92f, 140f, 12f, ink(0xFF08090B.toInt()))
         for (i in 0..6) {
             val a = go(0.2f + i * 0.35f, 0.4f + i * 0.35f) * (1f - go(3.6f, 3.9f))
@@ -296,7 +314,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
     }
 
     /** Music, a timer and the charger take turns in the pill. */
-    private fun events(c: Canvas) {
+    internal fun events(c: Canvas) {
         phone(c)
         val each = LOOP / 3f
         val i = (clock / each).toInt().coerceIn(0, 2)
@@ -310,7 +328,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         if (i == 0) bars(c, 28f, 34f, a) else word(c, if (i == 1) "4:59" else "76%", 34f, 37.5f, 9.5f, a)
     }
 
-    private fun word(c: Canvas, t: String, x: Float, y: Float, size: Float, a: Float, weight: Int = 700) {
+    internal fun word(c: Canvas, t: String, x: Float, y: Float, size: Float, a: Float, weight: Int = 700) {
         words.textSize = size
         words.typeface = Typeface.create(Typeface.DEFAULT, weight, false)
         words.color = Color.argb((255 * a.coerceIn(0f, 1f)).toInt(), 255, 255, 255)
@@ -318,14 +336,14 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
     }
 
     /** The pill opened into a card of its own; [k] 0 is the pill. Returns how clear its contents are. */
-    private fun card(c: Canvas, k: Float, tall: Float): Float {
+    internal fun card(c: Canvas, k: Float, tall: Float): Float {
         val w = mix(30f, 96f, k)
         val h = mix(24f, tall, k)
         black(c, -w, 22f, w, 22f + h, mix(12f, 20f, k.coerceIn(0f, 1f)))
         return ((k - 0.55f) / 0.4f).coerceIn(0f, 1f)
     }
 
-    private fun notice(c: Canvas) {
+    internal fun notice(c: Canvas) {
         phone(c)
         val a = card(c, stay(0.4f, 3f), 74f)
         c.drawCircle(-74f, 45f, 11f, ink(accent, a))
@@ -340,7 +358,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         finger(c, -44f, 76f, press)
     }
 
-    private fun call(c: Canvas) {
+    internal fun call(c: Canvas) {
         phone(c)
         val a = card(c, stay(0.4f, 2.5f), 52f)
         c.drawCircle(-72f, 48f, 14f, ink(0xFF5B6272.toInt(), a))
@@ -358,7 +376,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
     }
 
     /** An app narrows and slips into the pill, which swells as it swallows. */
-    private fun pour(c: Canvas) {
+    internal fun pour(c: Canvas) {
         phone(c)
         val k = go(0.9f, 1.7f)
         val gulp = go(1.4f, 1.7f) - go(1.7f, 2.2f)
@@ -397,7 +415,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
     }
 
     /** Two dots snap off the pill, one after the other. */
-    private fun dots(c: Canvas) {
+    internal fun dots(c: Canvas) {
         phone(c)
         c.save()
         // Room for both dots before the status icons.
@@ -416,7 +434,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         c.restore()
     }
 
-    private fun punches(c: Canvas) {
+    internal fun punches(c: Canvas) {
         phone(c)
         val k = stay(0.5f, 3.1f)
         for (s in intArrayOf(-1, 1)) {
@@ -432,7 +450,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         if (a > 0f) bars(c, 33f * k - 6.4f, 36f, a)
     }
 
-    private fun corner(c: Canvas) {
+    internal fun corner(c: Canvas) {
         phone(c)
         // The camera sits where the clock was.
         val k = stay(0.5f, 3.1f)
@@ -446,7 +464,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         bars(c, -18f, 36f, a)
     }
 
-    private fun player(c: Canvas) {
+    internal fun player(c: Canvas) {
         phone(c)
         val k = stay(0.5f, 3f)
         val a = card(c, k, 76f)
@@ -465,7 +483,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
     }
 
     /** Two taps on the island open the camera. */
-    private fun touch(c: Canvas) {
+    internal fun touch(c: Canvas) {
         phone(c)
         black(c, -30f, 22f, 30f, 46f, 12f)
         finger(c, 0f, 34f, (go(0.5f, 0.65f) - go(0.65f, 0.85f)) + (go(0.95f, 1.1f) - go(1.1f, 1.3f)))
@@ -473,7 +491,28 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         if (k > 0f) tile(c, Icons.PUNCHES, 0f, mix(50f, 82f, k), 38f * k)
     }
 
-    private fun parallax(c: Canvas) {
+    /** The phone tilts, and what is near moves more than what is far. */
+    internal fun tilted(c: Canvas) {
+        val x = wave(1f)
+        c.save()
+        c.rotate(5f * x, 0f, 59f)
+        c.scale(1f - 0.05f * abs(x), 1f)
+        box(c, -96f, 8f, 96f, 110f, 16f, ink(0xFF08090B.toInt()))
+        clip.rewind()
+        clip.addRoundRect(-92f, 12f, 92f, 106f, 13f, 13f, Path.Direction.CW)
+        c.clipPath(clip)
+        paint.shader = screen
+        paint.alpha = 255
+        c.drawRect(-92f, 12f, 92f, 106f, paint)
+        c.drawCircle(40f - 4f * x, 36f, 13f, ink(0xFFFFE2B0.toInt()))
+        hills(c, 64f, -6f * x, 8f, AppTheme.mix(0xFF2A3042.toInt(), accent, 0.55f))
+        hills(c, 82f, 14f * x + 50f, 7f, AppTheme.mix(0xFF1C2130.toInt(), accent, 0.32f))
+        hills(c, 98f, 34f * x + 20f, 8f, 0xFF090A0E.toInt())
+        c.restore()
+    }
+
+    /** It drifts by itself, with dust between what is near and what is far. */
+    internal fun parallax(c: Canvas) {
         val x = wave(1f)
         c.drawCircle(46f - 5f * x, 36f, 15f, ink(0xFFFFE2B0.toInt()))
         hills(c, 66f, -8f * x, 9f, AppTheme.mix(0xFF2A3042.toInt(), accent, 0.55f))
@@ -486,7 +525,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
     }
 
     /** The lock screen's video runs on to the home screen. */
-    private fun film(c: Canvas) {
+    internal fun film(c: Canvas) {
         val k = go(0.6f, 3f) - go(3.6f, 4f)
         c.drawCircle(mix(-60f, 50f, k), 70f - 40f * sin(k * PI * 0.6f).toFloat(), 14f, ink(AppTheme.mix(0xFFFFB36B.toInt(), 0xFFFFF0D0.toInt(), k)))
         hills(c, 74f, 30f * k, 9f, AppTheme.mix(0xFF2A3042.toInt(), accent, 0.5f))
@@ -499,7 +538,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
     }
 
     /** The real charging animation, in a phone on its side. */
-    private fun charging(c: Canvas) {
+    internal fun charging(c: Canvas) {
         box(c, -100f, 8f, 100f, 110f, 16f, ink(0xFF08090B.toInt()))
         c.save()
         clip.rewind()
@@ -512,7 +551,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         word(c, "76%", 0f, 66f, 24f, go(0.3f, 0.8f) - go(3.4f, 3.8f), 300)
     }
 
-    private fun unlock(c: Canvas) {
+    internal fun unlock(c: Canvas) {
         phone(c)
         val k = go(0.7f, 1.9f) - go(3.6f, 4f)
         val y = 88f
@@ -541,7 +580,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         paint.style = Paint.Style.FILL
     }
 
-    private fun aod(c: Canvas) {
+    internal fun aod(c: Canvas) {
         box(c, -112f, 12f, 112f, 170f, 24f, ink(0xFF2B2E36.toInt()))
         c.save()
         clip.rewind()
@@ -555,7 +594,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         word(c, "10:08", 0f, 56f, 28f, 0.85f, 300)
     }
 
-    private fun standby(c: Canvas) {
+    internal fun standby(c: Canvas) {
         box(c, -100f, 8f, 100f, 110f, 16f, ink(0xFF2B2E36.toInt()))
         box(c, -96f, 12f, 96f, 106f, 13f, ink(Color.BLACK))
         word(c, "10", -58f, 69f, 32f, 0.95f, 500)
@@ -568,7 +607,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         }
     }
 
-    private fun beam(c: Canvas, x: Float, y: Float, r: Float, k: Float) {
+    internal fun beam(c: Canvas, x: Float, y: Float, r: Float, k: Float) {
         if (k <= 0.01f) return
         paint.shader = RadialGradient(
             x, y, r,
@@ -581,14 +620,14 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
     }
 
     /** It fades in and out, instead of cutting. */
-    private fun torch(c: Canvas) {
+    internal fun torch(c: Canvas) {
         val k = go(0.4f, 1.5f) - go(2.6f, 3.7f)
         beam(c, 0f, 40f, 40f + 44f * k, k)
         tile(c, Glyphs.TORCH, 0f, 76f, 46f)
         for (i in 0..4) box(c, -32f + i * 13f, 105f, -22f + i * 13f, 108f, 1.5f, ink(Color.WHITE, 0.2f + 0.8f * go(i / 5f, (i + 1) / 5f, k)))
     }
 
-    private fun shake(c: Canvas) {
+    internal fun shake(c: Canvas) {
         fun swing(at: Float) = ((1 - cos(2 * PI * ((clock - at) / 0.36f).coerceIn(0f, 1f))) / 2).toFloat()
         c.save()
         c.rotate(-12f + 50f * (swing(0.6f) + swing(1f)), 0f, 130f)
@@ -602,7 +641,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
     }
 
     /** A picture lands on the battery, and empties with it. */
-    private fun status(c: Canvas) {
+    internal fun status(c: Canvas) {
         box(c, -104f, 36f, 104f, 82f, 23f, ink(0xFF08090B.toInt()))
         word(c, "10:08", -70f, 65f, 17f, 0.95f)
         glyph(c, Icons.SIGNAL, 10f, 59f, 20f, a = 0.9f)
@@ -617,7 +656,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         c.restore()
     }
 
-    private fun buddy(c: Canvas) {
+    internal fun buddy(c: Canvas, color: Int = accent) {
         val u = ((clock - 1.2f) / 0.75f).coerceIn(0f, 1f)
         val up = 26f * sin(u * PI).toFloat()
         val squash = if (u > 0f && u < 1f) 0f else 1.2f * wave(3f)
@@ -626,7 +665,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
         c.scale(1f + up / 130f, 1f)
         box(c, -22f, 100f, 22f, 105f, 2.5f, ink(Color.BLACK, 0.35f - up / 130f))
         c.restore()
-        box(c, -27f - squash, y - 25f + squash, 27f + squash, y + 26f, 24f, ink(accent))
+        box(c, -27f - squash, y - 25f + squash, 27f + squash, y + 26f, 24f, ink(color))
         val look = 4f * (go(2.3f, 2.5f) - go(3.2f, 3.4f))
         val open = if (clock in 0.7f..0.85f || clock in 3.6f..3.75f) 0.15f else 1f
         for (s in intArrayOf(-1, 1)) {
@@ -644,6 +683,7 @@ class FeatureShot(context: Context, private val shot: Shot) : View(context), Cho
     companion object {
         /** How tall it is, in dp, and the units that stands for. */
         const val HEIGHT = 132f
+        private const val CORNER = 18f / HEIGHT
         private const val UNITS = 118f
 
         /** Every shot runs this long, then starts over. */
