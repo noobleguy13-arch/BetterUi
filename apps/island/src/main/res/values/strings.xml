@@ -740,4 +740,5 @@
     <string name="seen_in_the_island">Seen in the island</string>
     <string name="all_other_apps">All other apps</string>
     <string name="cl_pour_apps">Pick which apps go into the island. Music players, clocks, calls and maps do unless you say otherwise; browsers, games and apps for video, photos, news and social media stay out until you let them in, and so do apps that only show a download.</string>
+    <string name="cl_view_button">A notification\'s own buttons in the island, like View or Answer, open their app again. Android was silently blocking them.</string>
 </resources>

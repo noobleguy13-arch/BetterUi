@@ -28,6 +28,7 @@ The app shows the same notes once after an update (`apps/island/.../Changelog.kt
 - The pill can hold two live events at once, for example a call and a timer. Before, only the most important one showed.
 
 **Fixed**
+- A notification's own buttons in the island, like View or Answer, open their app again. Android was silently blocking them.
 - Apps going into the island show the app again. After a very quick look at an app, a picture of your home screen could be kept as the app's, and the home screen went into the island instead. After a visit too short for a new picture (about a second), you get the phone's own animation.
 - Apps going into the island (Beta) stay sharp, and so does the home screen behind them. Nothing blurs any more.
 - Apps go into the island more reliably: also right after unlocking, after a full-screen video, and when a picture failed the first time. If it still skips one, the diagnostic log says why (lines starting with "pour:").
