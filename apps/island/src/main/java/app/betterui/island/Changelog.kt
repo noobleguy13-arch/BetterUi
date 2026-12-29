@@ -41,6 +41,7 @@ object Changelog {
             ),
             fixed = listOf(
                 tr(R.string.cl_view_button),
+                tr(R.string.cl_hang_up),
                 tr(R.string.cl_pour_picture),
                 tr(R.string.cl_190_sharp),
                 tr(R.string.cl_190_steady),

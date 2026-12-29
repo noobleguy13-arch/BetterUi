@@ -1721,7 +1721,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
                 val text = ellipsize(label, small, bw - 16f * dp)
                 canvas.drawText(text, r.centerX() - small.measureText(text) / 2f, r.centerY() - (small.ascent() + small.descent()) / 2f, small)
                 targets += r to {
-                    runCatching { IslandAccessibilityService.sendAllowingStart(host.context, act.actionIntent) }
+                    if (e.kind == IslandEvent.Kind.CALL) CallEnd.press(host.context, e, act)
+                    else runCatching { IslandAccessibilityService.sendAllowingStart(host.context, act.actionIntent) }
                     collapse()
                 }
             }
