@@ -38,6 +38,7 @@ object Changelog {
 
     /** Newest first. Numbers that are missing were builds with nothing left to tell. */
     val ALL = listOf(
+        Update(36, null, listOf(fixed(R.string.t_torch_card, R.string.cl_torch_card, Shot.TORCH, Dest.TORCH))),
         Update(33, null, listOf(better(R.string.t_areas, R.string.cl_areas, Shot.GROUPS, Dest.HOME))),
         Update(
             30, R.string.v1_2_0_beta,
