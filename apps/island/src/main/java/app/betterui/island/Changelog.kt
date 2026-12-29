@@ -19,7 +19,7 @@ object Changelog {
     /** Where a note leads. SetupActivity knows how to open each. */
     enum class Dest(@param:StringRes val title: Int) {
         HOME(R.string.home_page), EARLIER(R.string.earlier_updates), LOG(R.string.diagnostic_log),
-        LOOK(R.string.look), MOTION(R.string.motion), PUNCH(R.string.camera_punch), EVENTS(R.string.live_events),
+        ISLAND(R.string.island), LOOK(R.string.look), MOTION(R.string.motion), PUNCH(R.string.camera_punch), EVENTS(R.string.live_events),
         POUR(R.string.apps_into_the_island), POUR_APPS(R.string.which_apps), DOTS(R.string.dots),
         PARALLAX(R.string.parallax_wallpaper), CHARGE(R.string.charge_animation), AOD(R.string.aod_title),
         STANDBY(R.string.standby), STATUS(R.string.status_icons), BUDDY(R.string.companion),
@@ -38,6 +38,7 @@ object Changelog {
 
     /** Newest first. Numbers that are missing were builds with nothing left to tell. */
     val ALL = listOf(
+        Update(31, null, listOf(new(R.string.t_notch, R.string.cl_notch, Shot.NOTCH, Dest.ISLAND))),
         Update(
             29, null,
             listOf(

@@ -12,10 +12,11 @@ import kotlin.math.pow
 object Prefs {
     // Island.
     const val ISLAND_ENABLED = "island_enabled"
-    /** [STYLE_PUNCH] (camera punches) or [STYLE_PILL] (a pill). */
+    /** [STYLE_PUNCH] (camera punches), [STYLE_PILL] (a pill) or [STYLE_NOTCH] (a notch at the top edge). */
     const val ISLAND_STYLE = "island_style"
     const val STYLE_PUNCH = "punch"
     const val STYLE_PILL = "pill"
+    const val STYLE_NOTCH = "notch"
     const val ISLAND_SPEED = "island_speed"
     const val ISLAND_BOUNCE = "island_bounce"
     /** Pill style: a second live thing breaks off as a bubble; neck stretch (0-100) and gap (dp). */
@@ -315,6 +316,14 @@ object Prefs {
     const val PILL_HEIGHT = "pill_height"
     const val PILL_X = "pill_x"
     const val PILL_Y = "pill_y"
+    // Notch style: always there, its size (dp), how round its corners are (%), and sideways tablets.
+    const val NOTCH_ALWAYS = "notch_always"
+    const val NOTCH_WIDTH = "notch_width"
+    const val NOTCH_WIDTH_DEFAULT = 180
+    const val NOTCH_HEIGHT = "notch_height"
+    const val NOTCH_HEIGHT_DEFAULT = 32
+    const val NOTCH_ROUND = "notch_round"
+    const val NOTCH_LANDSCAPE = "notch_landscape"
     // The app's own look (Customize).
     /** The language picked in the app; only used before Android 13, see [Lang]. */
     const val APP_LANGUAGE = "app_language"
@@ -327,6 +336,9 @@ object Prefs {
     const val APP_REFRACT = "app_refract"
     const val APP_FROST = "app_frost"
     const val APP_ICON_MATCH = "app_icon_match"
+    fun notch(p: SharedPreferences) = p.getString(ISLAND_STYLE, STYLE_PUNCH) == STYLE_NOTCH
+    /** Everything lives in one body, the pill or the notch, instead of in the camera punches. */
+    fun oneBody(p: SharedPreferences) = notch(p) || p.getString(ISLAND_STYLE, STYLE_PUNCH) == STYLE_PILL
     fun master(p: SharedPreferences) = p.getBoolean(MASTER, true)
 
     fun get(context: Context): SharedPreferences =

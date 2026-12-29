@@ -441,7 +441,7 @@
     <string name="show_me_on_the_pill">Show me on the pill</string>
     <string name="turn_the_island_on_first">Turn the island on first</string>
     <string name="tap_a_dot_to_bring_it">Tap a dot to bring it into the pill. Hold it to open its app. As many show as fit before your status icons, two at full size and three when smaller; the rest wait.</string>
-    <string name="these_work_in_the_pill_style">These work in the Pill style. Change Style on the Island page to use it.</string>
+    <string name="these_work_in_the_pill_style">These work in the Pill and Notch styles. Change Style on the Island page to use one.</string>
     <string name="close_the_record_after">Close the record after</string>
     <string name="unit_s">" s"</string>
     <string name="music">Music</string>
@@ -774,7 +774,7 @@
     <string name="apps_into_the_island">Apps into the island</string>
     <string name="diagnostic_log">Diagnostic log</string>
     <string name="diagnostic_log_about">What the app did lately, kept on your phone. Copy it and paste it into your bug report.</string>
-    <string name="pill_style_only">Only in the Pill style</string>
+    <string name="pill_style_only">Only in the Pill and Notch styles</string>
     <string name="of_on">%1$s of %2$s on</string>
     <string name="ev_media">Media</string>
     <string name="ev_messages">Messages and calls</string>
@@ -886,4 +886,24 @@
     <string name="magic_touch">MagicTouch by Google MediaPipe</string>
     <string name="magic_touch_about">Finds the outline of things you tap in a picture (Apache 2.0)</string>
     <string name="cl_parallax_objects">Tap things in your parallax picture and your phone finds their outline by itself. Set them as foreground or background. In Parallax wallpaper, under Foreground and background; until you use it, the depth is found automatically like before.</string>
+
+    <!-- Notch style. -->
+    <string name="notch">Notch</string>
+    <string name="notch_for_tablets">Notch (recommended for tablets)</string>
+    <string name="notch_size">Notch size</string>
+    <string name="notch_size_now">%1$s × %2$s dp</string>
+    <string name="in_notch">Always show, width, height, corners</string>
+    <string name="notch_recommended">Recommended for tablets. On a phone it can cover the clock and the status icons.</string>
+    <string name="always_show_the_notch">Always show the notch</string>
+    <string name="always_show_the_notch_about">Off, it slides out of the top edge only when something is on</string>
+    <string name="notch_sideways">Also when the tablet is sideways</string>
+    <string name="notch_sideways_about">It stays over full-screen videos and games too. Turn it off if that bothers you.</string>
+    <string name="width">Width</string>
+    <string name="corners">Corners</string>
+    <string name="square">Square</string>
+    <string name="round">Round</string>
+    <string name="reset_size">Reset size</string>
+    <string name="notch_size_tip">Changes show on the real notch right away. It grows a little when something is on. If your screen has a camera at the top, the notch always stays tall enough to cover it.</string>
+    <string name="t_notch">A notch, for tablets</string>
+    <string name="cl_notch">The island as a notch at the top edge of the screen, recommended for tablets. The animations are the island\'s: it grows for music, calls and notifications, opens into the player, and sheds dots. Pick it under Style, then set its width, height and corners under Notch size. On tablets it also stays when the screen is sideways. Your style stays as it is until you pick it.</string>
 </resources>
