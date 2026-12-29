@@ -130,7 +130,7 @@ class ChargeAnimation(private val service: IslandAccessibilityService) {
         wm.addView(v, lp)
         view = v
         // Whatever happens to its frames or its video, it never stays.
-        handler.postDelayed(giveUp, (if (video != null) MAX_VIDEO_MS else (ChargeScene.SECONDS * 1000).toLong()) + 1_000L)
+        handler.postDelayed(giveUp, (if (video != null) MAX_VIDEO_MS else (v.seconds * 1000).toLong()) + 1_000L)
         AodLog.log(service, "charge: playing ${if (video != null) "video" else "built-in"} locked=$locked")
     }
 
@@ -189,7 +189,7 @@ class ChargeView(context: Context, video: File?, private val onDone: (ChargeView
     private val prefs = Prefs.get(context)
     private val scene = ChargeScene(resources.displayMetrics.density).apply {
         style = prefs.getString(Prefs.CHARGE_STYLE, Prefs.CHARGE_LIQUID) ?: Prefs.CHARGE_LIQUID
-        color = prefs.getInt(Prefs.CHARGE_COLOR, ChargeScene.COLORS[0])
+        color = ChargeScene.color(prefs, style)
         showPercent = prefs.getBoolean(Prefs.CHARGE_PERCENT, true)
         level = ChargeAnimation.level(context)
     }
@@ -203,6 +203,9 @@ class ChargeView(context: Context, video: File?, private val onDone: (ChargeView
             if (player == null) scene.draw(canvas, w, h, clock) else if (scene.showPercent) scene.percent(canvas, w / 2f, h * 0.84f, w * 0.13f, 1f)
         }
     }
+
+    /** How long the drawn animation takes. */
+    val seconds get() = scene.seconds
 
     private var from = 0L
     private var clock = 0f
@@ -234,7 +237,7 @@ class ChargeView(context: Context, video: File?, private val onDone: (ChargeView
         if (!isAttachedToWindow) return
         if (from == 0L) from = now
         clock = (now - from) / 1e9f
-        if (clock >= ChargeScene.SECONDS) {
+        if (clock >= scene.seconds) {
             onDone(this)
             return
         }

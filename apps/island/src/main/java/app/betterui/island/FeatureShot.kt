@@ -32,7 +32,7 @@ enum class Shot(val pose: Float) {
     TORCH(2f), SHAKE(2.2f), STATUS(2.4f), BUDDY(0.2f), LINKS(0f),
 
     // For single notes of What's new, see NoteShots.kt.
-    THUMBS(0.8f), SMEARS(0.6f), TORCH_CARD(2.4f), AREAS(2f), PICTURES(1.8f), OWN_PAGES(2f),
+    HEAVEN(2f), THUMBS(0.8f), SMEARS(0.6f), TORCH_CARD(2.4f), AREAS(2f), PICTURES(1.8f), OWN_PAGES(2f),
     OBJECTS(1.7f), EDGES(2.8f), FOUR_D(1f),
     POUR_APPS(1f), POUR_PICTURE(1.35f), FLOW(1.2f), LIGHT(2.6f), SHARP(1.4f), RELIABLE(2.4f), STEADY(1.6f),
     LINE_UP(1.2f), SETTLE(2.2f),
@@ -63,6 +63,13 @@ class FeatureShot(context: Context, private val shots: List<Shot>, private val t
     private val seen = Rect()
     internal val accent = AppTheme.accent.color
     private val charge by lazy { ChargeScene(0.5f).apply { level = 0.76f; color = accent } }
+    internal val heaven by lazy {
+        ChargeScene(0.35f).apply {
+            style = Prefs.CHARGE_HEAVEN
+            color = ChargeHeaven.COLORS[0]
+            showPercent = false
+        }
+    }
     private var back: Shader? = null
     internal var screen: Shader? = null
     private var running = false

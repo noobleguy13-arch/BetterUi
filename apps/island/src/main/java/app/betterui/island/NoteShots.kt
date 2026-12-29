@@ -28,6 +28,7 @@ private const val GREY = 0xFF5B6272.toInt()
 
 internal fun FeatureShot.note(c: Canvas, shot: Shot) {
     when (shot) {
+        Shot.HEAVEN -> heaven(c)
         Shot.THUMBS -> thumbs(c)
         Shot.SMEARS -> smears(c)
         Shot.TORCH_CARD -> torchCard(c)
@@ -144,6 +145,22 @@ private fun FeatureShot.slider(c: Canvas, x: Float, y: Float, w: Float, k: Float
     box(c, x, y - 2f, x + w, y + 2f, 2f, ink(Color.WHITE, 0.25f))
     box(c, x, y - 2f, x + w * k, y + 2f, 2f, ink(accent))
     c.drawCircle(x + w * k, y, 6f, ink(Color.WHITE))
+}
+
+/** The real animation in an upright phone: up from the port to the top. */
+private fun FeatureShot.heaven(c: Canvas) {
+    box(c, -32f, 3f, 32f, 109f, 10f, ink(0xFF2B2E36.toInt()))
+    c.save()
+    clip.rewind()
+    clip.addRoundRect(-30f, 5f, 30f, 107f, 8.5f, 8.5f, Path.Direction.CW)
+    c.clipPath(clip)
+    c.drawColor(Color.BLACK)
+    c.translate(-30f, 5f)
+    heaven.draw(c, 60f, 102f, clock * (heaven.seconds / FeatureShot.LOOP))
+    c.restore()
+    // The plug.
+    val y = mix(122f, 110f, go(0f, 0.3f) - go(3.9f, 4.2f))
+    box(c, -5f, y, 5f, y + 20f, 2f, ink(Color.WHITE, 0.85f))
 }
 
 // ---- What's new and the pages of the app --------------------------------------------------------

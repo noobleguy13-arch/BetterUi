@@ -2,6 +2,11 @@
 
 The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds 7 to 28 came between 1.1.0 and 1.2.0, and those from 31 on after it; the number is the build's `versionCode`.
 
+## Test build 42
+
+**New**
+- Heaven charging animation: Light rises from the charging port to the top of the screen, with golden sparks floating up in it. Pick it under Charging animation, Style; it has colours of its own.
+
 ## Test build 40
 
 **Better**

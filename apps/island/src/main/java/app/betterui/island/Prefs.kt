@@ -207,9 +207,11 @@ object Prefs {
     const val CHARGE_STYLE = "charge_style"
     const val CHARGE_LIQUID = "liquid"
     const val CHARGE_ENERGY = "energy"
+    const val CHARGE_HEAVEN = "heaven"
     const val CHARGE_EDGE = "edge"
     const val CHARGE_VIDEO = "video"
     const val CHARGE_COLOR = "charge_color"
+    const val CHARGE_HEAVEN_COLOR = "charge_heaven_color"
     const val CHARGE_PERCENT = "charge_percent"
     /** Parallax wallpaper: which picture (changes with each pick), strength 0-100, the other way round. */
     const val PARALLAX_VERSION = "parallax_version"

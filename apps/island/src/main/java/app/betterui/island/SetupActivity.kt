@@ -1314,6 +1314,7 @@ class SetupActivity : Activity() {
 
     private fun chargeStyles() = buildList {
         add(Prefs.CHARGE_LIQUID to tr(R.string.charge_liquid))
+        add(Prefs.CHARGE_HEAVEN to tr(R.string.charge_heaven))
         add(Prefs.CHARGE_ENERGY to tr(R.string.charge_energy))
         add(Prefs.CHARGE_EDGE to tr(R.string.charge_edge))
         if (ChargeAnimation.videoFile(this@SetupActivity).exists()) add(Prefs.CHARGE_VIDEO to tr(R.string.charge_your_video))
@@ -1329,7 +1330,8 @@ class SetupActivity : Activity() {
         val list = pageList()
         titleBar(list, tr(R.string.charge_animation))
         val own = ChargeAnimation.videoFile(this).exists()
-        val video = own && prefs.getString(Prefs.CHARGE_STYLE, null) == Prefs.CHARGE_VIDEO
+        val style = prefs.getString(Prefs.CHARGE_STYLE, null)
+        val video = own && style == Prefs.CHARGE_VIDEO
         card(list) {
             if (!isAccessibilityEnabled()) {
                 nav(it, tr(R.string.turn_on_accessibility_first), tr(R.string.charge_needs_accessibility)) { open(::permissionsPage) }
@@ -1339,7 +1341,7 @@ class SetupActivity : Activity() {
         card(list) {
             if (!video) it.addView(ChargePreview(this), LinearLayout.LayoutParams(-1, -2))
             choice(it, tr(R.string.style), Prefs.CHARGE_STYLE, Prefs.CHARGE_LIQUID, chargeStyles())
-            if (!video) colors(it, Prefs.CHARGE_COLOR, ChargeScene.COLORS[0], ChargeScene.COLORS)
+            if (!video) ChargeScene.colors(style).let { c -> colors(it, ChargeScene.colorKey(style), c[0], c) }
             switch(it, tr(R.string.charge_percent), null, Prefs.CHARGE_PERCENT, true)
             if (IslandAccessibilityService.instance != null) {
                 button(it, tr(R.string.charge_play_now)) { IslandAccessibilityService.instance?.chargeAnim?.preview() }
