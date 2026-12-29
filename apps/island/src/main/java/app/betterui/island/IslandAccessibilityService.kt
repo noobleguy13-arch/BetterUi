@@ -187,7 +187,7 @@ class IslandAccessibilityService : AccessibilityService() {
             pill = { island?.pill },
             busy = { lastLive.isNotEmpty() || island?.pill?.hasMusic == true },
             ready = {
-                Prefs.master(prefs) && prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait() &&
+                Prefs.master(prefs) && prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait() && flashlight?.cardOpen != true &&
                     prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
             },
         )
@@ -234,6 +234,7 @@ class IslandAccessibilityService : AccessibilityService() {
         CoreLog.guard(this, "flashlight") {
             flashlight = FlashlightIsland(this).also {
                 it.onTorchChanged = { updateIsland() }
+                it.onCard = { updateIsland() }
                 it.start()
             }
         }
@@ -644,6 +645,9 @@ class IslandAccessibilityService : AccessibilityService() {
         view.visibility = if (master) View.VISIBLE else View.GONE
         if (!master && CaptureHub.running) CaptureService.stop(this)
         val enabled = master && prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait()
+        // The flashlight card opens around the camera: pill and punches make room for it.
+        val covered = flashlight?.cardOpen == true
+        view.pill.covered = covered
         val show = enabled && prefs.getBoolean(Prefs.EV_MUSIC, true) && hasMusic && (media.isPlaying || recent)
         // Something running besides music: it takes the right punch.
         val action = when {
@@ -679,7 +683,7 @@ class IslandAccessibilityService : AccessibilityService() {
             view.pill.setMusicLive(false)
             view.pill.setExtras(emptyList())
             view.pill.restPill = false
-            view.setActive((show || actionShow || always || view.glance != null || view.liveGlance != null) && !view.pill.hasEvent)
+            view.setActive(!covered && (show || actionShow || always || view.glance != null || view.liveGlance != null) && !view.pill.hasEvent)
         }
         if (!enabled) {
             view.pill.setLives(emptyList())
@@ -741,6 +745,8 @@ class IslandAccessibilityService : AccessibilityService() {
      */
     private fun flashEvent(e: IslandEvent) {
         val view = island ?: return
+        // A call or a message must not wait behind the flashlight card.
+        flashlight?.closeCard()
         val punch = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) != Prefs.STYLE_PILL
         if (punch && (e.kind == IslandEvent.Kind.SYSTEM || e.kind == IslandEvent.Kind.CHARGING)) {
             view.showGlance(e, prefs.getInt(Prefs.EV_DURATION, 4).coerceAtLeast(1) * 1000L)

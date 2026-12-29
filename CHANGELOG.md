@@ -2,6 +2,11 @@
 
 The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds 7 to 28 came between 1.1.0 and 1.2.0, and those from 31 on after it; the number is the build's `versionCode`.
 
+## Test build 36
+
+**Fixed**
+- Torch card: The island no longer shows behind the open torch card. It folds into the camera and comes back when the card closes. A call or message that comes in closes the card first.
+
 ## Test build 35
 
 **Fixed**
