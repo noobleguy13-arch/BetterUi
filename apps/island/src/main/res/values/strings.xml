@@ -750,6 +750,7 @@
     <string name="charge_switch_about">Plays over the screen when the charger goes in</string>
     <string name="charge_needs_accessibility">The animation can\'t show without it</string>
     <string name="charge_liquid">Liquid</string>
+    <string name="charge_heaven">Heaven</string>
     <string name="charge_energy">Sparks</string>
     <string name="charge_edge">Edge light</string>
     <string name="charge_your_video">Your own video</string>
