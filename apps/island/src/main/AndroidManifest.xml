@@ -160,6 +160,20 @@
                 android:resource="@xml/super_wallpaper" />
         </service>
 
+        <!-- Parallax wallpaper: one picture of the user's, in depth, that moves as the phone tilts. -->
+        <service
+            android:name=".ParallaxWallpaperService"
+            android:exported="true"
+            android:label="@string/parallax_label"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/super_wallpaper" />
+        </service>
+
         <receiver
             android:name=".AodTimeoutReceiver"
             android:exported="false" />
