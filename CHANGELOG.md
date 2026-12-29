@@ -1,11 +1,27 @@
 # BetterUI Core changelog
 
-The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds 7 to 28 came between 1.1.0 and 1.2.0; the number is the build's `versionCode`.
+The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds 7 to 28 came between 1.1.0 and 1.2.0, and those from 31 on after it; the number is the build's `versionCode`.
+
+## Test build 34
+
+**New**
+- Vibration strength: Music vibration has its own strength slider, from soft to strong, apart from how loud the song is.
+
+**Better**
+- A proper player: The Music vibration page has a player now, in the colours of the song's cover, with the melody moving past, 10 seconds back and ahead, and one tap for melody, beat, both or all of it. Timing and what your motor can do have pages of their own.
+
+**Fixed**
+- Volume and vibration: Turning the volume down no longer makes the vibration weaker. While a song plays there, the volume keys change only the song.
+
+## Test build 33
+
+**Better**
+- An area for each feature: Screen has the AOD, wallpapers and Standby. Animations has unlock and charging. Torch, Shake actions, Status icons and Companion each have an area of their own, and open with one tap less.
 
 ## Test build 32
 
 **New**
-- Music vibration: It follows a song's melody and plays it on the vibration motor, low enough for the motor to move at each note's speed, with the beat under it. Pick a song or try the test tune, in Music vibration under Torch and shake. The page also shows what your phone's motor can do. No root.
+- Music vibration: It follows a song's melody and plays it on the vibration motor, low enough for the motor to move at each note's speed, with the beat under it. Pick a song or try the test tune, in Music vibration. The page also shows what your phone's motor can do. No root.
 
 ## 1.2.0 Beta
 

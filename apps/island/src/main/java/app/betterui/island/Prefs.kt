@@ -186,7 +186,8 @@ object Prefs {
     const val MUSIC_RHYTHM = "music_rhythm"
     const val MUSIC_VOLUME = "music_volume"
     const val MUSIC_DELAY = "music_delay"
-    const val MUSIC_WHISPER = "music_whisper"
+    const val MUSIC_STRENGTH = "music_strength"
+    const val MUSIC_HOLD = "music_hold"
 
     const val SHAKE_TORCH = "shake_torch"
     const val SHAKE_CHOP_ACTION = "shake_chop_action"

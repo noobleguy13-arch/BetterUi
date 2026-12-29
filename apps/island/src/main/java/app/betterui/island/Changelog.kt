@@ -38,6 +38,15 @@ object Changelog {
 
     /** Newest first. Numbers that are missing were builds with nothing left to tell. */
     val ALL = listOf(
+        Update(
+            34, null,
+            listOf(
+                new(R.string.t_music_strength, R.string.cl_music_strength, Shot.MUSIC, Dest.MUSIC),
+                better(R.string.t_music_player, R.string.cl_music_player, Shot.MUSIC, Dest.MUSIC),
+                fixed(R.string.t_music_volume, R.string.cl_music_volume, Shot.MUSIC, Dest.MUSIC),
+            ),
+        ),
+        Update(33, null, listOf(better(R.string.t_areas, R.string.cl_areas, Shot.GROUPS, Dest.HOME))),
         Update(32, null, listOf(new(R.string.t_music, R.string.cl_music, Shot.MUSIC, Dest.MUSIC))),
         Update(
             30, R.string.v1_2_0_beta,

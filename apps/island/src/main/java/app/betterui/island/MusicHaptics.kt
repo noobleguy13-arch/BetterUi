@@ -5,7 +5,10 @@
 package app.betterui.island
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -14,6 +17,7 @@ import android.media.AudioTrack
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.audiofx.HapticGenerator
 import android.net.Uri
@@ -40,10 +44,9 @@ import kotlin.math.sin
 /**
  * Plays a song through the vibration motor, with public Android calls only.
  *
- * TUNE follows the melody ([SongScore]) and plays it again low enough for the motor. That wave goes
- * into a silent AudioTrack with Android's HapticGenerator on it, which drives the motor with it.
- * SONG puts the same effect on the song itself: mostly its rhythm. On phones without the effect only
- * the strength of the vibration can follow the music.
+ * It follows the melody ([SongScore]) and plays it again low enough for the motor. That wave goes
+ * into an AudioTrack of its own with Android's HapticGenerator on it, which drives the motor with it.
+ * On phones without the effect only the strength of the vibration can follow the music.
  */
 class MusicHaptics(context: Context) {
     enum class Way { EFFECT, STRENGTH, NONE }
@@ -72,20 +75,46 @@ class MusicHaptics(context: Context) {
 
     /** 0 to 1 each. */
     var melody = 1f
-        set(v) { field = v; player?.melody = v }
+        set(v) { field = v; player?.melody = if (uri == null) 1f else v }
     var rhythm = 0.6f
         set(v) { field = v; player?.rhythm = v }
     /** How loud the song itself is. The motor doesn't mind. */
     var volume = 0.5f
         set(v) { field = v; runCatching { sound?.setVolume(v, v) } }
+    /** How hard the motor works, 0 to 1, whatever the volume is. */
+    @Volatile var strength = 0.6f
+        set(v) {
+            if (field == v) return
+            field = v
+            if (way == Way.STRENGTH && state == State.PLAYING) {
+                main.removeCallbacks(again)
+                main.postDelayed(again, 150)
+            }
+        }
     /** Milliseconds the motor runs ahead (minus) or behind (plus). */
     @Volatile var delay = 0
-    /** Follow the tune, or let Android make what it can of the whole song. */
+    /** Follow the tune, or everything the song does. */
     var followTune = true
-        set(v) { if (field != v) { field = v; restart() } }
-    /** Some phones may turn the vibration down along with the silent track; a whisper keeps it. */
-    var whisper = false
-        set(v) { field = v; runCatching { track?.setVolume(trackVolume()) } }
+        set(v) { field = v; player?.whole = !v }
+    /**
+     * Android turns a track down, by its own volume and the phone's, before the effect gets it. So
+     * a silent track moves nothing, and a quieter phone vibrates less. With this on, the track goes
+     * up by as much as the phone goes down.
+     */
+    @Volatile var hold = true
+    /** The phone's volume, 0 to 1, as last read. */
+    @Volatile private var phone = 1f
+
+    /** Start by itself once it is read. Forgotten when the page goes away first. */
+    private var eager = false
+    /** The speed test: a tone, no song. */
+    val tone get() = uri == null && score != null
+
+    /** From the song's own tags. */
+    var artist = ""
+        private set
+    var cover: Bitmap? = null
+        private set
 
     private var uri: Uri? = null
     private var sound: MediaPlayer? = null
@@ -110,6 +139,7 @@ class MusicHaptics(context: Context) {
 
     fun load(song: Uri) = read(nameOf(song)) { stopped ->
         uri = song
+        tags(song, stopped)
         val d = decode(song, stopped)
         if (d == null || d.count < SongScore.RATE) null else SongScore.of(d.result(), d.count) { p -> say(0.5f + p / 2) }
     }
@@ -133,10 +163,13 @@ class MusicHaptics(context: Context) {
         stop()
         val turn = ++reading
         title = name
+        artist = ""
+        cover = null
         score = null
         player = null
         held = 0L
         progress = 0f
+        eager = true
         set(State.READING)
         Thread({
             val s = try {
@@ -153,10 +186,40 @@ class MusicHaptics(context: Context) {
             main.post {
                 if (turn != reading) return@post
                 score = s
-                player = p?.also { it.melody = melody; it.rhythm = rhythm }
+                player = p?.also { it.melody = if (uri == null) 1f else melody; it.rhythm = rhythm; it.whole = !followTune }
                 set(if (s == null) State.FAILED else State.READY)
+                if (eager && s != null) play()
             }
         }, "betterui-song").start()
+    }
+
+    /** Title, artist and cover, when the file has them. */
+    private fun tags(song: Uri, stopped: () -> Boolean) {
+        val r = MediaMetadataRetriever()
+        try {
+            r.setDataSource(app, song)
+            val t = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+            val a = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+            val art = r.embeddedPicture?.let { b ->
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(b, 0, b.size, o)
+                o.inSampleSize = 1
+                while (minOf(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= 300) o.inSampleSize *= 2
+                o.inJustDecodeBounds = false
+                BitmapFactory.decodeByteArray(b, 0, b.size, o)
+            }
+            main.post {
+                if (stopped()) return@post
+                if (!t.isNullOrBlank()) title = t
+                artist = a.orEmpty()
+                cover = art
+                onChange()
+            }
+        } catch (e: RuntimeException) {
+            Log.i(TAG, "no tags", e)
+        } finally {
+            runCatching { r.release() }
+        }
     }
 
     private var said = 0L
@@ -259,21 +322,17 @@ class MusicHaptics(context: Context) {
         }
         try {
             if (!tone) {
-                val session = audio.generateAudioSessionId()
                 val s = MediaPlayer()
                 sound = s
                 s.setAudioAttributes(attributes())
-                s.audioSessionId = session
                 s.setDataSource(app, uri!!)
                 s.setVolume(volume, volume)
                 s.setOnCompletionListener { ended() }
                 s.setOnErrorListener { _, _, _ -> ended(); true }
                 s.prepare()
                 s.seekTo(held, MediaPlayer.SEEK_CLOSEST)
-                // The song itself, as it is. The effect goes on before it starts.
-                if (way == Way.EFFECT && !followTune) effect = attach(session)
             }
-            if (way == Way.EFFECT && (tone || followTune)) startTrack(p)
+            if (way == Way.EFFECT) startTrack(p)
         } catch (e: Exception) {
             Log.w(TAG, "can't play", e)
             release()
@@ -288,7 +347,7 @@ class MusicHaptics(context: Context) {
         if (way == Way.STRENGTH || way == Way.EFFECT) audio.requestAudioFocus(focus)
         startedAt = System.nanoTime()
         sound?.start()
-        if (way == Way.STRENGTH) shake(sc)
+        if (way == Way.STRENGTH) shake(sc, held)
         set(State.PLAYING)
         if (tone) main.postDelayed(toneEnd, length - held)
     }
@@ -302,6 +361,7 @@ class MusicHaptics(context: Context) {
         .build()
 
     fun pause() {
+        eager = false
         if (state != State.PLAYING) return
         held = position
         release()
@@ -315,8 +375,10 @@ class MusicHaptics(context: Context) {
         if (was) play() else onChange()
     }
 
-    private fun restart() {
-        if (state == State.PLAYING) { pause(); play() }
+    fun toggle() = if (state == State.PLAYING) pause() else play()
+
+    private val again = Runnable {
+        if (way == Way.STRENGTH && state == State.PLAYING) score?.let { vibrator.cancel(); shake(it, position) }
     }
 
     private fun ended() {
@@ -336,6 +398,7 @@ class MusicHaptics(context: Context) {
 
     private fun release(keepSound: Boolean = false) {
         main.removeCallbacks(toneEnd)
+        main.removeCallbacks(again)
         feeding = false
         feeder?.let { runCatching { it.join(400) } }
         feeder = null
@@ -374,8 +437,41 @@ class MusicHaptics(context: Context) {
         }
     }
 
-    /** Silent, but not quite when that takes the vibration along. */
-    private fun trackVolume() = if (whisper) 0.04f else 0f
+    /**
+     * How loud the wave has to reach the effect for a [strength]. The effect evens out what it gets,
+     * so even steps of vibration take ever bigger steps of the wave.
+     */
+    private fun wanted(): Float = if (strength <= 0f) 0f else 0.002f.pow(1f - strength)
+
+    private fun trackVolume(): Float = when {
+        !hold -> wanted()
+        phone <= 0f -> 0f
+        else -> min(1f, wanted() / phone)
+    }
+
+    /** How much of a sound is left at the phone's volume, 0 to 1. */
+    private fun loudness(index: Int): Float {
+        val db = audio.getStreamVolumeDb(AudioManager.STREAM_MUSIC, index, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        return if (db.isNaN() || db <= -100f || index <= 0) 0f else 10f.pow(db / 20f).coerceAtMost(1f)
+    }
+
+    private fun phoneLoudness() = runCatching { loudness(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }.getOrDefault(1f)
+
+    /** The phone's volume is so low that the motor can't reach [strength]. */
+    val tooQuiet get() = hold && effectAvailable() && strength > 0f && phoneLoudness() < wanted() * 0.7f
+
+    /** Turns the phone up as far as [strength] needs and the song down by as much. Gives the new [volume]. */
+    fun makeRoom(): Float {
+        val before = phoneLoudness()
+        val top = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val now = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val to = (now..top).firstOrNull { loudness(it) >= wanted() } ?: top
+        // First the song down, so it is never loud in between.
+        volume = (volume * before / loudness(to).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+        runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, to, 0) }
+        phone = phoneLoudness()
+        return volume
+    }
 
     private fun startTrack(p: ScorePlayer) {
         val session = audio.generateAudioSessionId()
@@ -396,6 +492,7 @@ class MusicHaptics(context: Context) {
             .setBufferSizeInBytes(maxOf(least, OUT / 10 * 4))
             .build()
         track = t
+        phone = phoneLoudness()
         t.setVolume(trackVolume())
         val song = sound
         val from = held
@@ -418,17 +515,23 @@ class MusicHaptics(context: Context) {
         var before = 0f
         var off = 0
         var turns = 0
+        var level = trackVolume()
         try {
             t.play()
             while (feeding) {
+                if (turns % 5 == 0) phone = phoneLoudness()
+                val v2 = trackVolume()
+                if (v2 != level) { level = v2; t.setVolume(v2) }
                 p.render(x, n)
                 var o = 0
                 for (v in x) {
                     // Straight lines between the samples: far below what a motor could tell apart.
                     for (k in 1..UP) {
                         val s = ((before + (v - before) * k / UP) * 32767f).toInt().toShort()
+                        // The motor listens to the left side. The right one is turned round, so in
+                        // the air the two mostly cancel out and the wave is felt more than heard.
                         out[o++] = s
-                        out[o++] = s
+                        out[o++] = (s * -0.7f).toInt().toShort()
                     }
                     before = v
                 }
@@ -439,7 +542,8 @@ class MusicHaptics(context: Context) {
                     done += w
                 }
                 written += n * UP
-                if (song == null || ++turns % 10 != 0 || !t.getTimestamp(stamp)) continue
+                turns++
+                if (song == null || turns % 10 != 0 || !t.getTimestamp(stamp)) continue
                 // Android 11 can't say; then both simply started together.
                 val s = runCatching { song.timestamp }.getOrNull() ?: continue
                 if (s.mediaClockRate <= 0f || stamp.framePosition <= 0) continue
@@ -462,19 +566,19 @@ class MusicHaptics(context: Context) {
     }
 
     /** Without the effect: the strength of the vibration follows the music, 25 times a second. */
-    private fun shake(sc: SongScore) {
+    private fun shake(sc: SongScore, at: Long) {
         val every = 2
-        val from = (held * SongScore.RATE / 1000 / SongScore.HOP).toInt()
+        val from = (at * SongScore.RATE / 1000 / SongScore.HOP).toInt()
         val count = (sc.steps - from) / every
         if (count < 1) return
         val control = vibrator.hasAmplitudeControl()
         val times = LongArray(count) { every * 1000L * SongScore.HOP / SongScore.RATE }
-        val strength = IntArray(count) {
+        val power = IntArray(count) {
             val v = maxOf(sc.strength(from + it * every), sc.strength(from + it * every + 1))
-            if (control) (v * 255).toInt() else if (v > 0.45f) 255 else 0
+            if (control) (v * strength * 255).toInt().coerceIn(0, 255) else if (v > 0.45f && strength > 0f) 255 else 0
         }
-        if (strength.none { it > 0 }) return
-        val e = VibrationEffect.createWaveform(times, strength, -1)
+        if (power.none { it > 0 }) return
+        val e = VibrationEffect.createWaveform(times, power, -1)
         if (Build.VERSION.SDK_INT >= 33) {
             vibrator.vibrate(e, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA))
         } else {

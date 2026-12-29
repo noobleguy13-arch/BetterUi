@@ -33,6 +33,8 @@ class SongScore(
     val beat: FloatArray,
     /** The song's low end at [RATE], full scale at 32767. */
     val bass: ShortArray,
+    /** The ups and downs of the whole song, low enough for the motor, at [RATE]. */
+    val whole: ShortArray = ShortArray(0),
 ) {
     val steps get() = pitch.size
     val millis get() = steps * HOP * 1000L / RATE
@@ -130,7 +132,7 @@ class SongScore(
             val beat = beats(song, count, steps)
             val bass = low(song, count)
             progress(1f)
-            return SongScore(pitch, loud, beat, bass)
+            return SongScore(pitch, loud, beat, bass, whole(song, count))
         }
 
         /** 60 to 400 Hz in twelve seconds, to feel which speeds a motor reaches. */
@@ -258,6 +260,23 @@ class SongScore(
             return ShortArray(count) { (x[it] * gain * 32767f).toInt().coerceIn(-32767, 32767).toShort() }
         }
 
+        /** What Android's effect starts with, done here so the speaker never gets the song twice. */
+        private fun whole(song: ShortArray, count: Int): ShortArray {
+            val out = ShortArray(count)
+            val a = Biquad.highPass(60f, RATE)
+            val b = Biquad.lowPass(400f, RATE)
+            var top = 0f
+            for (pass in 0..1) {
+                if (pass == 1) { a.clear(); b.clear() }
+                val gain = if (top < 0.01f) 1f else 0.95f / top
+                for (i in 0 until count) {
+                    val y = b.next(a.next(max(0f, song[i] / 32768f)))
+                    if (pass == 0) top = max(top, abs(y)) else out[i] = (y * gain * 32767f).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            return out
+        }
+
         /** The value that a [part] of [v] stays under. */
         private fun level(v: FloatArray, part: Float): Float = if (v.isEmpty()) 0f else v.copyOf().apply { sort() }[((v.size - 1) * part).toInt()]
     }
@@ -271,6 +290,8 @@ class ScorePlayer(private val score: SongScore, private val resonance: Float, sh
     /** 0 to 1 each; read while playing. */
     @Volatile var melody = 1f
     @Volatile var rhythm = 0.6f
+    /** Everything the song does instead of its tune. */
+    @Volatile var whole = false
 
     /** Octaves the tune goes down (or up), the same for the whole song. */
     val octaves: Int = if (!shift) 0 else {
@@ -333,8 +354,14 @@ class ScorePlayer(private val score: SongScore, private val resonance: Float, sh
         val rate = SongScore.RATE
         val m = melody
         val r = rhythm
+        val all = whole && score.whole.isNotEmpty()
         for (i in 0 until n) {
             val here = at++
+            if (all) {
+                fade = min(1f, fade + 0.004f)
+                out[i] = if (here in 0 until score.whole.size) 0.85f * fade * score.whole[here.toInt()] / 32767f else 0f
+                continue
+            }
             val step = if (here < 0) -1 else (here / hop).toInt()
             if (step != lastStep) {
                 lastStep = step
@@ -384,6 +411,8 @@ class Biquad private constructor(private val b0: Float, private val b1: Float, p
         y1 = if (abs(y) < 1e-15f) 0f else y
         return y1
     }
+
+    fun clear() { x1 = 0f; x2 = 0f; y1 = 0f; y2 = 0f }
 
     companion object {
         fun lowPass(f: Float, rate: Int, q: Float = 0.7071f) = make(f, rate, q, false)
