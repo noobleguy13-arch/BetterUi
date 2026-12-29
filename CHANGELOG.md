@@ -2,6 +2,11 @@
 
 The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds 7 to 28 came between 1.1.0 and 1.2.0, and those from 31 on after it; the number is the build's `versionCode`.
 
+## Test build 41
+
+**Better**
+- An animation for every change: Every change since 1.1.0 has a moving picture of its own that shows what it does, instead of sharing one with others. Under Earlier updates, each update plays its pictures in turn next to its name.
+
 ## Test build 38
 
 **Fixed**
@@ -139,7 +144,7 @@ The app shows the newest update once after installing it, and the older ones und
 **Better**
 - Two events at once: The pill can hold two live events at once, for example a call and a timer. Before, only the most important one showed.
 
-## December 2026 (1.1.0 Beta)
+## 1.1.0 Beta (December 2026)
 
 **New**
 - Shake actions: Chop twice or flick your wrist twice for the torch, or pick another action. Each move has its own sensitivity, and the page shows it so you can try it first. A long vibration means on, a short one off.

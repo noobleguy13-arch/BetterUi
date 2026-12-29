@@ -509,7 +509,7 @@ class SetupActivity : Activity() {
         return scroll(list)
     }
 
-    /** The updates before this one, each with what it brought in small text. */
+    /** The updates before this one, each with its pictures and what it brought in small text. */
     private fun earlierPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.earlier_updates))
@@ -518,7 +518,11 @@ class SetupActivity : Activity() {
                 val names = u.notes.map { n -> tr(n.title) }
                 val more = names.size - 5
                 val text = names.take(5).joinToString(", ") + if (more > 0) " " + tr(R.string.and_more, more) else ""
-                nav(it, u.title, text) { open({ updatePage(u) }) }
+                val row = rowBox { open({ updatePage(u) }) }
+                row.setPadding(px(14f), px(12f), px(14f), px(12f))
+                row.addView(FeatureShot(this, u.notes.map { n -> n.shot }, 54f), LinearLayout.LayoutParams(px(98f), -2).apply { rightMargin = px(14f) })
+                row.addView(titles(u.title, text), LinearLayout.LayoutParams(0, -2, 1f))
+                it.addView(row)
             }
         }
         return scroll(list)
