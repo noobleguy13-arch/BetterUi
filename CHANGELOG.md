@@ -2,12 +2,12 @@
 
 The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds all carry version 1.1.0 Beta; the number is the build's `versionCode`.
 
-## Test build 29
+## Test build 30
 
 **New**
 - One-handed trackpad: Swipe in from the side of the screen twice and a small pad opens under your thumb, with a pointer that reaches the whole screen. Tap, hold, drag and scroll with it, and pull its corner to resize it. It starts small on phones and bigger on tablets. Off unless you turn it on under Torch, shake and trackpad; it has a permission of its own.
 
-## Test build 28
+## Test build 29
 
 **New**
 - Everything in groups: Seven groups on the main page instead of one long list. The small text under each says what is inside, and the coloured line on a page says how it is set. All your settings stay as they were.
@@ -18,6 +18,16 @@ The app shows the newest update once after installing it, and the older ones und
 - Apps and Dots, each on a page: Apps into the island and Dots have pages of their own under Island, instead of being part of Motion.
 - Pages keep their place: Go back and the page is where you left it, not at the top again. The back arrow is easier to hit too.
 - The diagnostic log moved: It is under Help and about now, because it covers the whole app and not only Fullscreen AOD.
+
+## Test build 28
+
+**New**
+- Choose what moves: Tap things in your parallax picture and your phone finds their outline by itself. Set them as foreground or background. In Parallax wallpaper, under Foreground and background; until you use it, the depth is found automatically like before.
+
+## Test build 27
+
+**Fixed**
+- Cleaner edges: Parallax wallpaper: cleaner edges when you tilt far, without the thin torn lines and loose scraps beside things. Pick your picture again to get the cleaner outline too.
 
 ## Test build 26
 

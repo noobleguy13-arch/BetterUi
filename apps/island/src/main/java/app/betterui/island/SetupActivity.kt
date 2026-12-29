@@ -1452,6 +1452,9 @@ class SetupActivity : Activity() {
             }
         }
         if (has) {
+            if (!parallaxBusy) card(list) {
+                nav(it, tr(R.string.objects), tr(if (Parallax.hasMarks(this)) R.string.objects_set else R.string.objects_about)) { open(::objectsPage) }
+            }
             card(list) {
                 slider(it, tr(R.string.parallax_strength), Prefs.PARALLAX_STRENGTH, Parallax.STRENGTH, 0, 100, "%", tr(R.string.parallax_calm), tr(R.string.parallax_wild))
                 switch(it, tr(R.string.parallax_flip), tr(R.string.parallax_flip_about), Prefs.PARALLAX_FLIP, false)
@@ -1480,6 +1483,45 @@ class SetupActivity : Activity() {
             }
         }
         tip(list, tr(R.string.parallax_tip))
+        return scroll(list)
+    }
+
+    /** Tap things in the picture and say whether they are in front or part of the background. */
+    private fun objectsPage(): View {
+        val list = pageList()
+        titleBar(list, tr(R.string.objects))
+        if (parallaxBusy) {
+            card(list) { nav(it, tr(R.string.parallax_working), tr(R.string.parallax_working_about)) {} }
+            return scroll(list)
+        }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        val picker = ObjectPicker(this) { some -> actions.visibility = if (some) View.VISIBLE else View.GONE }
+        fun apply(marks: ByteArray?) {
+            if (parallaxBusy) return
+            parallaxBusy = true
+            refreshPage()
+            Thread {
+                val r = Parallax.mark(this, marks)
+                runOnUiThread {
+                    parallaxBusy = false
+                    if (r != Parallax.Result.OK) android.widget.Toast.makeText(this, tr(R.string.objects_failed), android.widget.Toast.LENGTH_LONG).show()
+                    refreshPage()
+                }
+            }.start()
+        }
+        card(list) { it.addView(picker, LinearLayout.LayoutParams(-1, -2)) }
+        card(actions) {
+            nav(it, tr(R.string.objects_near), tr(R.string.objects_near_about)) { apply(picker.marked(PictureDepth.NEAR)) }
+            nav(it, tr(R.string.objects_far), tr(R.string.objects_far_about)) { apply(picker.marked(PictureDepth.FAR)) }
+            nav(it, tr(R.string.objects_auto), tr(R.string.objects_auto_about)) { apply(picker.marked(0)) }
+        }
+        list.addView(actions, LinearLayout.LayoutParams(-1, -2))
+        card(list) { it.addView(ParallaxPreview(this), LinearLayout.LayoutParams(-1, -2)) }
+        if (Parallax.hasMarks(this)) card(list) { button(it, tr(R.string.objects_reset)) { apply(null) } }
+        tip(list, tr(R.string.objects_tip))
         return scroll(list)
     }
 
@@ -2515,6 +2557,9 @@ class SetupActivity : Activity() {
             }
             nav(it, tr(R.string.midas_by_intel), tr(R.string.midas_about)) {
                 openLink("https://github.com/isl-org/MiDaS")
+            }
+            nav(it, tr(R.string.magic_touch), tr(R.string.magic_touch_about)) {
+                openLink("https://github.com/google-ai-edge/mediapipe")
             }
         }
         tip(list, tr(R.string.open_source_under_gpl_3_0, CoreUi.VERSION_LABEL))
