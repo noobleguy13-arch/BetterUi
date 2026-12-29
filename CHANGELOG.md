@@ -2,6 +2,11 @@
 
 The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds 7 to 28 came between 1.1.0 and 1.2.0, and those from 31 on after it; the number is the build's `versionCode`.
 
+## Test build 38
+
+**Fixed**
+- No more smears behind people: Parallax wallpaper: the strip beside a person or thing when you tilt is now rebuilt from the real background around it, instead of a blur. Lawns and floors that run towards the camera are no longer taken for something in front. Pick your picture again to get it; that takes a few seconds longer than before.
+
 ## Test build 36
 
 **Fixed**
