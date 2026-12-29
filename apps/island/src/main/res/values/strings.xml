@@ -808,6 +808,8 @@
     <string name="home_page">Main page</string>
     <string name="earlier_updates">Earlier updates</string>
     <string name="and_more">and %1$s more</string>
+    <string name="t_smears">No more smears behind people</string>
+    <string name="cl_parallax_smears">Parallax wallpaper: the strip beside a person or thing when you tilt is now rebuilt from the real background around it, instead of a blur. Lawns and floors that run towards the camera are no longer taken for something in front. Pick your picture again to get it; that takes a few seconds longer than before.</string>
     <string name="t_torch_card">Torch card</string>
     <string name="cl_torch_card">The island no longer shows behind the open torch card. It folds into the camera and comes back when the card closes. A call or message that comes in closes the card first.</string>
     <string name="t_areas">An area for each feature</string>

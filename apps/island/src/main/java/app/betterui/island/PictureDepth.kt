@@ -26,7 +26,7 @@ object PictureDepth {
     private const val IN = 256
 
     /** 0 is far, 1 is near. [hole] marks what a near part hides or may uncover; [back] is the fill for it. */
-    class Maps(val w: Int, val h: Int, val depth: FloatArray, val backDepth: FloatArray, val hole: BooleanArray, val back: IntArray) {
+    class Maps(val w: Int, val h: Int, val depth: FloatArray, val backDepth: FloatArray, val hole: BooleanArray, val back: IntArray, val backWidth: Int = w) {
         /** Red: depth, green: depth behind, blue: hole. */
         fun bitmap(): Bitmap {
             fun v(f: Float) = (f.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
@@ -34,7 +34,7 @@ object PictureDepth {
             return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         }
 
-        fun backBitmap(): Bitmap = Bitmap.createBitmap(back, w, h, Bitmap.Config.ARGB_8888)
+        fun backBitmap(): Bitmap = Bitmap.createBitmap(back, backWidth, back.size / backWidth, Bitmap.Config.ARGB_8888)
     }
 
     /** What the user said about a point: in front, or part of the background. 0 is nothing. */
@@ -48,8 +48,44 @@ object PictureDepth {
         val w = WIDTH
         val h = height(picture)
         val small = pixels(picture, w, h)
-        return split(small, scale(infer(context, pixels(picture, IN, IN)), IN, IN, w, h), w, h, marks)
+        val m = split(small, scale(infer(context, pixels(picture, IN, IN)), IN, IN, w, h), w, h, marks)
+        return repaint(m, pixels(picture, w * FINER, h * FINER))
     }
+
+    /** What shows behind near parts, painted from the background around them; [px] is the picture, [FINER] times as big as [m]. */
+    fun repaint(m: Maps, px: IntArray): Maps {
+        // The whole of a thing in front is painted over, or its middle would be copied beside it.
+        val cover = m.hole.copyOf()
+        val behind = m.backDepth.copyOf()
+        val queue = IntArray(cover.size)
+        var n = 0
+        for (i in cover.indices) if (cover[i]) queue[n++] = i
+        var head = 0
+        while (head < n) {
+            val i = queue[head++]
+            val x = i % m.w
+            fun next(j: Int) {
+                if (cover[j] || m.depth[j] < behind[i] + 0.12f) return
+                cover[j] = true
+                behind[j] = behind[i]
+                queue[n++] = j
+            }
+            if (x > 0) next(i - 1)
+            if (x < m.w - 1) next(i + 1)
+            if (i >= m.w) next(i - m.w)
+            if (i < cover.size - m.w) next(i + m.w)
+        }
+        val w = m.w * FINER
+        val h = m.h * FINER
+        fun at(i: Int) = i / w / FINER * m.w + i % w / FINER
+        val start = Bitmap.createScaledBitmap(m.backBitmap(), w, h, true)
+        val back = IntArray(w * h).also { start.getPixels(it, 0, w, 0, 0, w, h) }
+        val painted = PictureFill.paint(px, w, h, BooleanArray(w * h) { m.hole[at(it)] }, BooleanArray(w * h) { cover[at(it)] }, FloatArray(w * h) { behind[at(it)] }, back) ?: return m
+        return Maps(m.w, m.h, m.depth, m.backDepth, m.hole, painted, w)
+    }
+
+    /** How much finer the painted background is than the depth. */
+    private const val FINER = 2
 
     fun asset(context: Context, name: String): ByteBuffer {
         val bytes = context.assets.open(name).use { it.readBytes() }
@@ -97,7 +133,10 @@ object PictureDepth {
         val b = FloatArray(n) { md[it] - a[it] * mg[it] }
         val ma = box(a, w, h, 6)
         val mb = box(b, w, h, 6)
-        d = FloatArray(n) { (ma[it] * g[it] + mb[it]).coerceIn(0f, 1f) }
+        // Never beyond what was estimated around it, or bright and dark rims get a depth of their own.
+        val least = spread(d, w, h, 6, false)
+        val most = spread(d, w, h, 6, true)
+        d = FloatArray(n) { (ma[it] * g[it] + mb[it]).coerceIn(least[it], most[it]) }
 
         // Slopes at an outline become steps: each point joins the side it is closer to.
         repeat(5) {
@@ -107,11 +146,15 @@ object PictureDepth {
         }
         d = median(d, w, h)
         if (marks != null) d = place(d, marks, w, h)
-        d = soften(grow(d, w, h), w, h)
+        val sharp = grow(d, w, h)
+        d = soften(sharp, w, h)
 
-        // A hole is wherever something clearly farther lies within reach.
-        val far = spread(d, w, h, (w * 0.17f).toInt(), false)
-        val near = FloatArray(n) { if (d[it] - far[it] > 0.10f) 1f else 0f }
+        // A hole is wherever something farther lies within reach, but only across a sudden step: a lawn
+        // or a table that runs towards the camera hides nothing of itself.
+        val reach = (w * 0.17f).toInt()
+        val far = spread(sharp, w, h, reach, false)
+        val own = slide(sharp, w, h, reach)
+        val near = FloatArray(n) { if (own[it] - far[it] > 0.12f) 1f else 0f }
         val hole = spread(near, w, h, 3, true).let { m -> BooleanArray(n) { m[it] > 0.5f } }
 
         // Filled in from around it, the far parts counting most.
@@ -243,6 +286,40 @@ object PictureDepth {
 
     /** How far beside a thing the depth estimate still counts as part of it. */
     private const val RIM = 2
+
+    /** The lowest value to be reached in [r] small steps without crossing an outline. */
+    private fun slide(d: FloatArray, w: Int, h: Int, r: Int): FloatArray {
+        var a = d.copyOf()
+        var b = FloatArray(d.size)
+        repeat(r) { time ->
+            for (y in 0 until h) for (x in 0 until w) {
+                val i = y * w + x
+                var low = a[i]
+                fun look(j: Int) {
+                    if (a[j] < low && d[j] - d[i] < STEP && d[i] - d[j] < STEP) low = a[j]
+                }
+                if (x > 0) look(i - 1)
+                if (x < w - 1) look(i + 1)
+                if (y > 0) look(i - w)
+                if (y < h - 1) look(i + w)
+                // Every other time also across corners, which comes close to a circle.
+                if (time % 2 == 0) {
+                    if (x > 0 && y > 0) look(i - w - 1)
+                    if (x < w - 1 && y > 0) look(i - w + 1)
+                    if (x > 0 && y < h - 1) look(i + w - 1)
+                    if (x < w - 1 && y < h - 1) look(i + w + 1)
+                }
+                b[i] = low
+            }
+            val t = a
+            a = b
+            b = t
+        }
+        return a
+    }
+
+    /** More than this from one point to the next is an outline. */
+    private const val STEP = 0.03f
 
     /** Takes out specks beside an outline and evens the outline itself. */
     private fun median(s: FloatArray, w: Int, h: Int): FloatArray {
