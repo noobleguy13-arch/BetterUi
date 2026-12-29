@@ -35,11 +35,11 @@
     <string name="the_island_reads_the_screen_to">The island reads the screen to bend it through the glass. Nothing is saved or sent.</string>
     <string name="every_event_gets_its_own_small">Every event gets its own small dot: music, calls, timers, navigation, downloads, torch, charging, screen recording and new notifications snap off the pill one by one, up to three at a time. Tap a dot to bring it into the pill, hold it to open it. Pill style.</string>
     <string name="toggles_like_wi_fi_or_bluetooth">Toggles like Wi-Fi or Bluetooth pass by as a dot while the pill is busy, instead of taking it over.</string>
-    <string name="dot_size_and_a_switch_for" formatted="false">Dot size, and a switch for which events get a dot, in Motion. At 100% a dot is as tall as the pill, like before.</string>
-    <string name="apps_go_into_the_island_leave">Apps go into the island (Beta): leave your player or a running stopwatch, and the app itself pours into the pill. Pill style; the switch is in Motion.</string>
+    <string name="dot_size_and_a_switch_for" formatted="false">Dot size, and a switch for which events get a dot, under Island > Dots. At 100% a dot is as tall as the pill, like before.</string>
+    <string name="apps_go_into_the_island_leave">Apps go into the island (Beta): leave your player or a running stopwatch, and the app itself pours into the pill. Pill style; the switch is under Island > Apps into the island.</string>
     <string name="the_pill_splits_like_liquid_with">The pill splits like liquid: with two things going on, like music and a timer, its end stretches, snaps off and becomes a bubble with the second one. Tap the bubble to swap them, hold it to open its app.</string>
-    <string name="the_split_has_character_the_pill">The split has character: the pill swells before it lets go, flicks a droplet that the bubble catches, recoils, and gulps when you swap. Covers roll out and keep turning. Personality in Motion sets how much.</string>
-    <string name="stretch_and_gap_for_the_split">Stretch and Gap for the split are in Motion too, with a button that shows it on your pill. It works in the Pill style.</string>
+    <string name="the_split_has_character_the_pill">The split has character: the pill swells before it lets go, flicks a droplet that the bubble catches, recoils, and gulps when you swap. Covers roll out and keep turning. Personality under Island > Dots sets how much.</string>
+    <string name="stretch_and_gap_for_the_split">Stretch and Gap for the split are under Island > Dots too, with a button that shows it on your pill. It works in the Pill style.</string>
     <string name="the_pill_can_hold_two_live">The pill can hold two live events at once, for example a call and a timer. Before, only the most important one showed.</string>
     <string name="december_2026">December 2026</string>
     <string name="shake_actions_chop_twice_or_flick">Shake actions: chop twice or flick your wrist twice for the torch, or pick another action. Each move has its own sensitivity, and the page shows it so you can try it first. A long vibration means on, a short one off.</string>
@@ -101,28 +101,19 @@
     <string name="always_shown_dp_long">Always shown · %1$s dp long</string>
     <string name="only_when_something_is_on">Only when something is on</string>
     <string name="look">Look</string>
-    <string name="colours_album_art_liquid_glass_refraction">Colours, album art, liquid glass, refraction</string>
     <string name="motion">Motion</string>
     <string name="speed_bounciness">Speed %1$s · Bounciness %2$s</string>
     <string name="live_events">Live events</string>
     <string name="quick_actions">Quick actions</string>
     <string name="double_tap">Double tap: %1$s</string>
-    <string name="its_own_button_the_fade_and">Its own button, the fade and the card</string>
     <string name="shake_actions">Shake actions</string>
     <string name="status_icons">Status icons</string>
     <string name="companion">Companion</string>
-    <string name="on_your_screen">On your screen</string>
-    <string name="a_little_friend_anywhere_on_your">A little friend, anywhere on your screen</string>
     <string name="camera_punch">Camera punch</string>
-    <string name="three_cameras_calibrate_or_make_it">Three cameras, calibrate, or make it bigger</string>
-    <string name="screen">Screen</string>
     <string name="super_wallpaper">Super wallpaper</string>
     <string name="your_video_lock_to_home">Your video, lock to home</string>
-    <string name="a_live_wallpaper_from_your_own">A live wallpaper from your own video</string>
-    <string name="a_picture_of_yours_on_always">A picture of yours on Always On Display</string>
     <string name="standby">Standby</string>
     <string name="unlock_animation">Unlock animation</string>
-    <string name="app">App</string>
     <string name="permissions">Permissions</string>
     <string name="of_allowed">%1$s of %2$s allowed</string>
     <string name="whats_new">What\'s new</string>
@@ -132,7 +123,7 @@
     <string name="about_betterui_core">About BetterUI Core</string>
     <string name="version_open_source_gpl_3_0">Version %1$s · Open source, GPL-3.0 · No root</string>
     <string name="report_a_problem">Report a problem</string>
-    <string name="opens_a_bug_report_on_github">Opens a bug report on GitHub. Attach the log from Fullscreen AOD > Diagnostics</string>
+    <string name="opens_a_bug_report_on_github">Opens a bug report on GitHub. Attach the diagnostic log</string>
     <string name="new_label">New</string>
     <string name="better">Better</string>
     <string name="fixed">Fixed</string>
@@ -221,7 +212,7 @@
     <string name="torch_and_recording">Torch and recording</string>
     <string name="when_something_runs_the_right_punch">When something runs, the right punch shows it. For the torch, use BetterUI\'s own button in the control panel: Torch (fade).</string>
     <string name="make_it_yours">Make it yours</string>
-    <string name="look_motion_live_events_and_quick">Look, Motion, Live events and Quick actions are on the main page. The big switch at the top turns everything off and back on.</string>
+    <string name="look_motion_live_events_and_quick">Look, Motion, Live events and Quick actions are under Island. The big switch at the top turns everything off and back on.</string>
     <string name="style_colour_and_liquid_glass_for">Style, colour and liquid glass for this app</string>
     <string name="who_made_this">Who made this</string>
     <string name="the_whole_app_animations_and_system">The whole app, animations and system integrations, with the help of Claude. TikTok @s23plus_hype2323</string>
@@ -274,14 +265,12 @@
     <string name="emergency_stop">Emergency stop</string>
     <string name="stop_now">Stop now</string>
     <string name="fullscreen_aod_is_off">Fullscreen AOD is off</string>
-    <string name="diagnostics_beta">Diagnostics (beta)</string>
     <string name="copy_diagnostic_log">Copy diagnostic log</string>
     <string name="empty">(empty)</string>
     <string name="log_copied_paste_it_into_your">Log copied. Paste it into your bug report.</string>
     <string name="clear_log">Clear log</string>
     <string name="log_cleared">Log cleared</string>
     <string name="if_the_picture_ever_stays_on">If the picture ever stays on top of your screen, tap Stop in its notification or Stop now on this page. The picture never takes your touches, and it goes away as soon as the screen turns on. Want motion? Use a super wallpaper: AOD shows its frame and the lock screen plays on from there. A still picture on AOD can burn into an OLED screen over time, so it moves by a few pixels every minute.</string>
-    <string name="your_own_pictures_over_battery_wi">Your own pictures over battery, Wi-Fi, data and more</string>
     <string name="your_picture_over_one_icon">Your picture over one icon</string>
     <string name="your_picture_over">Your picture over %1$s</string>
     <string name="add_a_picture">Add a picture</string>
@@ -346,7 +335,6 @@
     <string name="moves">Moves</string>
     <string name="blinks_looks_around_and_hops_now">Blinks, looks around and hops now and then. Off keeps it still</string>
     <string name="touches_go_straight_through_your_companion">Touches go straight through your companion, so it never blocks a button. It hides in landscape, on Always On Display and in standby, but stays in upright full-screen apps.</string>
-    <string name="a_clock_with_a_calendar_or">A clock with a calendar or widget, for the bedside or desk</string>
     <string name="when_tilted_on_its_side">When tilted on its side</string>
     <string name="when_tilted_and_charging">When tilted and charging</string>
     <string name="whenever_it_charges">Whenever it charges</string>
@@ -432,7 +420,6 @@
     <string name="bounciness">Bounciness</string>
     <string name="calm">Calm</string>
     <string name="jelly">Jelly</string>
-    <string name="apps">Apps</string>
     <string name="apps_go_into_the_island">Apps go into the island (Beta)</string>
     <string name="leave_your_player_or_a_running">Leave your player or a running stopwatch, and the app pours into the pill</string>
     <string name="for_this_it_keeps_a_picture">For this it keeps a picture of that app and of your home screen in memory. Nothing is saved or sent. The app\'s picture goes when the screen turns off; the home screen\'s is replaced by the next one.</string>
@@ -489,7 +476,6 @@
     <string name="the_fade_works_from_betteruis_torch">The fade works from BetterUI\'s torch button, shake actions and the card. The phone\'s own Flashlight button flashes full first and turns off at once; Android doesn\'t let apps change that.</string>
     <string name="chop">Chop: %1$s</string>
     <string name="flick">Flick: %1$s</string>
-    <string name="chop_or_flick_your_phone_for">Chop or flick your phone for the torch and more</string>
     <string name="you_can_try_the_moves_here">You can try the moves here, but they do nothing without it</string>
     <string name="chop_chop">Chop chop</string>
     <string name="chop_twice">Chop twice</string>
@@ -574,7 +560,6 @@
     <string name="turn_on_accessibility_to_start">Turn on Accessibility to start</string>
     <string name="allow_notification_access_for_music_and">Allow notification access for music and events</string>
     <string name="the_island_is_off">The island is off</string>
-    <string name="timers">Timers</string>
     <string name="same_as_the_phone">Same as the phone</string>
     <string name="language">Language</string>
     <string name="choose_an_app">Choose an app</string>
@@ -703,9 +688,7 @@
     <string name="cl_150_motion">Motion matched to the reference frame by frame: cards open in one go and close faster, what they show melts in and out of focus instead of cutting, and swaps have no pause in the middle.</string>
     <string name="cl_150_dots">Dots move as one liquid row: they stretch as they travel, follow the pill a beat late like a wave, and their icons come into focus as they leave it. The wave through the pill stays.</string>
     <string name="cl_150_speed">Full display speed while the island moves, also when you\'re not touching the screen (Android 15 and newer).</string>
-    <string name="cl_141_switches">The switches for \"Apps go into the island\" and \"Split into dots\" are on the main page too, right under Style.</string>
     <string name="cl_141_pour">Apps going into the island: the app no longer jumps back to full size, shows a second island inside it, or flashes an old home screen page. It also skips the animation when the phone reports it too late.</string>
-    <string name="split_summary_main">Everything else that is going on gets its own dot beside the pill</string>
     <plurals name="permissions_needed">
         <item quantity="one">%d permission still needed</item>
         <item quantity="other">%d permissions still needed</item>
@@ -734,7 +717,6 @@
     <string name="test_builds">Test builds</string>
     <string name="parallax_label">BetterUI parallax wallpaper</string>
     <string name="parallax_wallpaper">Parallax wallpaper</string>
-    <string name="parallax_summary">Your picture in depth. It moves as you tilt</string>
     <string name="parallax_preview">Preview. Tilt the phone to move it</string>
     <string name="parallax_working">Working out the depth…</string>
     <string name="parallax_working_about">It happens on your phone and takes a few seconds</string>
@@ -746,7 +728,6 @@
     <string name="parallax_no_depth">Couldn\'t find the depth in that picture, so it moves as one</string>
     <string name="parallax_tip">Best with something clearly in front: a person, a pet, flowers, things on a table. Tilt the phone to see the preview move. It rests while the screen is off, another app covers it, or battery saver is on.</string>
     <string name="charge_animation">Charging animation</string>
-    <string name="charge_summary">Plays when you plug in. Yours or built in</string>
     <string name="charge_switch_about">Plays over the screen when the charger goes in</string>
     <string name="charge_needs_accessibility">The animation can\'t show without it</string>
     <string name="charge_liquid">Liquid</string>
@@ -777,4 +758,55 @@
     <string name="cl_parallax_4d">4D parallax: the parallax wallpaper can move by itself. The picture drifts in depth, and dust, snow or sparks float through it, behind the things that are nearer. It rests a few seconds after your last tilt or touch. Off unless you turn it on under Parallax wallpaper; it uses more battery.</string>
     <string name="cl_view_button">A notification\'s own buttons in the island, like View or Answer, open their app again. Android was silently blocking them.</string>
     <string name="cl_hang_up">Hanging up from the island works harder: if the phone app ignores the button, the island ends the call the way a headset button does (Android 12 and newer). With three or more buttons, ending the call is always one of the two shown.</string>
+
+    <!-- The groups on the main page. The small text under a group lists the titles of its pages. -->
+    <string name="wallpapers_and_animations">Wallpapers and animations</string>
+    <string name="always_on_and_standby">Always On and standby</string>
+    <string name="status_bar_and_companion">Status bar and companion</string>
+    <string name="torch_and_shake">Torch and shake</string>
+    <string name="this_app">This app</string>
+    <string name="help_and_about">Help and about</string>
+    <string name="how_it_looks">How it looks</string>
+    <string name="what_it_shows">What it shows</string>
+    <string name="what_your_touch_does">What your touch does</string>
+    <string name="wallpapers">Wallpapers</string>
+    <string name="animations">Animations</string>
+    <string name="help">Help</string>
+    <string name="about">About</string>
+    <string name="apps_into_the_island">Apps into the island</string>
+    <string name="diagnostic_log">Diagnostic log</string>
+    <string name="diagnostic_log_about">What the app did lately, kept on your phone. Copy it and paste it into your bug report.</string>
+    <string name="pill_style_only">Only in the Pill style</string>
+    <string name="of_on">%1$s of %2$s on</string>
+    <string name="ev_media">Media</string>
+    <string name="ev_messages">Messages and calls</string>
+    <string name="ev_running">Things in progress</string>
+    <string name="ev_phone">Your phone</string>
+
+    <!-- in_…: what is on a page, shown in small text under its title. Keep them in step with it. -->
+    <string name="in_pill">Always show, length, height, position</string>
+    <string name="in_look">Island colour, accent colour, album art, record size, liquid glass</string>
+    <string name="in_motion">Speed, bounciness, when the record closes</string>
+    <string name="in_camera_punch">Camera in a corner, three cameras, lens look, bigger punch, lining it up</string>
+    <string name="in_live_events">Music, volume, notifications, calls, timers, navigation, progress, charging, system events</string>
+    <string name="in_apps_into_the_island">On or off, which apps</string>
+    <string name="in_dots">What gets a dot, size, personality, stretch, gap</string>
+    <string name="in_quick_actions">Tap, double tap, long press, swipe down</string>
+    <string name="in_super_wallpaper">Your own video, AOD frame, unlock point, installed live wallpapers</string>
+    <string name="in_parallax">Your picture in depth, strength, direction, 4D motion</string>
+    <string name="in_unlock">Effect, duration, easing, and the look of the vortex</string>
+    <string name="in_charge">Style, colour, battery level, your own video</string>
+    <string name="in_aod">Your picture, brightness, size, fade, burn-in care, emergency stop</string>
+    <string name="in_standby">When it shows, clock, text, calendar or widget</string>
+    <string name="in_status_icons">Your own pictures over battery, Wi-Fi, mobile data and others</string>
+    <string name="in_companion">Who it is, colour, position, size, moves</string>
+    <string name="in_torch">BetterUI\'s own torch button, torch card, fade in and out</string>
+    <string name="in_shake">Chop twice, flick twice, what each does, sensitivity, vibration</string>
+    <string name="in_customize">Style, colour, background, liquid glass, app icon</string>
+    <string name="in_permissions">Restricted settings, notification access, accessibility</string>
+    <string name="in_whats_new">New, better and fixed in this version</string>
+    <string name="in_diagnostic_log">Copy it for a bug report, or clear it</string>
+
+    <string name="cl_sorted">The app is sorted into groups: Island, Wallpapers and animations, Always On and standby, Status bar and companion, Torch and shake, This app, and Help and about. The small text under each title says what is inside, and the coloured line says how it is set. All your settings stay as they were.</string>
+    <string name="cl_sorted_moves">Apps into the island and Dots have pages of their own under Island, instead of being part of Motion. The diagnostic log moved from Fullscreen AOD to Help and about.</string>
 </resources>
