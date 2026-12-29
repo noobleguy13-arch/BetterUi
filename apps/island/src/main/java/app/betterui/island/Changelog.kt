@@ -40,7 +40,7 @@ object Changelog {
     val ALL = listOf(
         Update(32, null, listOf(new(R.string.t_music, R.string.cl_music, Shot.MUSIC, Dest.MUSIC))),
         Update(
-            29, null,
+            30, R.string.v1_2_0_beta,
             listOf(
                 new(R.string.t_groups, R.string.cl_sorted, Shot.GROUPS, Dest.HOME),
                 new(R.string.t_notes, R.string.cl_notes, Shot.NOTES, Dest.EARLIER),

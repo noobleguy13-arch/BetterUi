@@ -812,6 +812,7 @@
     <string name="home_page">Main page</string>
     <string name="earlier_updates">Earlier updates</string>
     <string name="and_more">and %1$s more</string>
+    <string name="v1_2_0_beta">1.2.0 Beta</string>
     <string name="test_build">Test build %1$s</string>
     <string name="tap_one_to_open_it">Only what this update brought. Tap one to open it.</string>
     <string name="open_page">Open %1$s</string>

@@ -1,13 +1,13 @@
 # BetterUI Core changelog
 
-The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds all carry version 1.1.0 Beta; the number is the build's `versionCode`.
+The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds 7 to 28 came between 1.1.0 and 1.2.0; the number is the build's `versionCode`.
 
 ## Test build 32
 
 **New**
 - Music vibration: It follows a song's melody and plays it on the vibration motor, low enough for the motor to move at each note's speed, with the beat under it. Pick a song or try the test tune, in Music vibration under Torch and shake. The page also shows what your phone's motor can do. No root.
 
-## Test build 29
+## 1.2.0 Beta
 
 **New**
 - Everything in groups: Seven groups on the main page instead of one long list. The small text under each says what is inside, and the coloured line on a page says how it is set. All your settings stay as they were.
