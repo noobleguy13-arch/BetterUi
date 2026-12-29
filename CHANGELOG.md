@@ -2,6 +2,11 @@
 
 The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds all carry version 1.1.0 Beta; the number is the build's `versionCode`.
 
+## Test build 29
+
+**New**
+- One-handed trackpad: Swipe in from the side of the screen twice and a small pad opens under your thumb, with a pointer that reaches the whole screen. Tap, hold, drag and scroll with it, and pull its corner to resize it. It starts small on phones and bigger on tablets. Off unless you turn it on under Torch, shake and trackpad; it has a permission of its own.
+
 ## Test build 28
 
 **New**

@@ -414,6 +414,7 @@ class SetupActivity : Activity() {
                 null to listOf(
                     page(R.string.torch, R.string.in_torch, Glyphs.TORCH, page = ::torchPage),
                     page(R.string.shake_actions, R.string.in_shake, Icons.SHAKE, shakeLabel(), ::shakePage),
+                    page(R.string.trackpad, R.string.in_trackpad, Icons.TRACKPAD, trackpadLabel(), ::trackpadPage),
                 ),
             ),
         )
@@ -579,6 +580,7 @@ class SetupActivity : Activity() {
         Changelog.Dest.BUDDY -> open(::buddyPage)
         Changelog.Dest.TORCH -> open(::torchPage)
         Changelog.Dest.SHAKE -> open(::shakePage)
+        Changelog.Dest.TRACKPAD -> open(::trackpadPage)
         Changelog.Dest.CUSTOMIZE -> open(::customizePage)
         Changelog.Dest.CREDITS -> open(::creditsPage)
     }
@@ -1168,6 +1170,70 @@ class SetupActivity : Activity() {
             tr(R.string.touches_go_straight_through_your_companion),
         )
         return scroll(list)
+    }
+
+    private fun trackpadLabel() = when {
+        !prefs.getBoolean(Prefs.PAD_ON, false) -> tr(R.string.off)
+        !Trackpad.allowed(this) -> tr(R.string.pad_needs_permission)
+        else -> tr(R.string.on)
+    }
+
+    private fun trackpadPage(): View {
+        val list = pageList()
+        titleBar(list, tr(R.string.trackpad))
+        shotCard(list, Shot.TRACKPAD)
+        val on = prefs.getBoolean(Prefs.PAD_ON, false)
+        val allowed = Trackpad.allowed(this)
+        card(list) {
+            switch(it, tr(R.string.trackpad), tr(R.string.pad_what), Prefs.PAD_ON, false) { now -> if (now && !Trackpad.allowed(this)) askTrackpad() }
+            if (on && !allowed) nav(it, tr(R.string.pad_allow), tr(R.string.pad_allow_why)) { askTrackpad() }
+            if (on && allowed) button(it, tr(R.string.pad_try)) { TrackpadService.instance?.toggle() }
+        }
+        tip(list, tr(R.string.pad_open))
+        if (on) {
+            caption(list, tr(R.string.pad_edge))
+            card(list) {
+                choice(
+                    it, tr(R.string.pad_side), Prefs.PAD_SIDE, Trackpad.BOTH,
+                    listOf(Trackpad.BOTH to tr(R.string.pad_both), Trackpad.LEFT to tr(R.string.left), Trackpad.RIGHT to tr(R.string.right)),
+                )
+                slider(it, tr(R.string.up_and_down), Prefs.PAD_ZONE, Trackpad.ZONE_AT, 0, 100, "%", tr(R.string.top), tr(R.string.bottom))
+            }
+            caption(list, tr(R.string.pad_itself))
+            card(list) {
+                val screen = Buddy.screenDp(this)
+                val w = slider(it, tr(R.string.pad_width), Prefs.PAD_WIDTH, Trackpad.defaultWidth(this), Trackpad.MIN_WIDTH, Trackpad.maxWidth(screen.first), tr(R.string.unit_dp), tr(R.string.small), tr(R.string.big))
+                val h = slider(it, tr(R.string.pad_height), Prefs.PAD_HEIGHT, Trackpad.defaultHeight(this), Trackpad.MIN_HEIGHT, Trackpad.maxHeight(screen.second), tr(R.string.unit_dp), tr(R.string.small), tr(R.string.big))
+                val speed = slider(it, tr(R.string.pad_speed), Prefs.PAD_SPEED, 50, 0, 100, "%", tr(R.string.pad_slow), tr(R.string.pad_fast))
+                button(it, tr(R.string.pad_reset)) {
+                    w.set(Trackpad.defaultWidth(this))
+                    h.set(Trackpad.defaultHeight(this))
+                    speed.set(50)
+                    prefs.edit().remove(Prefs.PAD_WIDTH).remove(Prefs.PAD_HEIGHT).remove(Prefs.PAD_SPEED).remove(Prefs.PAD_INSET).remove(Prefs.PAD_Y).apply()
+                }
+            }
+        }
+        caption(list, tr(R.string.pad_how))
+        card(list) {
+            for ((t, s) in listOf(
+                R.string.pad_how_point to R.string.pad_how_point_text,
+                R.string.pad_how_hold to R.string.pad_how_hold_text,
+                R.string.pad_how_scroll to R.string.pad_how_scroll_text,
+                R.string.pad_how_frame to R.string.pad_how_frame_text,
+            )) it.addView(rowBox(null).apply { addView(titles(tr(t), tr(s)), LinearLayout.LayoutParams(0, -2, 1f)) })
+        }
+        tip(list, tr(R.string.pad_limits))
+        return scroll(list)
+    }
+
+    /** What the permission is for, and a clear yes, before Android's own screen for it. */
+    private fun askTrackpad() {
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(tr(R.string.pad_allow))
+            .setMessage(tr(R.string.pad_consent))
+            .setPositiveButton(tr(R.string.pad_agree)) { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .setNegativeButton(tr(R.string.cancel), null)
+            .show()
     }
 
     private fun pickPicture(request: Int) {
