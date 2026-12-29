@@ -348,6 +348,7 @@ class ParallaxScene(val picture: Bitmap, private val maps: Bitmap?, private val 
             // Numbers, not colours: no colour management on a wide-colour screen.
             it.setInputBuffer("maps", input(maps!!))
             it.setFloatUniform("k", maps.width / picture.width.toFloat(), maps.height / picture.height.toFloat())
+            it.setFloatUniform("kb", back.width / picture.width.toFloat(), back.height / picture.height.toFloat())
             shader = it
         }
         val per = picture.width / at.width()
@@ -406,6 +407,7 @@ class ParallaxScene(val picture: Bitmap, private val maps: Bitmap?, private val 
             uniform float per;
             uniform float2 move;
             uniform float2 k;
+            uniform float2 kb;
             const float STEPS = 20.0;
             const float FOCUS = ${Parallax.FOCUS};
 
@@ -449,7 +451,7 @@ class ParallaxScene(val picture: Bitmap, private val maps: Bitmap?, private val 
                 }
                 float2 s = spot(q, z);
                 half hole = maps.eval(s * k).b;
-                return half4(mix(picture.eval(s).rgb, back.eval(s * k).rgb, hole), 1.0);
+                return half4(mix(picture.eval(s).rgb, back.eval(s * kb).rgb, hole), 1.0);
             }
         """
     }
