@@ -761,4 +761,18 @@
     <string name="midas_about">Finds the depth in a picture, for the parallax wallpaper (MIT)</string>
     <string name="cl_parallax">Parallax wallpaper: pick any picture, and your phone works out what is near and what is far in it. Tilt the phone and the parts move apart, like looking through a window. Off until you set it as your wallpaper.</string>
     <string name="cl_charge">Charging animation: plug in and the screen fills with liquid, sparks or light, in your colour, up to your battery level. Or use a short video of your own. Off unless you turn it on.</string>
+    <string name="cl_pour_picture">Apps going into the island show the app again. After a very quick look at an app, a picture of your home screen could be kept as the app\'s, and the home screen went into the island instead. After a visit too short for a new picture (about a second), you get the phone\'s own animation.</string>
+    <string name="which_apps">Which apps</string>
+    <string name="which_apps_about">Players, clocks, calls and maps, unless you choose</string>
+    <string name="which_apps_tip">An app goes in when you leave it while it has something in the island. Browsers, games and apps for video, photos, news and social media start switched off. An app that only shows a download stays out, unless you switch it on yourself.</string>
+    <string name="back_to_the_usual_choice">Back to the usual choice</string>
+    <string name="seen_in_the_island">Seen in the island</string>
+    <string name="all_other_apps">All other apps</string>
+    <string name="cl_pour_apps">Pick which apps go into the island. Music players, clocks, calls and maps do unless you say otherwise; browsers, games and apps for video, photos, news and social media stay out until you let them in, and so do apps that only show a download.</string>
+    <string name="parallax_life">4D motion</string>
+    <string name="parallax_life_about">The picture drifts by itself and things float through it. Uses more battery, and rests a few seconds after your last tilt or touch</string>
+    <string name="parallax_motes">Floating in it</string>
+    <string name="parallax_dust">Dust in the light</string>
+    <string name="parallax_snow">Snow</string>
+    <string name="cl_parallax_4d">4D parallax: the parallax wallpaper can move by itself. The picture drifts in depth, and dust, snow or sparks float through it, behind the things that are nearer. It rests a few seconds after your last tilt or touch. Off unless you turn it on under Parallax wallpaper; it uses more battery.</string>
 </resources>

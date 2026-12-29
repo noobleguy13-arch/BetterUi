@@ -176,8 +176,13 @@ class IslandAccessibilityService : AccessibilityService() {
             ownedBy = { pkg ->
                 val pill = island?.pill
                 // A notification key is user|package|id|tag|uid.
-                lastLive.firstOrNull { it.key.split('|').getOrNull(1) == pkg }?.key
-                    ?: pill?.musicId?.takeIf { pill.hasMusic && media.controller?.packageName == pkg }
+                val own = lastLive.filter { it.key.split('|').getOrNull(1) == pkg }
+                val music = pill?.musicId?.takeIf { pill.hasMusic && media.controller?.packageName == pkg }
+                // Also the ones that may not go in: the settings list them first.
+                val seen = prefs.getStringSet(Prefs.ISLAND_POUR_APPS, null).orEmpty()
+                if ((own.isNotEmpty() || music != null) && pkg !in seen) prefs.edit().putStringSet(Prefs.ISLAND_POUR_APPS, seen + pkg).apply()
+                own.firstOrNull { PourApps.mayWith(this, prefs, pkg, it.kind) }?.key
+                    ?: music?.takeIf { PourApps.mayWith(this, prefs, pkg, null) }
             },
             pill = { island?.pill },
             busy = { lastLive.isNotEmpty() || island?.pill?.hasMusic == true },

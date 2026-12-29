@@ -64,6 +64,16 @@ class AppPour(
     private var frontIsHome = false
     private var app: Bitmap? = null
     private var appPkg: String? = null
+    /** When [app] was taken, and when the app in front came up. */
+    private var appAt = 0L
+    private var visitAt = 0L
+    private var homePkg: String? = null
+    /** A picture that was meant to be of the home screen and looks nothing like the one before it. */
+    private var doubt: Home? = null
+    private var doubtAt = 0L
+    /** The last finger that came down, and the last word from the app already in front. */
+    private var touchAt = 0L
+    private var wordAt = 0L
     private var home: Home? = null
     /** Taps and swipes on the home screen since [home] was taken, and since it came up. */
     private var homeTouches = 0
@@ -101,10 +111,24 @@ class AppPour(
 
     /** Apps seen with something in the island: worth a picture before their event is up. */
     private fun known() = prefs.getStringSet(Prefs.ISLAND_POUR_APPS, null).orEmpty()
+    private fun expected(pkg: String) = pkg in known() && PourApps.may(svc, prefs, pkg)
 
     /** [at]: when the window event happened (uptime). */
     fun seen(pkg: String, isHome: Boolean, at: Long) {
-        if (pkg == front) return
+        val now = SystemClock.uptimeMillis()
+        if (pkg == front) {
+            // Another screen of the app, or it came back and nothing said that it had gone.
+            if (!isHome && on && now - wordAt > REFRESH_MS) {
+                fresh = null
+                handler.removeCallbacks(settle)
+                again(SETTLE_MS)
+            }
+            wordAt = now
+            return
+        }
+        wordAt = now
+        visitAt = now
+        if (isHome) homePkg = pkg
         fresh = null
         handler.removeCallbacks(settle)
         touchesHere = 0
@@ -123,10 +147,10 @@ class AppPour(
             left = was
             leftAt = at
             tryPour()
-            if (left != null && (ownedBy(was) != null || was in known())) log("waiting for $was to show up in the island")
+            if (left != null && (ownedBy(was) != null || expected(was))) log("waiting for $was to show up in the island")
         }
         loadSheet()
-        watchTouches(isHome || ownedBy(pkg) != null || pkg in known())
+        watchTouches(isHome || ownedBy(pkg) != null || expected(pkg))
         handler.postDelayed(shoot, SETTLE_MS)
     }
 
@@ -138,7 +162,13 @@ class AppPour(
         fresh?.invoke()
         fresh = null
         handler.removeCallbacks(settle)
-        if (!frontIsHome) return
+        touchAt = SystemClock.uptimeMillis()
+        if (!frontIsHome) {
+            // This may be the swipe home, so no picture until it is clear where it went; but not
+            // put off for ever while someone scrolls.
+            if (handler.hasCallbacks(shoot) && touchAt - maxOf(askedAt, visitAt) < 2 * REFRESH_MS) again(maxOf(AWAY_MS, askedAt + REFRESH_MS - touchAt))
+            return
+        }
         homeTouches++
         touchesHere++
         handler.removeCallbacks(shoot)
@@ -179,7 +209,6 @@ class AppPour(
             tryPour()
             if (busy() && !handler.hasCallbacks(shoot)) handler.postDelayed(shoot, SETTLE_MS)
         } else if (ownedBy(pkg) != null) {
-            if (pkg !in known()) prefs.edit().putStringSet(Prefs.ISLAND_POUR_APPS, known() + pkg).apply()
             watchTouches(true)
             if (!handler.hasCallbacks(shoot)) handler.post(shoot)
         }
@@ -197,10 +226,19 @@ class AppPour(
         if (id == null) return
         // Without both pictures the phone's own animation would show next to this one.
         val shot = app?.takeIf { appPkg == pkg && !it.isRecycled }
+            // The one from last time may show something else than what was just on the screen.
+            ?.takeIf { appAt >= visitAt }
         val behind = home
         if (shot == null || behind == null) {
             left = null
-            log("skipped $pkg, no picture of the ${if (shot == null) "app" else "home screen"} yet")
+            log("skipped $pkg, no picture of the ${if (shot == null) "app since it opened" else "home screen"} yet")
+            return
+        }
+        // Whatever went wrong before: the home screen must never pour into the island.
+        if (Looks.home(tinyOf(shot), behind.tiny)) {
+            left = null
+            app = null
+            log("skipped $pkg, its picture shows the home screen")
             return
         }
         left = null
@@ -239,7 +277,7 @@ class AppPour(
             val pkg = front ?: return
             if (!on || svc.getSystemService(PowerManager::class.java)?.isInteractive != true) return
             // An app nobody expects anything from: no picture, and nothing to wake up for.
-            if (!frontIsHome && ownedBy(pkg) == null && pkg !in known()) return
+            if (!frontIsHome && ownedBy(pkg) == null && !expected(pkg)) return
             if (view == null) take(pkg)
             // With nothing in the island, one picture of the home screen will do.
             if (!frontIsHome || busy()) handler.postDelayed(this, REFRESH_MS)
@@ -259,7 +297,6 @@ class AppPour(
         if (pill()?.isOpen == true) return
         pending = true
         askedAt = SystemClock.uptimeMillis()
-        val home = frontIsHome
         val ok = runCatching {
             svc.takeScreenshot(
                 Display.DEFAULT_DISPLAY,
@@ -269,19 +306,10 @@ class AppPour(
                         val buf = result.hardwareBuffer
                         val shot = Bitmap.wrapHardwareBuffer(buf, result.colorSpace)
                         buf.close()
-                        val page = if (home && shot != null) runCatching { read(shot) }.getOrNull() else null
+                        val look = if (shot != null) runCatching { read(shot) }.getOrNull() else null
                         handler.post {
                             pending = false
-                            // Something else came up while it was taken: not a picture of [pkg].
-                            if (shot == null || front != pkg || view != null) return@post
-                            fresh = {
-                                if (!home) {
-                                    app = shot
-                                    appPkg = pkg
-                                } else if (page != null) keep(page)
-                            }
-                            handler.removeCallbacks(settle)
-                            handler.postDelayed(settle, TRUST_MS)
+                            if (look != null) taken(look, pkg)
                         }
                     }
                     override fun onFailure(errorCode: Int) {
@@ -298,27 +326,54 @@ class AppPour(
         if (!ok) pending = false
     }
 
+    /** A picture came in, asked for at [askedAt] with [pkg] in front as far as anyone said. */
+    private fun taken(look: Home, pkg: String) {
+        // Something else came up while it was taken: not a picture of [pkg].
+        if (front != pkg || view != null) return
+        val at = askedAt
+        val known = home
+        if (!frontIsHome && known != null && Looks.home(look.tiny, known.tiny)) {
+            // In and out so fast that the phone never said it went home. This is no picture of the
+            // app: it once was taken for one, and the home screen poured into the island.
+            log("$pkg is not in front any more, its picture shows the home screen")
+            front = homePkg ?: return
+            frontIsHome = true
+            visitAt = SystemClock.uptimeMillis()
+            left = null
+            touchesHere = 0
+        }
+        val isHome = frontIsHome
+        fresh = {
+            if (!isHome) {
+                app = look.sharp
+                appTiny = look.tiny
+                appPkg = pkg
+                appAt = at
+            } else keep(look)
+        }
+        handler.removeCallbacks(settle)
+        // Taken before the finger that is on its way home now: a good one.
+        if (!isHome && touchAt > at + SHOT_MS) settle.run() else handler.postDelayed(settle, TRUST_MS)
+    }
+
+    private var appTiny: Bitmap? = null
+    private fun tinyOf(shot: Bitmap): Bitmap? = appTiny.takeIf { shot === app }
+
     /**
      * A new picture of the home screen. One with a folder or the app drawer open is no use, since
      * those are gone on the way back; they cover or blur the dock, which all pages share.
      */
     private fun keep(new: Home) {
         val old = home
-        if (touchesHere == 0 || old == null || sameDock(old.tiny, new.tiny)) home = new
+        // One that differs may also be an app that came up unnoticed, so it takes two alike, from
+        // two visits (after a new wallpaper, say), to replace the one before.
+        val sure = old == null || Looks.sameDock(old.tiny, new.tiny) ||
+            doubtAt != visitAt && doubt?.let { Looks.sameDock(it.tiny, new.tiny) } == true
+        doubt = if (sure) null else new
+        doubtAt = visitAt
+        if (!sure) return
+        home = new
         homeTouches = 0
-    }
-
-    private fun sameDock(a: Bitmap, b: Bitmap): Boolean {
-        if (a.width != b.width || a.height != b.height) return false
-        var sum = 0
-        var n = 0
-        for (y in a.height * 86 / 100 until a.height * 94 / 100) for (x in 0 until a.width) {
-            val p = a.getPixel(x, y)
-            val q = b.getPixel(x, y)
-            sum += abs(Color.red(p) - Color.red(q)) + abs(Color.green(p) - Color.green(q)) + abs(Color.blue(p) - Color.blue(q))
-            n += 3
-        }
-        return n == 0 || sum / n < 10
     }
 
     /**
@@ -339,8 +394,12 @@ class AppPour(
         fresh = null
         handler.removeCallbacks(settle)
         app = null
+        appTiny = null
         appPkg = null
-        if (homeToo) home = null
+        if (homeToo) {
+            home = null
+            doubt = null
+        }
     }
 
     fun screenOff() {
@@ -359,7 +418,7 @@ class AppPour(
         val pkg = front ?: return
         if (!on) return
         touchesHere = 0
-        watchTouches(frontIsHome || ownedBy(pkg) != null || pkg in known())
+        watchTouches(frontIsHome || ownedBy(pkg) != null || expected(pkg))
         again(SETTLE_MS)
     }
 
@@ -381,6 +440,10 @@ class AppPour(
         /** The window has finished opening by then. */
         const val SETTLE_MS = 700L
         const val REFRESH_MS = 3_000L
+        /** After a touch in an app: by then a swipe home has got there. */
+        const val AWAY_MS = 1_100L
+        /** Asking for a picture until it is taken. */
+        const val SHOT_MS = 60L
         /** How late the news may come. After that the app would jump back up just to leave again. */
         const val LATE_MS = 400L
         /** After the last touch the home screen has come to rest. */
@@ -389,6 +452,56 @@ class AppPour(
         /** Longer than it takes to swipe an app away. */
         const val TRUST_MS = 600L
         const val GUARD_MS = 2_000L
+    }
+}
+
+/** Compares pictures of the screen shrunk to a few pixels (see [AppPour]). */
+internal object Looks {
+    /** The part every home page shares, about the same on both. */
+    fun sameDock(a: Bitmap, b: Bitmap): Boolean {
+        var sum = 0
+        var n = 0
+        val fits = dock(a, b) { p, q ->
+            sum += apart(p, q)
+            n += 3
+        }
+        return fits && (n == 0 || sum / n < 10)
+    }
+
+    /**
+     * Whether [shot] shows the home screen [home] is of, on any page. Most of the dock has to
+     * match, as an icon may be on its way back into it; with no icons there, the whole screen.
+     */
+    fun home(shot: Bitmap?, home: Bitmap): Boolean {
+        if (shot == null) return false
+        var low = 255
+        var high = 0
+        val fits = dock(home, home) { p, _ ->
+            val l = (Color.red(p) + Color.green(p) + Color.blue(p)) / 3
+            low = minOf(low, l)
+            high = maxOf(high, l)
+        }
+        if (!fits) return false
+        var alike = 0
+        var n = 0
+        val count = { p: Int, q: Int ->
+            if (apart(p, q) < 75) alike++
+            n++
+            Unit
+        }
+        if (high - low > 40) return dock(shot, home, count) && alike > n * 0.8f
+        return cells(shot, home, 0.05f, 0.95f, count) && alike > n * 0.95f
+    }
+
+    private fun apart(p: Int, q: Int) =
+        abs(Color.red(p) - Color.red(q)) + abs(Color.green(p) - Color.green(q)) + abs(Color.blue(p) - Color.blue(q))
+
+    private inline fun dock(a: Bitmap, b: Bitmap, each: (Int, Int) -> Unit) = cells(a, b, 0.86f, 0.94f, each)
+
+    private inline fun cells(a: Bitmap, b: Bitmap, from: Float, to: Float, each: (Int, Int) -> Unit): Boolean {
+        if (a.width != b.width || a.height != b.height) return false
+        for (y in (a.height * from).toInt() until (a.height * to).toInt()) for (x in 0 until a.width) each(a.getPixel(x, y), b.getPixel(x, y))
+        return true
     }
 }
 

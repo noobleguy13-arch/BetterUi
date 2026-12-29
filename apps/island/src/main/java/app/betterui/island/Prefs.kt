@@ -30,6 +30,9 @@ object Prefs {
     /** Pill style: leaving an app that is in the island pours it into the pill; apps seen to do so. */
     const val ISLAND_POUR = "island_pour"
     const val ISLAND_POUR_APPS = "island_pour_apps"
+    /** Apps the user let in or kept out; for the rest see [PourApps]. */
+    const val ISLAND_POUR_YES = "island_pour_yes"
+    const val ISLAND_POUR_NO = "island_pour_no"
     const val ISLAND_COLOR = "island_color"
     const val ISLAND_ACCENT = "island_accent"
     /** The player, meters and progress take the cover's colours. */
@@ -212,6 +215,13 @@ object Prefs {
     const val PARALLAX_VERSION = "parallax_version"
     const val PARALLAX_STRENGTH = "parallax_strength"
     const val PARALLAX_FLIP = "parallax_flip"
+    /** 4D: the picture drifts by itself, and something floats through it ([PARALLAX_DUST] and so on). */
+    const val PARALLAX_LIFE = "parallax_life"
+    const val PARALLAX_MOTES = "parallax_motes"
+    const val PARALLAX_DUST = "dust"
+    const val PARALLAX_SNOW = "snow"
+    const val PARALLAX_SPARKS = "sparks"
+    const val PARALLAX_NOTHING = "nothing"
     /** The little companion: who, size and middle (dp from the top left), tilt, colour. */
     const val BUDDY_ON = "buddy_on"
     const val BUDDY_WHO = "buddy_who"

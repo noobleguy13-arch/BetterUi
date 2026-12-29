@@ -4,11 +4,15 @@
  */
 package app.betterui.island
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.WallpaperColors
 import android.app.WallpaperManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
@@ -31,6 +35,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.service.wallpaper.WallpaperService
 import android.view.Choreographer
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.View
@@ -84,6 +89,9 @@ class TiltParallax {
         return true
     }
 
+    /** A real tilt, not the shake of a hand holding the phone. */
+    val tilting get() = abs(targetX - x) > TILTED || abs(targetY - y) > TILTED
+
     /** Is the picture visibly away from where it should be? */
     val moving get() = abs(targetX - x) > ARRIVED || abs(targetY - y) > ARRIVED
 
@@ -101,6 +109,7 @@ class TiltParallax {
         const val SMOOTH = 0.07f
         const val NOISE = 0.012f
         const val ARRIVED = 0.002f
+        const val TILTED = 0.04f
     }
 }
 
@@ -243,8 +252,8 @@ class ParallaxScene(val picture: Bitmap, private val maps: Bitmap?, private val 
     /** Is there depth, or does the picture move as one? */
     val deep get() = maps != null && back != null
 
-    /** ([x], [y]) is the tilt, -1..1 each way; [strength] 0..100. */
-    fun draw(canvas: Canvas, w: Float, h: Float, x: Float, y: Float, strength: Int) {
+    /** ([x], [y]) is the tilt, -1..1 each way; [strength] 0..100; [life] floats between the layers. */
+    fun draw(canvas: Canvas, w: Float, h: Float, x: Float, y: Float, strength: Int, life: ParallaxLife? = null) {
         val travel = minOf(w, h) * Parallax.MAX_TRAVEL * strength.coerceIn(0, 100) / 100f
         place(at, picture.width, picture.height, w, h, travel * (1f - Parallax.FOCUS))
         val tx = x.coerceIn(-1f, 1f) * travel
@@ -257,6 +266,33 @@ class ParallaxScene(val picture: Bitmap, private val maps: Bitmap?, private val 
             Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated -> shade(canvas, w, h, tx, ty)
             else -> bend(canvas, tx, ty)
         }
+        life?.draw(canvas, w, h, tx, ty) { px, py, z -> clear(px, py, z, tx, ty, w * 0.006f) }
+    }
+
+    private val depths by lazy {
+        maps?.let { m ->
+            val px = IntArray(m.width * m.height)
+            m.getPixels(px, 0, m.width, 0, 0, m.width, m.height)
+            ByteArray(px.size) { (px[it] shr 16).toByte() }
+        }
+    }
+
+    /** How much around a point of the screen, five looks [step] apart, has nothing nearer than [z] on it. */
+    private fun clear(px: Float, py: Float, z: Float, tx: Float, ty: Float, step: Float): Float {
+        val d = depths ?: return 1f
+        val m = maps!!
+        fun free(x: Float, y: Float): Float {
+            // The same look from front to back as the shader takes, down to z.
+            var at = 1f
+            while (at > z) {
+                val c = ((x - this.at.left - (at - Parallax.FOCUS) * tx) / this.at.width() * m.width).toInt().coerceIn(0, m.width - 1)
+                val r = ((y - this.at.top - (at - Parallax.FOCUS) * ty) / this.at.height() * m.height).toInt().coerceIn(0, m.height - 1)
+                if ((d[r * m.width + c].toInt() and 255) / 255f >= at) return 0f
+                at -= 0.06f
+            }
+            return 1f
+        }
+        return (free(px, py) + free(px - step, py) + free(px + step, py) + free(px, py - step) + free(px, py + step)) / 5f
     }
 
     @RequiresApi(33)
@@ -379,7 +415,19 @@ class ParallaxWallpaperService : WallpaperService() {
         private val worker = Handler(thread.looper)
         private val main = Handler(Looper.getMainLooper())
         private val tilt = TiltParallax()
-        private val sensor = ParallaxSensor(this@ParallaxWallpaperService, worker, tilt) { frame() }
+        private val life = ParallaxLife()
+        private val sensor = ParallaxSensor(this@ParallaxWallpaperService, worker, tilt) {
+            if (tilt.tilting) life.wake()
+            frame()
+        }
+        private var shown = false
+
+        /** Battery saver went on or off. */
+        private val saver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                if (shown) begin()
+            }
+        }
 
         /** Guards the surface: it must not be drawn on once Android has taken it back. */
         private val lock = Any()
@@ -400,6 +448,28 @@ class ParallaxWallpaperService : WallpaperService() {
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
             setOffsetNotificationsEnabled(false)
+            registerReceiver(saver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), null, worker)
+        }
+
+        /** The home screen passes touches on; they only keep the picture moving. */
+        override fun onTouchEvent(event: MotionEvent) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) worker.post { stir() }
+        }
+
+        private fun stir() {
+            if (!shown || !life.on) return
+            life.wake()
+            frame()
+        }
+
+        /** In view: listens and moves, unless battery saver wants a still picture. */
+        private fun begin() {
+            val saving = getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+            life.set(prefs, !saving && ValueAnimator.areAnimatorsEnabled())
+            val touches = life.on
+            main.post { runCatching { setTouchEventsEnabled(touches) } }
+            if (saving) sensor.stop() else sensor.start()
+            stir()
         }
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -433,10 +503,11 @@ class ParallaxWallpaperService : WallpaperService() {
             worker.post {
                 if (visible) {
                     load()
+                    shown = true
+                    begin()
                     paint()
-                    // Battery saver on: it stays a still picture.
-                    if (getSystemService(PowerManager::class.java)?.isPowerSaveMode != true) sensor.start()
                 } else {
+                    shown = false
                     sensor.stop()
                     Choreographer.getInstance().removeFrameCallback(this)
                     posted = false
@@ -445,6 +516,7 @@ class ParallaxWallpaperService : WallpaperService() {
         }
 
         override fun onDestroy() {
+            runCatching { unregisterReceiver(saver) }
             worker.post {
                 sensor.stop()
                 Choreographer.getInstance().removeFrameCallback(this)
@@ -478,10 +550,12 @@ class ParallaxWallpaperService : WallpaperService() {
         override fun doFrame(now: Long) {
             val dt = if (lastFrame == 0L) 1f / 60f else ((now - lastFrame) / 1e9f).coerceIn(0.001f, 0.05f)
             lastFrame = now
-            val more = tilt.step(dt)
+            val tilting = tilt.step(dt)
+            val living = life.step(dt)
             paint()
-            posted = more
-            if (more) Choreographer.getInstance().postFrameCallback(this)
+            posted = tilting || living
+            if (tilting) Choreographer.getInstance().postFrameCallback(this)
+            else if (living) Choreographer.getInstance().postFrameCallbackDelayed(this, ParallaxLife.PAUSE_MS)
         }
 
         private fun paint() = synchronized(lock) {
@@ -490,7 +564,7 @@ class ParallaxWallpaperService : WallpaperService() {
             if (w <= 0 || h <= 0) return@synchronized
             val canvas = runCatching { holder.lockHardwareCanvas() }.getOrNull() ?: return@synchronized
             try {
-                s.draw(canvas, w.toFloat(), h.toFloat(), tilt.x * way, tilt.y * way, strength)
+                s.draw(canvas, w.toFloat(), h.toFloat(), tilt.x * way + life.x, tilt.y * way + life.y, strength, life)
             } finally {
                 runCatching { holder.unlockCanvasAndPost(canvas) }
             }
@@ -504,7 +578,11 @@ class ParallaxPreview(context: Context) : View(context), Choreographer.FrameCall
     private val dp = resources.displayMetrics.density
     private val prefs = Prefs.get(context)
     private val tilt = TiltParallax()
-    private val sensor = ParallaxSensor(context, Handler(Looper.getMainLooper()), tilt) { frame() }
+    private val life = ParallaxLife()
+    private val sensor = ParallaxSensor(context, Handler(Looper.getMainLooper()), tilt) {
+        if (tilt.tilting) life.wake()
+        frame()
+    }
     private val clip = Path()
     private var scene: ParallaxScene? = null
     private var posted = false
@@ -531,6 +609,9 @@ class ParallaxPreview(context: Context) : View(context), Choreographer.FrameCall
         if (visible) {
             sensor.rotation = display?.rotation ?: Surface.ROTATION_0
             sensor.start()
+            life.set(prefs, context.getSystemService(PowerManager::class.java)?.isPowerSaveMode != true && ValueAnimator.areAnimatorsEnabled())
+            life.wake()
+            if (life.on) frame()
         } else {
             sensor.stop()
             Choreographer.getInstance().removeFrameCallback(this)
@@ -548,9 +629,12 @@ class ParallaxPreview(context: Context) : View(context), Choreographer.FrameCall
     override fun doFrame(now: Long) {
         val dt = if (last == 0L) 1f / 60f else ((now - last) / 1e9f).coerceIn(0.001f, 0.05f)
         last = now
-        posted = tilt.step(dt)
+        val tilting = tilt.step(dt)
+        val living = life.step(dt)
+        posted = tilting || living
         invalidate()
-        if (posted) Choreographer.getInstance().postFrameCallback(this)
+        if (tilting) Choreographer.getInstance().postFrameCallback(this)
+        else if (living) Choreographer.getInstance().postFrameCallbackDelayed(this, ParallaxLife.PAUSE_MS)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -563,7 +647,7 @@ class ParallaxPreview(context: Context) : View(context), Choreographer.FrameCall
         clip.addRoundRect(0f, 0f, w, h, 20f * dp, 20f * dp, Path.Direction.CW)
         canvas.clipPath(clip)
         val way = if (prefs.getBoolean(Prefs.PARALLAX_FLIP, false)) -1f else 1f
-        s.draw(canvas, w, h, tilt.x * way, tilt.y * way, prefs.getInt(Prefs.PARALLAX_STRENGTH, Parallax.STRENGTH))
+        s.draw(canvas, w, h, tilt.x * way + life.x, tilt.y * way + life.y, prefs.getInt(Prefs.PARALLAX_STRENGTH, Parallax.STRENGTH), life)
         canvas.restore()
     }
 }

@@ -6,7 +6,9 @@ The app shows the same notes once after an update (`apps/island/.../Changelog.kt
 
 **New**
 - Parallax wallpaper: pick any picture, and your phone works out what is near and what is far in it. Tilt the phone and the parts move apart, like looking through a window. Off until you set it as your wallpaper.
+- 4D parallax: the parallax wallpaper can move by itself. The picture drifts in depth, and dust, snow or sparks float through it, behind the things that are nearer. It rests a few seconds after your last tilt or touch. Off unless you turn it on under Parallax wallpaper; it uses more battery.
 - Charging animation: plug in and the screen fills with liquid, sparks or light, in your colour, up to your battery level. Or use a short video of your own. Off unless you turn it on.
+- Pick which apps go into the island. Music players, clocks, calls and maps do unless you say otherwise; browsers, games and apps for video, photos, news and social media stay out until you let them in, and so do apps that only show a download.
 - Cameras at the top left or top right are supported: the pill, pop-ups, dots, side punches, the record and apps going into the island all grow from the camera into the screen. Turn on Camera in a corner under Camera punch; it is off, and made for a camera in the middle, unless you do.
 - The camera punch can be lined up left and right too, not only up and down.
 - Every event gets its own small dot: music, calls, timers, navigation, downloads, torch, charging, screen recording and new notifications snap off the pill one by one, up to three at a time. Tap a dot to bring it into the pill, hold it to open it. Pill style.
@@ -29,6 +31,7 @@ The app shows the same notes once after an update (`apps/island/.../Changelog.kt
 - The pill can hold two live events at once, for example a call and a timer. Before, only the most important one showed.
 
 **Fixed**
+- Apps going into the island show the app again. After a very quick look at an app, a picture of your home screen could be kept as the app's, and the home screen went into the island instead. After a visit too short for a new picture (about a second), you get the phone's own animation.
 - Apps going into the island (Beta) stay sharp, and so does the home screen behind them. Nothing blurs any more.
 - Apps go into the island more reliably: also right after unlocking, after a full-screen video, and when a picture failed the first time. If it still skips one, the diagnostic log says why (lines starting with "pour:").
 - Apps going into the island: the app no longer jumps back to full size, shows a second island inside it, or flashes an old home screen page. It also skips the animation when the phone reports it too late.

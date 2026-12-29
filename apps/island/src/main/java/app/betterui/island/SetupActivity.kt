@@ -319,6 +319,7 @@ class SetupActivity : Activity() {
             if (prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) {
                 nav(it, tr(R.string.pill_size_and_position), if (prefs.getBoolean(Prefs.PILL_ALWAYS, true)) tr(R.string.always_shown_dp_long, prefs.getInt(Prefs.PILL_WIDTH, 104)) else tr(R.string.only_when_something_is_on)) { open(::pillPage) }
                 switch(it, tr(R.string.apps_go_into_the_island), tr(R.string.leave_your_player_or_a_running), Prefs.ISLAND_POUR, true)
+                nav(it, tr(R.string.which_apps), tr(R.string.which_apps_about)) { open(::pourAppsPage) }
                 switch(it, tr(R.string.split_like_liquid), tr(R.string.split_summary_main), Prefs.ISLAND_SPLIT, true)
             }
         }
@@ -1193,6 +1194,19 @@ class SetupActivity : Activity() {
                 switch(it, tr(R.string.parallax_flip), tr(R.string.parallax_flip_about), Prefs.PARALLAX_FLIP, false)
             }
             card(list) {
+                // Rebuilt after the change, so the preview starts or stops with it.
+                switch(it, tr(R.string.parallax_life), tr(R.string.parallax_life_about), Prefs.PARALLAX_LIFE, false) { }
+                if (prefs.getBoolean(Prefs.PARALLAX_LIFE, false)) {
+                    choice(
+                        it, tr(R.string.parallax_motes), Prefs.PARALLAX_MOTES, Prefs.PARALLAX_DUST,
+                        listOf(
+                            Prefs.PARALLAX_DUST to tr(R.string.parallax_dust), Prefs.PARALLAX_SNOW to tr(R.string.parallax_snow),
+                            Prefs.PARALLAX_SPARKS to tr(R.string.charge_energy), Prefs.PARALLAX_NOTHING to tr(R.string.none),
+                        ),
+                    )
+                }
+            }
+            card(list) {
                 button(it, tr(R.string.set_as_wallpaper)) {
                     val set = Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
                         .putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, Parallax.component(this))
@@ -1438,6 +1452,58 @@ class SetupActivity : Activity() {
         return scroll(list)
     }
 
+    /** Which apps go into the island: the ones seen there first, then all the others. */
+    private fun pourAppsPage(): View {
+        val list = pageList()
+        titleBar(list, tr(R.string.which_apps))
+        tip(list, tr(R.string.which_apps_tip))
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        list.addView(rows, LinearLayout.LayoutParams(-1, -2))
+        card(list) {
+            button(it, tr(R.string.back_to_the_usual_choice)) {
+                PourApps.reset(prefs)
+                show(stack[stack.size - 1], 0)
+            }
+        }
+        class App(val pkg: String, val name: String, val icon: android.graphics.drawable.Drawable?, val on: Boolean)
+        // Names and icons of every app take a moment to read.
+        Thread {
+            val apps = runCatching {
+                packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                    .distinctBy { it.activityInfo.packageName }
+                    .filter { it.activityInfo.packageName != packageName }
+                    .map { r ->
+                        val pkg = r.activityInfo.packageName
+                        App(pkg, r.loadLabel(packageManager).toString(), runCatching { r.loadIcon(packageManager) }.getOrNull(), PourApps.may(this, prefs, pkg))
+                    }
+                    .sortedBy { it.name.lowercase() }
+            }.getOrDefault(emptyList())
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                val seen = prefs.getStringSet(Prefs.ISLAND_POUR_APPS, null).orEmpty()
+                val (first, rest) = apps.partition { it.pkg in seen }
+                for ((title, part) in listOf(R.string.seen_in_the_island to first, R.string.all_other_apps to rest)) {
+                    if (part.isEmpty()) continue
+                    caption(rows, tr(title))
+                    card(rows) { c ->
+                        for (a in part) {
+                            val sw = OneUiSwitch(this).apply {
+                                setInitial(a.on)
+                                onChange = { on -> PourApps.choose(prefs, a.pkg, on) }
+                            }
+                            val row = rowBox { sw.toggle() }
+                            row.addView(android.widget.ImageView(this).apply { setImageDrawable(a.icon) }, LinearLayout.LayoutParams(px(36f), px(36f)).apply { rightMargin = px(16f) })
+                            row.addView(titles(a.name, null), LinearLayout.LayoutParams(0, -2, 1f))
+                            row.addView(sw)
+                            c.addView(row)
+                        }
+                    }
+                }
+            }
+        }.start()
+        return scroll(list)
+    }
+
     private fun motionPage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.motion))
@@ -1449,6 +1515,7 @@ class SetupActivity : Activity() {
         caption(list, tr(R.string.apps))
         card(list) {
             switch(it, tr(R.string.apps_go_into_the_island), tr(R.string.leave_your_player_or_a_running), Prefs.ISLAND_POUR, true)
+            nav(it, tr(R.string.which_apps), tr(R.string.which_apps_about)) { open(::pourAppsPage) }
         }
         tip(list, tr(R.string.for_this_it_keeps_a_picture))
         caption(list, tr(R.string.dots))
