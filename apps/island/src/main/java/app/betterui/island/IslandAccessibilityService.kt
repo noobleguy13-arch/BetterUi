@@ -862,6 +862,7 @@ class IslandAccessibilityService : AccessibilityService() {
                 pi.send(context, 0, null, null, null, null, options)
             } catch (e: PendingIntent.CanceledException) {
                 // The app withdrew it; nothing to open.
+                AodLog.log(context, "island: ${pi.creatorPackage} withdrew what the tap opens")
             }
         }
     }

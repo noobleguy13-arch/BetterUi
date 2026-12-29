@@ -386,6 +386,16 @@ class ParallaxScene(val picture: Bitmap, private val maps: Bitmap?, private val 
                     before2 = before;
                     before = d;
                 }
+                if (found < 1.5) {
+                    // The slope at the foot of something nearer that has moved off: its stretched rim, not the background.
+                    float2 on = spot(q, z);
+                    float2 texel = normalize(move + 1e-4) / k.x;
+                    float up = max(maps.eval((on + texel * 1.5) * k).r, maps.eval((on + texel * 3.0) * k).r);
+                    float3 here = maps.eval(on * k).rgb;
+                    // Only where its foot stands on that background, not on another part of the same thing.
+                    float foot = maps.eval((on - texel * 3.0) * k).r;
+                    if (here.b > 0.5 && up - here.r > 0.05 && up - here.g > 0.2 && foot - here.g < 0.1) found = 2.0;
+                }
                 if (found < 1.5) return half4(picture.eval(spot(q, z)).rgb, 1.0);
                 float top = z;
                 z = 0.0;

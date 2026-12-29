@@ -180,14 +180,15 @@ object PictureDepth {
         return pass(pass(s, w, h), h, w)
     }
 
+    /** Takes out specks beside an outline and evens the outline itself. */
     private fun median(s: FloatArray, w: Int, h: Int): FloatArray {
         val out = FloatArray(w * h)
-        val near = FloatArray(25)
+        val near = FloatArray(49)
         for (y in 0 until h) for (x in 0 until w) {
             var i = 0
-            for (dy in -2..2) for (dx in -2..2) near[i++] = s[(y + dy).coerceIn(0, h - 1) * w + (x + dx).coerceIn(0, w - 1)]
+            for (dy in -3..3) for (dx in -3..3) near[i++] = s[(y + dy).coerceIn(0, h - 1) * w + (x + dx).coerceIn(0, w - 1)]
             near.sort()
-            out[y * w + x] = near[12]
+            out[y * w + x] = near[24]
         }
         return out
     }
