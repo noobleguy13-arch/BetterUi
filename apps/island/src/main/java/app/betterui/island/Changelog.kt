@@ -14,7 +14,7 @@ object Changelog {
     val ALL get() = listOf(
         // Test builds since 1.1.0 share its version number; only the id (= versionCode) goes up.
         Entry(
-            id = 28,
+            id = 31,
             title = tr(R.string.test_builds),
             added = listOf(
                 tr(R.string.cl_notch),
