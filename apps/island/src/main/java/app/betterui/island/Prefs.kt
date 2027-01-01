@@ -246,6 +246,15 @@ object Prefs {
     const val BUDDY_TURN = "buddy_turn"
     const val BUDDY_COLOR = "buddy_color"
     const val BUDDY_MOVES = "buddy_moves"
+    /** The one-handed trackpad (see [Trackpad]): size in dp, the edge it is called from, where it was left. */
+    const val PAD_ON = "pad_on"
+    const val PAD_WIDTH = "pad_width"
+    const val PAD_HEIGHT = "pad_height"
+    const val PAD_SPEED = "pad_speed"
+    const val PAD_SIDE = "pad_side"
+    const val PAD_ZONE = "pad_zone"
+    const val PAD_INSET = "pad_inset"
+    const val PAD_Y = "pad_y"
     /** The standby screen: when it shows, what sits beside the clock, brightness %, minutes on battery. */
     const val STANDBY_ON = "standby_on"
     const val STANDBY_WHEN = "standby_when"

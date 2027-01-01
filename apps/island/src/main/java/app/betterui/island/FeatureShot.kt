@@ -29,7 +29,7 @@ enum class Shot(val pose: Float) {
     GROUPS(0.5f), NOTES(1f), PLACE(1f), LOG(3f),
     EVENTS(0.8f), NOTICE(2f), CALL(1.6f), POUR(1.3f), DOTS(2f), NOTCH(1.2f), PUNCHES(2f), CORNER(2f), PLAYER(2f), TOUCH(1.9f),
     PARALLAX(1f), SUPER(1.4f), CHARGE(2f), UNLOCK(1.5f), AOD(2f), STANDBY(1f),
-    TORCH(2f), SHAKE(2.2f), MUSIC(2f), STATUS(2.4f), BUDDY(0.2f), LINKS(0f),
+    TORCH(2f), SHAKE(2.2f), TRACKPAD(2.1f), MUSIC(2f), STATUS(2.4f), BUDDY(0.2f), LINKS(0f),
 
     // For single notes of What's new, see NoteShots.kt.
     HEAVEN(2f), THUMBS(0.8f), SMEARS(0.6f), TORCH_CARD(2.4f), AREAS(2f), PICTURES(1.8f), OWN_PAGES(2f),
@@ -236,6 +236,7 @@ class FeatureShot(context: Context, private val shots: List<Shot>, private val t
             Shot.TORCH -> torch(canvas)
             Shot.SHAKE -> shake(canvas)
             Shot.MUSIC -> music(canvas)
+            Shot.TRACKPAD -> trackpad(canvas)
             Shot.STATUS -> status(canvas)
             Shot.BUDDY -> buddy(canvas)
             Shot.LINKS -> {
@@ -714,6 +715,33 @@ class FeatureShot(context: Context, private val shots: List<Shot>, private val t
             c.drawPath(path, p)
             p.style = Paint.Style.FILL
         }
+    }
+
+    /** Two swipes from the edge, the pad opens, and its pointer goes to tap something far away. */
+    private fun trackpad(c: Canvas) {
+        box(c, -112f, 10f, 112f, 170f, 14f, ink(0xFF08090B.toInt()))
+        paint.shader = screen
+        box(c, -107f, 15f, 107f, 170f, 10f, paint)
+        for (i in 0..2) box(c, -96f + i * 34f, 26f, -68f + i * 34f, 54f, 8f, ink(Color.WHITE, 0.16f))
+        val hit = go(2.55f, 2.65f) - go(3.3f, 3.6f)
+        box(c, -96f, 26f, -68f, 54f, 8f, ink(accent, hit))
+        for (at in floatArrayOf(0.15f, 0.6f)) finger(c, 108f - 38f * go(at, at + 0.3f), 78f, go(at, at + 0.08f) - go(at + 0.24f, at + 0.36f))
+        val k = go(0.95f, 1.2f) - go(3.7f, 4f)
+        val way = go(1.4f, 2.3f)
+        box(c, 32f, 54f, 98f, 108f, 11f, ink(0xFF1B1B1F.toInt(), k))
+        box(c, 35f, 63f, 86f, 105f, 8f, ink(Color.WHITE, 0.12f * k))
+        box(c, 58f, 57.5f, 72f, 59.5f, 1f, ink(Color.WHITE, 0.5f * k))
+        box(c, 91.2f, 70f, 92.8f, 98f, 0.8f, ink(Color.WHITE, 0.5f * k))
+        finger(c, mix(74f, 50f, way), mix(92f, 78f, way), (go(1.25f, 1.4f) - go(2.3f, 2.4f) + go(2.45f, 2.55f) - go(2.65f, 2.75f)) * k)
+        val x = mix(10f, -82f, way)
+        val y = mix(72f, 40f, way)
+        path.rewind()
+        path.moveTo(x, y)
+        path.lineTo(x, y + 13f)
+        path.lineTo(x + 3.4f, y + 10f)
+        path.lineTo(x + 9.5f, y + 9.3f)
+        path.close()
+        c.drawPath(path, ink(Color.WHITE, k))
     }
 
     /** A picture lands on the battery, and empties with it. */
