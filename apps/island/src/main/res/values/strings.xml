@@ -1028,7 +1028,7 @@
     <string name="shape_u">U-shaped, hanging from the edge</string>
     <string name="shape_found_u">Yours was found to be U-shaped</string>
     <string name="shape_found_round">Yours was found to be a round hole</string>
-    <string name="shape_about">A U-shaped cutout stays joined to the top edge: the punches bud from its round end, and the pill grows out of the edge. If Find it picks the wrong one, set it here.</string>
+    <string name="shape_about">A U-shaped cutout stays joined to the top edge: the punches bud from its round end, and the pill grows out of the edge. If Automatic picks the wrong one, set it here.</string>
     <!-- Colour from the wallpaper -->
     <string name="auto_colour">Match my wallpaper</string>
     <string name="auto_colour_about">The app takes its colour from your wallpaper, and changes with it</string>
