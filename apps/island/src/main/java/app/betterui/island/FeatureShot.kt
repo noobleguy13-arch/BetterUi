@@ -27,7 +27,7 @@ import kotlin.math.sin
 /** What a [FeatureShot] shows. [pose] is the moment, in seconds, that tells the most when it stands still. */
 enum class Shot(val pose: Float) {
     GROUPS(0.5f), NOTES(1f), PLACE(1f), LOG(3f),
-    EVENTS(0.8f), NOTICE(2f), CALL(1.6f), POUR(1.3f), DOTS(2f), PUNCHES(2f), CORNER(2f), PLAYER(2f), TOUCH(1.9f),
+    EVENTS(0.8f), NOTICE(2f), CALL(1.6f), POUR(1.3f), DOTS(2f), NOTCH(1.2f), PUNCHES(2f), CORNER(2f), PLAYER(2f), TOUCH(1.9f),
     PARALLAX(1f), SUPER(1.4f), CHARGE(2f), UNLOCK(1.5f), AOD(2f), STANDBY(1f),
     TORCH(2f), SHAKE(2.2f), MUSIC(2f), STATUS(2.4f), BUDDY(0.2f), LINKS(0f),
 
@@ -221,6 +221,7 @@ class FeatureShot(context: Context, private val shots: List<Shot>, private val t
             Shot.CALL -> call(canvas)
             Shot.POUR -> pour(canvas)
             Shot.DOTS -> dots(canvas)
+            Shot.NOTCH -> notch(canvas)
             Shot.PUNCHES -> punches(canvas)
             Shot.CORNER -> corner(canvas)
             Shot.PLAYER -> player(canvas)
@@ -441,6 +442,43 @@ class FeatureShot(context: Context, private val shots: List<Shot>, private val t
             glyph(c, if (i == 0) Glyphs.TIMER else Glyphs.DOWNLOAD, x, 34f, 12f * k.coerceIn(0f, 1f), if (i == 0) 0xFFFFB340.toInt() else 0xFF4CD07D.toInt(), go(0.6f, 1f, k))
         }
         c.restore()
+    }
+
+    /** A tablet's top edge: the notch opens into a player and goes back up. */
+    private fun notch(c: Canvas) {
+        box(c, -132f, 12f, 132f, 170f, 14f, ink(0xFF08090B.toInt()))
+        paint.shader = screen
+        box(c, -126f, 18f, 126f, 170f, 9f, paint)
+        val k = stay(0.7f, 3f)
+        val w = mix(42f, 74f, k)
+        val low = mix(40f, 88f, k)
+        val round = mix(8f, 16f, k.coerceIn(0f, 1f))
+        c.save()
+        c.clipRect(-126f, 18f, 126f, UNITS)
+        black(c, -w, 18f - round, w, low, round)
+        c.restore()
+        // The inward curves where it meets the edge.
+        for (s in intArrayOf(-1, 1)) {
+            path.rewind()
+            path.moveTo(s * (w + 6f), 18f)
+            path.quadTo(s * w, 18f, s * w, 24f)
+            path.lineTo(s * (w - 1f), 24f)
+            path.lineTo(s * (w - 1f), 18f)
+            path.close()
+            c.drawPath(path, ink(Color.BLACK))
+        }
+        val o = k.coerceIn(0f, 1f)
+        val art = mix(15f, 28f, o)
+        val x = -w + mix(5f, 12f, o)
+        val y = mix(21.5f, 28f, o)
+        box(c, x, y, x + art, y + art, mix(4f, 7f, o), ink(accent))
+        glyph(c, Glyphs.NOTE, x + art / 2, y + art / 2, art * 0.6f)
+        bars(c, w - mix(20f, 28f, o), y + art / 2, 1f)
+        val a = go(0.6f, 1f, k)
+        line(c, x + art + 9f, 34f, 46f, 0.9f * a)
+        line(c, x + art + 9f, 44f, 30f, 0.45f * a)
+        line(c, -w + 12f, 70f, 2 * w - 24f, 0.25f * a)
+        line(c, -w + 12f, 70f, (2 * w - 24f) * 0.4f, 0.9f * a)
     }
 
     internal fun punches(c: Canvas) {

@@ -48,6 +48,11 @@ The app shows the newest update once after installing it, and the older ones und
 **New**
 - Music vibration: It follows a song's melody and plays it on the vibration motor, low enough for the motor to move at each note's speed, with the beat under it. Pick a song or try the test tune, in Music vibration. The page also shows what your phone's motor can do. No root.
 
+## Test build 31
+
+**New**
+- A notch, for tablets: The island as a notch at the top edge of the screen, recommended for tablets. The animations are the island's: it grows for music, calls and notifications, opens into the player, and sheds dots. Pick it under Style, then set its width, height and corners under Notch size. On tablets it also stays when the screen is sideways. Your style stays as it is until you pick it.
+
 ## 1.2.0 Beta
 
 **New**

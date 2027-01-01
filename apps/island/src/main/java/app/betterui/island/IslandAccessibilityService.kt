@@ -188,7 +188,7 @@ class IslandAccessibilityService : AccessibilityService() {
             busy = { lastLive.isNotEmpty() || island?.pill?.hasMusic == true },
             ready = {
                 Prefs.master(prefs) && prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait() && flashlight?.cardOpen != true &&
-                    prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
+                    Prefs.oneBody(prefs)
             },
         )
         tuneEvents()
@@ -254,7 +254,7 @@ class IslandAccessibilityService : AccessibilityService() {
      * phone's own close animation, so it asks for them at once.
      */
     private fun tuneEvents() {
-        val want = if (prefs.getBoolean(Prefs.ISLAND_POUR, true) && prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) 0L else 200L
+        val want = if (prefs.getBoolean(Prefs.ISLAND_POUR, true) && Prefs.oneBody(prefs)) 0L else 200L
         val info = serviceInfo ?: return
         if (info.notificationTimeout == want) return
         info.notificationTimeout = want
@@ -575,7 +575,7 @@ class IslandAccessibilityService : AccessibilityService() {
         val isl = island ?: return
         isl.touchRect(touchRect)
         if (!Prefs.master(prefs)) touchRect.setEmpty()
-        if (Prefs.master(prefs) && quickActionsOn() && isPortrait()) {
+        if (Prefs.master(prefs) && quickActionsOn() && fits()) {
             val pad = 14 * dp
             punchRect.set(
                 (isl.punchX - isl.visualR - pad).toInt(), 0,
@@ -605,17 +605,34 @@ class IslandAccessibilityService : AccessibilityService() {
         return resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE && b.height() > b.width()
     }
 
+    /** The island needs an upright screen, except the notch on a tablet: those mostly lie sideways. */
+    private fun fits() = isPortrait() ||
+        Prefs.notch(prefs) && prefs.getBoolean(Prefs.NOTCH_LANDSCAPE, true) && resources.configuration.smallestScreenWidthDp >= 600
+
+    /** An open notch can be taller than the window the other styles need. */
+    private fun fitWindow(view: IslandView) {
+        val lp = view.layoutParams as? WindowManager.LayoutParams ?: return
+        val want = ((if (Prefs.notch(prefs)) 360 else 230) * dp).toInt()
+        if (lp.height == want) return
+        lp.height = want
+        runCatching { wm.updateViewLayout(view, lp) }
+    }
+
     private fun updateGeometry() {
         val view = island ?: return
+        fitWindow(view)
         val metrics = wm.currentWindowMetrics
         val cutout = metrics.windowInsets.displayCutout
-        val rect = cutout?.boundingRectTop?.takeIf { !it.isEmpty }
+        // A notch sits in the middle; a camera in a corner is no part of it.
+        val notch = Prefs.notch(prefs)
+        val rect = cutout?.boundingRectTop?.takeIf { !it.isEmpty && !(notch && IslandView.cornerOf(it.exactCenterX(), metrics.bounds.width()) != 0) }
+        view.hasCamera = rect != null
         val scale = prefs.getInt(Prefs.PUNCH_SCALE, 100) / 100f
         val offset = prefs.getInt(Prefs.PUNCH_OFFSET_Y, 0).toFloat()
         val sideways = prefs.getInt(Prefs.PUNCH_OFFSET_X, 0).toFloat()
         val width = metrics.bounds.width()
-        view.portrait = isPortrait()
-        view.corner = if (!prefs.getBoolean(Prefs.PUNCH_CORNER, false)) 0 else when (prefs.getString(Prefs.PUNCH_CORNER_SIDE, Prefs.CORNER_AUTO)) {
+        view.portrait = fits()
+        view.corner = if (notch || !prefs.getBoolean(Prefs.PUNCH_CORNER, false)) 0 else when (prefs.getString(Prefs.PUNCH_CORNER_SIDE, Prefs.CORNER_AUTO)) {
             Prefs.CORNER_LEFT -> -1
             Prefs.CORNER_RIGHT -> 1
             else -> if (rect == null) 0 else IslandView.cornerOf(rect.exactCenterX(), width)
@@ -644,7 +661,7 @@ class IslandAccessibilityService : AccessibilityService() {
         val master = Prefs.master(prefs)
         view.visibility = if (master) View.VISIBLE else View.GONE
         if (!master && CaptureHub.running) CaptureService.stop(this)
-        val enabled = master && prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait()
+        val enabled = master && prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && fits()
         // The flashlight card opens around the camera: pill and punches make room for it.
         val covered = flashlight?.cardOpen == true
         view.pill.covered = covered
@@ -670,11 +687,11 @@ class IslandAccessibilityService : AccessibilityService() {
             },
             action,
         )
-        val pillStyle = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL
+        val pillStyle = Prefs.oneBody(prefs)
         if (pillStyle) {
-            // Pill style: music lives in the pill, which can rest around the camera all the time.
+            // Pill and notch styles: music lives in the pill, which can rest around the camera all the time.
             view.setActive(false)
-            view.pill.restPill = enabled && prefs.getBoolean(Prefs.PILL_ALWAYS, true)
+            view.pill.restPill = enabled && prefs.getBoolean(if (Prefs.notch(prefs)) Prefs.NOTCH_ALWAYS else Prefs.PILL_ALWAYS, true)
             view.pill.setMusicLive(show)
             view.pill.setExtras(if (enabled && prefs.getBoolean(Prefs.ISLAND_DOT_ALL, true)) extras() else emptyList())
             view.clearGlance()
@@ -726,7 +743,7 @@ class IslandAccessibilityService : AccessibilityService() {
      */
     private fun routeLive() {
         val view = island ?: return
-        val punch = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) != Prefs.STYLE_PILL
+        val punch = !Prefs.oneBody(prefs)
         val e = lastLive
         if (punch) {
             view.pill.setLives(emptyList())
@@ -747,7 +764,7 @@ class IslandAccessibilityService : AccessibilityService() {
         val view = island ?: return
         // A call or a message must not wait behind the flashlight card.
         flashlight?.closeCard()
-        val punch = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) != Prefs.STYLE_PILL
+        val punch = !Prefs.oneBody(prefs)
         if (punch && (e.kind == IslandEvent.Kind.SYSTEM || e.kind == IslandEvent.Kind.CHARGING)) {
             view.showGlance(e, prefs.getInt(Prefs.EV_DURATION, 4).coerceAtLeast(1) * 1000L)
             updateIsland()
@@ -806,7 +823,7 @@ class IslandAccessibilityService : AccessibilityService() {
 
     /** The settings page's "Show me": false when there is no pill to show it on. */
     fun demoSplit(): Boolean {
-        val pill = island?.pill?.takeIf { Prefs.master(prefs) && prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && isPortrait() } ?: return false
+        val pill = island?.pill?.takeIf { Prefs.master(prefs) && prefs.getBoolean(Prefs.ISLAND_ENABLED, true) && fits() } ?: return false
         pill.demoSplit()
         return true
     }
