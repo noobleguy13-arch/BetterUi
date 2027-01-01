@@ -137,6 +137,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <activity-alias
+            android:name=".LauncherAuto"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_auto"
+            android:roundIcon="@mipmap/ic_launcher_auto"
+            android:label="@string/app_name"
+            android:targetActivity=".SetupActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- See-through glass: system screen capture consent, then a foreground capture service. -->
         <activity

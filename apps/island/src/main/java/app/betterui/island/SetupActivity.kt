@@ -30,9 +30,8 @@ import android.widget.TextView
 import androidx.dynamicanimation.animation.DynamicAnimation
 
 /**
- * BetterUI Core's settings, laid out like One UI's Settings app (SETTINGS_UI and
- * HOMESCREEN_SETTINGS_MENU captures): a big centred title, dark rounded cards, blue summaries,
- * One UI switches and sliders, and "‹ Title" sub-pages. Every change applies live.
+ * BetterUI Core's settings, laid out like a phone's own Settings app: a big centred title, dark rounded cards, blue summaries,
+ * switches and sliders of its own, and "‹ Title" sub-pages. Every change applies live.
  */
 class SetupActivity : Activity() {
 
@@ -51,12 +50,12 @@ class SetupActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs.get(this)
         AppTheme.moveToSmoke(prefs)
-        AppTheme.load(prefs)
+        AppTheme.load(this)
         prefs.registerOnSharedPreferenceChangeListener(themeListener)
-        window.statusBarColor = OneUi.BG
-        window.navigationBarColor = OneUi.BG
+        window.statusBarColor = Kit.BG
+        window.navigationBarColor = Kit.BG
         host = FrameLayout(this).apply {
-            setBackgroundColor(OneUi.BG)
+            setBackgroundColor(Kit.BG)
             setOnApplyWindowInsetsListener { v, insets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars())
                 v.setPadding(0, bars.top, 0, 0)
@@ -69,6 +68,7 @@ class SetupActivity : Activity() {
         host.addView(pages, FrameLayout.LayoutParams(-1, -1))
         setContentView(host)
         CaptureHub.addStateListener(captureListener)
+        runCatching { android.app.WallpaperManager.getInstance(this).addOnColorsChangedListener(wallpaperColors, android.os.Handler(mainLooper)) }
         // The welcome tour shows on the very first start only.
         open(if (prefs.getBoolean(Prefs.WELCOME_DONE, false)) ::mainPage else ::welcomePage, animate = false)
         if (savedInstanceState == null) {
@@ -94,8 +94,8 @@ class SetupActivity : Activity() {
     /** Customize changes: re-theme, switch the icon, rebuild the page when the look changes. */
     private val themeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == null || !key.startsWith("app_")) return@OnSharedPreferenceChangeListener
-        AppTheme.load(prefs)
-        if (key == Prefs.APP_ACCENT || key == Prefs.APP_ICON_MATCH) {
+        AppTheme.load(this)
+        if (key == Prefs.APP_ACCENT || key == Prefs.APP_ACCENT_AUTO || key == Prefs.APP_ICON_MATCH) {
             val match = prefs.getBoolean(Prefs.APP_ICON_MATCH, true)
             AppTheme.applyIcon(this, if (match) AppTheme.accent.id else "blue")
         }
@@ -105,6 +105,18 @@ class SetupActivity : Activity() {
         } else if (stack.isNotEmpty()) {
             show(stack[stack.size - 1], 0)
         }
+    }
+
+    /** A new wallpaper while the app is open: its colour moves over at once. */
+    private val wallpaperColors = android.app.WallpaperManager.OnColorsChangedListener { _, _ -> followWallpaper() }
+
+    private fun followWallpaper() {
+        if (isDestroyed || !prefs.getBoolean(Prefs.APP_ACCENT_AUTO, false)) return
+        val was = AppTheme.accent.color
+        AppTheme.load(this)
+        if (AppTheme.accent.color == was) return
+        backdrop.reload()
+        refreshPage()
     }
 
     /** The capture starts a moment after its prompt closes, when this page has already come back. */
@@ -130,6 +142,7 @@ class SetupActivity : Activity() {
     override fun onDestroy() {
         music?.let { it.onChange = {}; it.stop() }
         CaptureHub.removeStateListener(captureListener)
+        runCatching { android.app.WallpaperManager.getInstance(this).removeOnColorsChangedListener(wallpaperColors) }
         if (Build.VERSION.SDK_INT >= 33 && backRegistered) {
             runCatching { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backCallback as android.window.OnBackInvokedCallback) }
         }
@@ -157,12 +170,13 @@ class SetupActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        followWallpaper()
         // Permission states may have changed while the user was in Settings.
         if (stack.isNotEmpty()) show(stack[stack.size - 1], 0)
     }
 
     /**
-     * Back between pages. The app targets SDK 37, so on Android 16 (One UI 8) predictive back is
+     * Back between pages. The app targets SDK 37, so on Android 16 predictive back is
      * on and onBackPressed is no longer called for the back gesture: the gesture closed the whole
      * app from any sub-page. The platform back callback (Android 13+) handles the gesture now;
      * onBackPressed stays for older versions and the in-app back arrow.
@@ -228,7 +242,7 @@ class SetupActivity : Activity() {
         show(page, if (animate) 1 else 0)
     }
 
-    /** dir: 1 forward, -1 back, 0 in place. One UI pages slide a little and fade. */
+    /** dir: 1 forward, -1 back, 0 in place. Pages slide a little and fade. */
     /** Set by [punchPage] while it builds, so the island can show its calibration guide. */
     private var buildingPunchPage = false
 
@@ -294,7 +308,7 @@ class SetupActivity : Activity() {
 
     private fun mainPage(): View {
         val list = pageList()
-        // One UI's big centred title, about a third of the screen tall.
+        // A big centred title, about a third of the screen tall.
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -442,6 +456,7 @@ class SetupActivity : Activity() {
                     page(R.string.diagnostic_log, R.string.in_diagnostic_log, Glyphs.EDIT, page = ::logPage),
                 ),
                 tr(R.string.about) to listOf(
+                    page(R.string.privacy_policy, R.string.in_privacy, Icons.SHIELD, page = ::privacyPage),
                     page(R.string.credits, R.string.the_people_behind_betterui_core, Glyphs.HEART, page = ::creditsPage),
                     Item(tr(R.string.about_betterui_core), tr(R.string.version_open_source_gpl_3_0, runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""), Icons.INFO) { openLink("https://github.com/noobleguy13-arch/BetterUi") },
                 ),
@@ -564,7 +579,7 @@ class SetupActivity : Activity() {
             }, LinearLayout.LayoutParams(-2, -2).apply { setMargins(px(12f), px(14f), 0, 0) })
             c.addView(text(tr(n.title), 18f, 600, Color.WHITE).apply { setPadding(px(12f), px(8f), px(12f), 0) })
             c.addView(text(tr(n.text), 14f, 400, 0xA6FFFFFF.toInt()).apply { setPadding(px(12f), px(4f), px(12f), 0) })
-            c.addView(text(tr(R.string.open_page, tr(n.dest.title)), 14f, 500, OneUi.SUMMARY).apply { setPadding(px(12f), px(10f), px(12f), 0) })
+            c.addView(text(tr(R.string.open_page, tr(n.dest.title)), 14f, 500, Kit.SUMMARY).apply { setPadding(px(12f), px(10f), px(12f), 0) })
             list.addView(c, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
         }
     }
@@ -593,6 +608,7 @@ class SetupActivity : Activity() {
         Changelog.Dest.TRACKPAD -> open(::trackpadPage)
         Changelog.Dest.CUSTOMIZE -> open(::customizePage)
         Changelog.Dest.CREDITS -> open(::creditsPage)
+        Changelog.Dest.PRIVACY -> open(::privacyPage)
     }
 
     /** A moving picture of what a page is about, at its top. */
@@ -605,7 +621,6 @@ class SetupActivity : Activity() {
         caption(list, tr(R.string.follow_suletech))
         card(list) {
             nav(it, "TikTok", "@s23plus_hype2323", Glyphs.NOTE, value = true) { openLink(Links.TIKTOK) }
-            nav(it, tr(R.string.join_telegram), "t.me/SuleTech23", Icons.SEND, value = true) { openLink(Links.TELEGRAM) }
         }
     }
 
@@ -745,7 +760,7 @@ class SetupActivity : Activity() {
         }
         header.addView(IslandPreview(this), LinearLayout.LayoutParams(-1, -2))
         header.addView(text(tr(R.string.welcome), 32f, 400, Color.WHITE).apply { gravity = Gravity.CENTER })
-        header.addView(text(CoreUi.VERSION_LABEL, 14f, 400, OneUi.SECONDARY).apply {
+        header.addView(text(CoreUi.VERSION_LABEL, 14f, 400, Kit.SECONDARY).apply {
             gravity = Gravity.CENTER
             setPadding(0, px(6f), 0, 0)
         })
@@ -762,17 +777,22 @@ class SetupActivity : Activity() {
             step(c, 3, tr(R.string.super_wallpaper_and_fullscreen_aod), tr(R.string.your_own_live_wallpaper_and_your))
             step(c, 4, tr(R.string.no_root), tr(R.string.everything_works_with_normal_android_permissions))
         }
-        expander(list, tr(R.string.how_to_give_permissions), tr(R.string.four_steps_about_a_minute)) { c ->
-            step(c, 1, tr(R.string.try_accessibility_first), tr(R.string.installed_apps_betterui_core_tap_the))
-            welcomeButton(c, tr(R.string.open_accessibility)) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-            step(c, 2, tr(R.string.allow_restricted_settings), tr(R.string.now_open_app_info_tap_the))
-            welcomeButton(c, tr(R.string.open_app_info)) {
-                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        expander(list, tr(R.string.how_to_give_permissions), tr(if (fromStore) R.string.two_steps else R.string.four_steps_about_a_minute)) { c ->
+            if (fromStore) {
+                step(c, 1, tr(R.string.accessibility), tr(R.string.back_to_installed_apps_betterui_core))
+                welcomeButton(c, tr(R.string.open_accessibility)) { askAccessibility() }
+            } else {
+                step(c, 1, tr(R.string.try_accessibility_first), tr(R.string.installed_apps_betterui_core_tap_the))
+                welcomeButton(c, tr(R.string.open_accessibility)) { askAccessibility() }
+                step(c, 2, tr(R.string.allow_restricted_settings), tr(R.string.now_open_app_info_tap_the))
+                welcomeButton(c, tr(R.string.open_app_info)) {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+                step(c, 3, tr(R.string.accessibility_again), tr(R.string.back_to_installed_apps_betterui_core))
+                welcomeButton(c, tr(R.string.open_accessibility)) { askAccessibility() }
             }
-            step(c, 3, tr(R.string.accessibility_again), tr(R.string.back_to_installed_apps_betterui_core))
-            welcomeButton(c, tr(R.string.open_accessibility)) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-            step(c, 4, tr(R.string.notification_access), tr(R.string.lets_the_island_see_music_calls))
-            welcomeButton(c, tr(R.string.open_notification_access)) { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            step(c, if (fromStore) 2 else 4, tr(R.string.notification_access), tr(R.string.lets_the_island_see_music_calls))
+            welcomeButton(c, tr(R.string.open_notification_access)) { askNotifications() }
         }
         expander(list, tr(R.string.how_to_use), tr(R.string.taps_and_swipes_on_the_island)) { c ->
             step(c, 1, tr(R.string.tap_the_camera), tr(R.string.with_music_playing_a_record_drops))
@@ -786,10 +806,10 @@ class SetupActivity : Activity() {
         expander(list, tr(R.string.credits), tr(R.string.who_made_this)) { c ->
             step(c, 1, "SuleTech", tr(R.string.the_whole_app_animations_and_system))
             step(c, 2, "S23_hype", tr(R.string.the_liquid_glass_framework_and_beta))
-            c.addView(text(tr(R.string.built_on_lawnchair_and_aosp_launcher3), 13.5f, 400, OneUi.SECONDARY).apply {
-                setPadding(px(22f), px(4f), px(22f), px(16f))
-            })
+            welcomeButton(c, tr(R.string.licences)) { open(::licencesPage) }
         }
+
+        card(list) { nav(it, tr(R.string.privacy_policy), tr(R.string.in_privacy), Icons.SHIELD) { open(::privacyPage) } }
 
         // Let's go.
         val go = TextView(this).apply {
@@ -838,7 +858,7 @@ class SetupActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             visibility = if (wasOpen) View.VISIBLE else View.GONE
         }
-        val arrow = text("›", 24f, 300, OneUi.SECONDARY).apply { rotation = if (wasOpen) 90f else 0f }
+        val arrow = text("›", 24f, 300, Kit.SECONDARY).apply { rotation = if (wasOpen) 90f else 0f }
         val row = rowBox {
             val open = body.visibility != View.VISIBLE
             if (open) expanded += title else expanded -= title
@@ -874,19 +894,19 @@ class SetupActivity : Activity() {
         }, LinearLayout.LayoutParams(px(28f), px(28f)).apply { rightMargin = px(14f); topMargin = px(2f) })
         val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         t.addView(text(title, 16f, 600, Color.WHITE))
-        t.addView(text(body, 14f, 400, OneUi.SECONDARY).apply { setPadding(0, px(3f), 0, 0) })
+        t.addView(text(body, 14f, 400, Kit.SECONDARY).apply { setPadding(0, px(3f), 0, 0) })
         row.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
         c.addView(row)
     }
 
     private fun welcomeButton(c: LinearLayout, label: String, onClick: () -> Unit) {
-        c.addView(text(label, 15f, 600, OneUi.SUMMARY).apply {
+        c.addView(text(label, 15f, 600, Kit.SUMMARY).apply {
             setPadding(px(64f), px(2f), px(22f), px(12f))
             setOnClickListener { onClick() }
         })
     }
 
-    /** The app's own look: style, colour (and icon), background, liquid glass. */
+    /** The app's own look: style, colour (and icon), background, fluid glass. */
     private fun customizePage(): View {
         val list = pageList()
         titleBar(list, tr(R.string.customize_app))
@@ -931,13 +951,26 @@ class SetupActivity : Activity() {
         card(list) {
             switch(it, tr(R.string.match_icon_to_colour), tr(R.string.your_home_screen_icon_takes_the), Prefs.APP_ICON_MATCH, true)
         }
+        tip(list, tr(R.string.auto_colour_icon))
         tip(list, tr(R.string.changing_the_icon_can_take_a))
         return scroll(list)
     }
 
     /** Style and colour rows, shared by Customize and the welcome tour. */
     private fun appLookRows(c: LinearLayout) {
-        choice(c, tr(R.string.style), Prefs.APP_STYLE, AppTheme.STYLE_GLASS, AppTheme.STYLES)
+        nav(c, tr(R.string.style), AppTheme.STYLES.first { it.first == AppTheme.style }.second, value = true) {
+            val styles = AppTheme.STYLES
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(tr(R.string.style))
+                .setSingleChoiceItems(styles.map { it.second }.toTypedArray(), styles.indexOfFirst { it.first == AppTheme.style }) { d, which ->
+                    d.dismiss()
+                    prefs.edit().putString(Prefs.APP_STYLE, styles[which].first).apply()
+                }
+                .setNegativeButton(tr(R.string.cancel), null)
+                .show()
+        }
+        switch(c, tr(R.string.auto_colour), tr(R.string.auto_colour_about), Prefs.APP_ACCENT_AUTO, false)
+        if (prefs.getBoolean(Prefs.APP_ACCENT_AUTO, false)) return
         val box = FrameLayout(this).apply { setPadding(px(14f), px(4f), px(14f), px(10f)) }
         val colors = AppTheme.ACCENTS.map { it.color }.toIntArray()
         box.addView(ColorDots(this, colors, AppTheme.accent.color) { picked ->
@@ -1184,7 +1217,7 @@ class SetupActivity : Activity() {
 
     private var music: MusicHaptics? = null
     private var songCard: SongCard? = null
-    private var songVolume: OneUiSlider? = null
+    private var songVolume: KitSlider? = null
     /** Says so, and offers a way out, when the phone is too quiet for the strength asked for. */
     private var quietHint: TextView? = null
     /** What the page was built for: no song, a file that can't be played, or a player. */
@@ -1225,7 +1258,7 @@ class SetupActivity : Activity() {
         return m
     }
 
-    private fun live(s: OneUiSlider, set: (Int) -> Unit): OneUiSlider {
+    private fun live(s: KitSlider, set: (Int) -> Unit): KitSlider {
         val save = s.onChange
         s.onChange = { v -> save?.invoke(v); set(v) }
         return s
@@ -1276,7 +1309,7 @@ class SetupActivity : Activity() {
                 m.strength = v / 100f
                 syncQuiet()
             }
-            quietHint = text(tr(R.string.mh_quiet), 14f, 500, OneUi.SUMMARY).apply {
+            quietHint = text(tr(R.string.mh_quiet), 14f, 500, Kit.SUMMARY).apply {
                 setPadding(0, px(12f), 0, px(8f))
                 setOnClickListener {
                     val v = Math.round(kotlin.math.sqrt(m.makeRoom()) * 100)
@@ -1385,7 +1418,7 @@ class SetupActivity : Activity() {
             for (f in MusicHaptics.facts(this)) {
                 val row = rowBox(null)
                 row.addView(titles(tr(f.title), null), LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(text(f.value, 15f, 600, if (f.good == false) OneUi.SECONDARY else OneUi.SUMMARY))
+                row.addView(text(f.value, 15f, 600, if (f.good == false) Kit.SECONDARY else Kit.SUMMARY))
                 c.addView(row)
             }
             button(c, tr(R.string.mh_copy)) {
@@ -1542,7 +1575,7 @@ class SetupActivity : Activity() {
             switch(it, tr(R.string.next_alarm), null, Prefs.STANDBY_ALARM, true)
             nav(it, tr(R.string.your_own_text), prefs.getString(Prefs.STANDBY_NOTE, "").orEmpty().ifEmpty { tr(R.string.none) }) { editNote() }
             slider(it, tr(R.string.size), Prefs.STANDBY_TEXT_SIZE, 100, 60, 180, "%", tr(R.string.small), tr(R.string.big))
-            colors(it, Prefs.STANDBY_TEXT_COLOR, OneUi.SUMMARY, StandbyLook.colors(OneUi.SUMMARY))
+            colors(it, Prefs.STANDBY_TEXT_COLOR, Kit.SUMMARY, StandbyLook.colors(Kit.SUMMARY))
         }
         caption(list, tr(R.string.beside_the_clock))
         card(list) {
@@ -1559,7 +1592,7 @@ class SetupActivity : Activity() {
             caption(list, tr(R.string.calendar_text_colour))
             card(list) { colors(it, Prefs.STANDBY_MONTH_COLOR, Color.WHITE, StandbyLook.colors(Color.WHITE)) }
             caption(list, tr(R.string.todays_colour))
-            card(list) { colors(it, Prefs.STANDBY_TODAY_COLOR, OneUi.BLUE, StandbyLook.colors(OneUi.BLUE)) }
+            card(list) { colors(it, Prefs.STANDBY_TODAY_COLOR, Kit.BLUE, StandbyLook.colors(Kit.BLUE)) }
         }
         caption(list, tr(R.string.screen_care))
         card(list) {
@@ -1708,6 +1741,11 @@ class SetupActivity : Activity() {
             }
             card(list) {
                 slider(it, tr(R.string.parallax_strength), Prefs.PARALLAX_STRENGTH, Parallax.STRENGTH, 0, 100, "%", tr(R.string.parallax_calm), tr(R.string.parallax_wild))
+                if (Build.VERSION.SDK_INT >= 33) {
+                    slider(it, tr(R.string.parallax_shadow), Prefs.PARALLAX_SHADOW, Parallax.SHADOW, 0, 100, "%", tr(R.string.parallax_none), tr(R.string.parallax_strong))
+                    slider(it, tr(R.string.parallax_blur), Prefs.PARALLAX_BLUR, Parallax.BLUR, 0, 100, "%", tr(R.string.parallax_none), tr(R.string.parallax_strong))
+                }
+                switch(it, tr(R.string.parallax_pages), tr(R.string.parallax_pages_about), Prefs.PARALLAX_PAGES, true)
                 switch(it, tr(R.string.parallax_flip), tr(R.string.parallax_flip_about), Prefs.PARALLAX_FLIP, false)
             }
             card(list) {
@@ -1979,7 +2017,8 @@ class SetupActivity : Activity() {
         caption(list, tr(R.string.accent_colour))
         card(list) {
             switch(it, tr(R.string.album_art_colours), tr(R.string.the_player_takes_the_colours_of_2), Prefs.ART_THEME, true)
-            colors(it, Prefs.ISLAND_ACCENT, Color.WHITE, intArrayOf(Color.WHITE, 0xFF3E7BF6.toInt(), 0xFF34C759.toInt(), 0xFFFF9F0A.toInt(), 0xFFFF375F.toInt(), 0xFFBF5AF2.toInt()))
+            switch(it, tr(R.string.auto_accent), tr(R.string.auto_accent_about), Prefs.ISLAND_ACCENT_AUTO, false) { }
+            if (!prefs.getBoolean(Prefs.ISLAND_ACCENT_AUTO, false)) colors(it, Prefs.ISLAND_ACCENT, Color.WHITE, intArrayOf(Color.WHITE, 0xFF3E7BF6.toInt(), 0xFF34C759.toInt(), 0xFFFF9F0A.toInt(), 0xFFFF375F.toInt(), 0xFFBF5AF2.toInt()))
         }
         card(list) {
             switch(it, tr(R.string.show_album_art), tr(R.string.on_the_side_punch_the_record), Prefs.SHOW_ART, true)
@@ -2048,7 +2087,7 @@ class SetupActivity : Activity() {
                     caption(rows, tr(title))
                     card(rows) { c ->
                         for (a in part) {
-                            val sw = OneUiSwitch(this).apply {
+                            val sw = KitSwitch(this).apply {
                                 setInitial(a.on)
                                 onChange = { on -> PourApps.choose(prefs, a.pkg, on) }
                             }
@@ -2279,11 +2318,17 @@ class SetupActivity : Activity() {
         shotCard(list, Shot.PUNCHES)
         caption(list, tr(R.string.camera_position))
         card(list) {
-            val hole = windowManager.currentWindowMetrics.let { m -> m.windowInsets.displayCutout?.boundingRectTop?.takeIf { r -> !r.isEmpty }?.let { r -> IslandView.cornerOf(r.exactCenterX(), m.bounds.width()) } }
+            val metrics = windowManager.currentWindowMetrics
+            val found = CameraHole.of(metrics, prefs)
+            val shapes = listOf(Prefs.SHAPE_AUTO to tr(R.string.find_it), Prefs.SHAPE_ROUND to tr(R.string.shape_round), Prefs.SHAPE_U to tr(R.string.shape_u))
+            choice(it, tr(R.string.camera_shape), Prefs.PUNCH_SHAPE, Prefs.SHAPE_AUTO, if (found == null) shapes else
+                listOf(Prefs.SHAPE_AUTO to tr(R.string.find_it) + if (prefs.getString(Prefs.PUNCH_SHAPE, Prefs.SHAPE_AUTO) != Prefs.SHAPE_AUTO) "" else " · " + tr(if (found.u) R.string.shape_found_u else R.string.shape_found_round)) + shapes.drop(1))
+            val hole = found?.let { h -> IslandView.cornerOf(h.x, metrics.bounds.width()) }
             val about = if (hole == -1) R.string.your_camera_is_top_left else if (hole == 1) R.string.your_camera_is_top_right else R.string.corner_camera_about
             switch(it, tr(R.string.corner_camera), tr(about), Prefs.PUNCH_CORNER, false)
             choice(it, tr(R.string.where_it_is), Prefs.PUNCH_CORNER_SIDE, Prefs.CORNER_AUTO, listOf(Prefs.CORNER_AUTO to tr(R.string.find_it), Prefs.CORNER_LEFT to tr(R.string.top_left), Prefs.CORNER_RIGHT to tr(R.string.top_right)))
         }
+        tip(list, tr(R.string.shape_about))
         caption(list, tr(R.string.three_cameras))
         card(list) {
             switch(it, tr(R.string.always_show_all_3_punches), tr(R.string.with_nothing_playing_they_look_like), Prefs.ALWAYS_PUNCHES, false)
@@ -2387,15 +2432,78 @@ class SetupActivity : Activity() {
         titleBar(list, tr(R.string.permissions))
         caption(list, tr(R.string.needed))
         card(list) {
-            nav(it, tr(R.string.allow_restricted_settings), tr(R.string.apps_not_from_the_play_store)) {
+            if (!fromStore) nav(it, tr(R.string.allow_restricted_settings), tr(R.string.apps_not_from_the_play_store)) {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
             nav(it, tr(R.string.notification_access), tr(R.string.music_notifications_calls_and_timers, allowed(isListenerEnabled()))) {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                if (isListenerEnabled()) openSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) else askNotifications()
             }
             nav(it, tr(R.string.accessibility), tr(R.string.lets_the_island_draw_over_the, allowed(isAccessibilityEnabled()))) {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                if (isAccessibilityEnabled()) openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) else askAccessibility()
             }
+        }
+        card(list) { nav(it, tr(R.string.privacy_policy), tr(R.string.in_privacy), Icons.SHIELD) { open(::privacyPage) } }
+        return scroll(list)
+    }
+
+    /** Installed by an app store; only then Android doesn't hold back accessibility ("restricted settings"). */
+    private val fromStore by lazy {
+        runCatching { packageManager.getInstallSourceInfo(packageName).installingPackageName }.getOrNull() == "com.android.vending"
+    }
+
+    private fun openSettings(action: String) {
+        runCatching { startActivity(Intent(action)) }
+    }
+
+    /** Says what a special access is used for, and goes on to Android's page for it only after a yes. */
+    private fun ask(title: Int, body: Int, action: String) {
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(tr(title))
+            .setMessage(tr(body))
+            .setPositiveButton(tr(R.string.agree_continue)) { _, _ -> openSettings(action) }
+            .setNegativeButton(tr(R.string.not_now), null)
+            .setNeutralButton(tr(R.string.privacy_policy)) { _, _ -> open(::privacyPage) }
+            .show()
+    }
+
+    private fun askAccessibility() = ask(R.string.acc_allow, R.string.acc_consent, Settings.ACTION_ACCESSIBILITY_SETTINGS)
+
+    private fun askNotifications() = ask(R.string.notif_allow, R.string.notif_consent, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+
+    /** The whole policy, readable offline. The same text as PRIVACY.md. */
+    private fun privacyPage(): View {
+        val list = pageList()
+        titleBar(list, tr(R.string.privacy_policy))
+        shotCard(list, Shot.PRIVACY)
+        tip(list, tr(R.string.pp_date))
+        tip(list, tr(R.string.pp_intro))
+        for ((title, body) in listOf(
+            R.string.pp_short_t to R.string.pp_short,
+            R.string.pp_accessibility_t to R.string.pp_accessibility,
+            R.string.pp_trackpad_t to R.string.pp_trackpad,
+            R.string.pp_notifications_t to R.string.pp_notifications,
+            R.string.pp_wifi_t to R.string.pp_wifi,
+            R.string.pp_network_t to R.string.pp_network,
+            R.string.pp_audio_t to R.string.pp_audio,
+            R.string.pp_vibrate_t to R.string.pp_vibrate,
+            R.string.pp_wake_t to R.string.pp_wake,
+            R.string.pp_capture_t to R.string.pp_capture,
+            R.string.pp_post_t to R.string.pp_post,
+            R.string.pp_apps_t to R.string.pp_apps,
+            R.string.pp_sensors_t to R.string.pp_sensors,
+            R.string.pp_files_t to R.string.pp_files,
+            R.string.pp_log_t to R.string.pp_log,
+            R.string.pp_links_t to R.string.pp_links,
+            R.string.pp_keep_t to R.string.pp_keep,
+            R.string.pp_children_t to R.string.pp_children,
+            R.string.pp_changes_t to R.string.pp_changes,
+            R.string.pp_contact_t to R.string.pp_contact,
+        )) card(list) { c ->
+            c.addView(text(tr(title), 17f, 600, Color.WHITE).apply { setPadding(px(22f), px(14f), px(22f), px(4f)) })
+            c.addView(text(tr(body), 14.5f, 400, 0xB3FFFFFF.toInt()).apply {
+                setPadding(px(22f), 0, px(22f), px(14f))
+                setLineSpacing(0f, 1.12f)
+            })
         }
         return scroll(list)
     }
@@ -2444,7 +2552,9 @@ class SetupActivity : Activity() {
 
     private fun pageList() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(px(9.6f), 0, px(9.6f), px(32f))
+        // On a tablet the rows keep a width that reads well, in the middle of the screen.
+        val side = px(9.6f).coerceAtLeast((px(resources.configuration.screenWidthDp.toFloat()) - px(WIDEST)) / 2)
+        setPadding(side, 0, side, px(32f))
     }
 
     private fun scroll(list: LinearLayout) = ScrollView(this).apply {
@@ -2460,7 +2570,7 @@ class SetupActivity : Activity() {
         typeface = Typeface.create(Typeface.DEFAULT, weight, false)
     }
 
-    /** "‹  Title" at the top left, like One UI's sub-pages. */
+    /** "‹  Title" at the top left, as in the phone's own settings. */
     private fun titleBar(list: LinearLayout, title: String) {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2487,7 +2597,7 @@ class SetupActivity : Activity() {
     }
 
     private fun tip(list: LinearLayout, t: String) {
-        list.addView(text(t, 13.5f, 400, OneUi.SECONDARY).apply { setPadding(px(22f), px(4f), px(22f), px(16f)) })
+        list.addView(text(t, 13.5f, 400, Kit.SECONDARY).apply { setPadding(px(22f), px(4f), px(22f), px(16f)) })
     }
 
     /** A rounded #171719 card; rows added inside get dividers between them. */
@@ -2498,10 +2608,10 @@ class SetupActivity : Activity() {
             setPadding(0, px(4f), 0, px(4f))
         }
         fill(c)
-        // Dividers between rows, inset like One UI.
+        // Dividers between rows, inset.
         var i = 1
         while (i < c.childCount) {
-            c.addView(View(this).apply { setBackgroundColor(OneUi.DIVIDER) }, i, LinearLayout.LayoutParams(-1, 1).apply {
+            c.addView(View(this).apply { setBackgroundColor(Kit.DIVIDER) }, i, LinearLayout.LayoutParams(-1, 1).apply {
                 leftMargin = px(22f)
                 rightMargin = px(22f)
             })
@@ -2544,14 +2654,14 @@ class SetupActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         addView(text(title, 17f, 500, Color.WHITE))
         if (!summary.isNullOrEmpty()) {
-            addView(text(summary, 14f, 400, if (value) OneUi.SUMMARY else 0xA6FFFFFF.toInt()).apply {
+            addView(text(summary, 14f, 400, if (value) Kit.SUMMARY else 0xA6FFFFFF.toInt()).apply {
                 setPadding(0, px(3f), 0, 0)
                 // Room for languages that run longer than English.
                 maxLines = 7
                 ellipsize = TextUtils.TruncateAt.END
             })
         }
-        if (state != null) addView(text(state, 14f, 500, OneUi.SUMMARY).apply { setPadding(0, px(3f), 0, 0) })
+        if (state != null) addView(text(state, 14f, 500, Kit.SUMMARY).apply { setPadding(0, px(3f), 0, 0) })
     }
 
     private fun nav(card: LinearLayout, title: String, summary: String?, icon: String? = null, value: Boolean = false, state: String? = null, onClick: () -> Unit) {
@@ -2563,7 +2673,7 @@ class SetupActivity : Activity() {
 
     /** [then] runs after the change; the page is then rebuilt, for switches that other rows depend on. */
     private fun switch(card: LinearLayout, title: String, summary: String?, key: String, def: Boolean, then: ((Boolean) -> Unit)? = null) {
-        val sw = OneUiSwitch(this).apply {
+        val sw = KitSwitch(this).apply {
             setInitial(prefs.getBoolean(key, def))
             onChange = { on ->
                 prefs.edit().putBoolean(key, on).apply()
@@ -2670,17 +2780,17 @@ class SetupActivity : Activity() {
         unit: String,
         lowLabel: String? = null,
         highLabel: String? = null,
-    ): OneUiSlider {
+    ): KitSlider {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(22f), px(14f), px(18f), px(10f))
         }
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         head.addView(text(title, 18f, 500, Color.WHITE), LinearLayout.LayoutParams(0, -2, 1f))
-        val valueText = text("", 15f, 500, OneUi.SUMMARY)
+        val valueText = text("", 15f, 500, Kit.SUMMARY)
         head.addView(valueText)
         box.addView(head)
-        val s = OneUiSlider(this, min, max)
+        val s = KitSlider(this, min, max)
         s.value = prefs.getInt(key, def)
         fun label(v: Int) {
             valueText.text = if (unit.isEmpty() && lowLabel != null) "$v" else "$v$unit"
@@ -2693,8 +2803,8 @@ class SetupActivity : Activity() {
         box.addView(s, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6f) })
         if (lowLabel != null && highLabel != null) {
             val ends = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            ends.addView(text(lowLabel, 13f, 400, OneUi.SECONDARY), LinearLayout.LayoutParams(0, -2, 1f))
-            ends.addView(text(highLabel, 13f, 400, OneUi.SECONDARY))
+            ends.addView(text(lowLabel, 13f, 400, Kit.SECONDARY), LinearLayout.LayoutParams(0, -2, 1f))
+            ends.addView(text(highLabel, 13f, 400, Kit.SECONDARY))
             box.addView(ends)
         }
         card.addView(box)
@@ -2713,8 +2823,8 @@ class SetupActivity : Activity() {
      */
     private fun aodSwitch(card: LinearLayout) {
         val on = prefs.getBoolean(Prefs.AOD_ENABLED, false) && prefs.getBoolean(Prefs.AOD_ACK, false)
-        lateinit var sw: OneUiSwitch
-        sw = OneUiSwitch(this).apply {
+        lateinit var sw: KitSwitch
+        sw = KitSwitch(this).apply {
             setInitial(on)
             onChange = { checked ->
                 if (!checked) {
@@ -2735,7 +2845,7 @@ class SetupActivity : Activity() {
         card.addView(row)
     }
 
-    /** Starts or stops the screen capture that liquid glass (island, pill and flashlight card) sees through. */
+    /** Starts or stops the screen capture that fluid glass (island, pill and flashlight card) sees through. */
     private fun captureButton(card: LinearLayout) {
         if (CaptureHub.running) {
             button(card, tr(R.string.stop_liquid_glass)) {
@@ -2758,7 +2868,7 @@ class SetupActivity : Activity() {
 
     /** A live island that moves with the current settings. */
     /**
-     * Live liquid glass sample with a switch between the surfaces it dresses. It follows the
+     * Live fluid glass sample with a switch between the surfaces it dresses. It follows the
      * glass sliders as they move and needs no screen capture.
      */
     private fun glassPreviewCard(list: LinearLayout, start: GlassPreview.Shape) {
@@ -2777,7 +2887,7 @@ class SetupActivity : Activity() {
         fun paint(sel: GlassPreview.Shape) {
             GlassPreview.Shape.values().forEachIndexed { i, s ->
                 val on = s == sel
-                views[i].setTextColor(if (on) Color.WHITE else OneUi.SECONDARY)
+                views[i].setTextColor(if (on) Color.WHITE else Kit.SECONDARY)
                 views[i].background = GradientDrawable().apply {
                     cornerRadius = 18 * dp
                     setColor(if (on) AppTheme.withAlpha(AppTheme.accent.color, 150) else 0x14FFFFFF)
@@ -2785,7 +2895,7 @@ class SetupActivity : Activity() {
             }
         }
         for (s in GlassPreview.Shape.values()) {
-            val v = text(s.label, 13.5f, 600, OneUi.SECONDARY).apply {
+            val v = text(s.label, 13.5f, 600, Kit.SECONDARY).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, px(8f), 0, px(8f))
                 setOnClickListener {
@@ -2811,18 +2921,11 @@ class SetupActivity : Activity() {
         list.addView(c, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
     }
 
-    private fun creditsPage(): View {
+    /** The free software in the app. Its licences ask for these names, so they stay. */
+    private fun licencesPage(): View {
         val list = pageList()
-        titleBar(list, tr(R.string.credits))
-        caption(list, tr(R.string.developers))
-        card(list) {
-            nav(it, "SuleTech", tr(R.string.the_whole_app_animations_and_system_2)) {
-                openLink(Links.TIKTOK)
-            }
-            nav(it, "S23_hype", tr(R.string.the_liquid_glass_framework_and_beta_2)) {
-                openLink("https://www.tiktok.com/@s23_hype55")
-            }
-        }
+        titleBar(list, tr(R.string.licences))
+        tip(list, tr(R.string.licences_about))
         caption(list, tr(R.string.built_on))
         card(list) {
             nav(it, tr(R.string.lawnchair_and_aosp_launcher3), tr(R.string.the_launcher_engine_apache_2_0)) {
@@ -2840,7 +2943,29 @@ class SetupActivity : Activity() {
             nav(it, tr(R.string.magic_touch), tr(R.string.magic_touch_about)) {
                 openLink("https://github.com/google-ai-edge/mediapipe")
             }
+            nav(it, tr(R.string.material_symbols), tr(R.string.material_symbols_about)) {
+                openLink("https://github.com/google/material-design-icons")
+            }
+            nav(it, tr(R.string.litert), tr(R.string.litert_about)) {
+                openLink("https://github.com/google-ai-edge/LiteRT")
+            }
         }
+        return scroll(list)
+    }
+
+    private fun creditsPage(): View {
+        val list = pageList()
+        titleBar(list, tr(R.string.credits))
+        caption(list, tr(R.string.developers))
+        card(list) {
+            nav(it, "SuleTech", tr(R.string.the_whole_app_animations_and_system_2)) {
+                openLink(Links.TIKTOK)
+            }
+            nav(it, "S23_hype", tr(R.string.the_liquid_glass_framework_and_beta_2)) {
+                openLink("https://www.tiktok.com/@s23_hype55")
+            }
+        }
+        card(list) { nav(it, tr(R.string.licences), tr(R.string.in_licences), Icons.INFO) { open(::licencesPage) } }
         tip(list, tr(R.string.open_source_under_gpl_3_0, CoreUi.VERSION_LABEL))
         followCard(list)
         return scroll(list)
@@ -2904,12 +3029,12 @@ class SetupActivity : Activity() {
                 gravity = Gravity.CENTER
                 setPadding(0, px(6f), 0, px(12f))
             })
-            box.addView(text(body, 15f, 400, OneUi.SECONDARY))
-            val ok = text("", 17f, 600, OneUi.SUMMARY).apply {
+            box.addView(text(body, 15f, 400, Kit.SECONDARY))
+            val ok = text("", 17f, 600, Kit.SUMMARY).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, px(18f), 0, px(14f))
             }
-            val cancel = text(tr(R.string.cancel), 16f, 500, OneUi.SECONDARY).apply {
+            val cancel = text(tr(R.string.cancel), 16f, 500, Kit.SECONDARY).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, px(6f), 0, px(10f))
                 setOnClickListener { close() }
@@ -2961,12 +3086,14 @@ class SetupActivity : Activity() {
     private fun button(card: LinearLayout, label: String, onClick: () -> Unit) {
         val row = rowBox(onClick)
         row.gravity = Gravity.CENTER
-        row.addView(text(label, 17f, 600, OneUi.SUMMARY).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        row.addView(text(label, 17f, 600, Kit.SUMMARY).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         card.addView(row)
     }
 
     private companion object {
         val RUNNING get() = tr(R.string.running)
+        /** The most a page is wide, in dp. */
+        const val WIDEST = 680f
         const val REQUEST_AOD_IMAGE = 41
         const val REQUEST_SUPER_VIDEO = 42
         const val REQUEST_APP_BG = 43

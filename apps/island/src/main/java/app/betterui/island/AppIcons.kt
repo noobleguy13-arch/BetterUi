@@ -41,7 +41,7 @@ object Icons {
 
 /**
  * A settings-row icon: one glyph on a soft tile in the accent colour. The tile's shape follows the
- * app style (circle for Material and glass, rounded square for One UI and BetterUI).
+ * app style (circle for Material and glass, rounded square for Classic and BetterUI).
  */
 @SuppressLint("ViewConstructor")
 class IconTile(context: Context, private val glyph: String) : View(context) {
@@ -55,7 +55,7 @@ class IconTile(context: Context, private val glyph: String) : View(context) {
         paint.color = accent
         rect.set(0f, 0f, w, h)
         val r = when (AppTheme.style) {
-            AppTheme.STYLE_MATERIAL -> w / 2f
+            AppTheme.STYLE_TONAL -> w / 2f
             else -> w * 0.34f
         }
         canvas.drawRoundRect(rect, r, r, paint)

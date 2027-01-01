@@ -29,9 +29,10 @@ enum class Shot(val pose: Float) {
     GROUPS(0.5f), NOTES(1f), PLACE(1f), LOG(3f),
     EVENTS(0.8f), NOTICE(2f), CALL(1.6f), POUR(1.3f), DOTS(2f), NOTCH(1.2f), PUNCHES(2f), CORNER(2f), PLAYER(2f), TOUCH(1.9f),
     PARALLAX(1f), SUPER(1.4f), CHARGE(2f), UNLOCK(1.5f), AOD(2f), STANDBY(1f),
-    TORCH(2f), SHAKE(2.2f), TRACKPAD(2.1f), MUSIC(2f), STATUS(2.4f), BUDDY(0.2f), LINKS(0f),
+    TORCH(2f), SHAKE(2.2f), TRACKPAD(2.1f), MUSIC(2f), STATUS(2.4f), BUDDY(0.2f),
 
     // For single notes of What's new, see NoteShots.kt.
+    U_SHAPE(2f), AUTO_COLOUR(1.9f), DEEPER(1f), ICON(1.9f), PRIVACY(2f), NAMES(2f),
     HEAVEN(2f), THUMBS(0.8f), SMEARS(0.6f), TORCH_CARD(2.4f), AREAS(2f), PICTURES(1.8f), OWN_PAGES(2f),
     OBJECTS(1.7f), EDGES(2.8f), FOUR_D(1f),
     POUR_APPS(1f), POUR_PICTURE(1.35f), FLOW(1.2f), LIGHT(2.6f), SHARP(1.4f), RELIABLE(2.4f), STEADY(1.6f),
@@ -239,10 +240,6 @@ class FeatureShot(context: Context, private val shots: List<Shot>, private val t
             Shot.TRACKPAD -> trackpad(canvas)
             Shot.STATUS -> status(canvas)
             Shot.BUDDY -> buddy(canvas)
-            Shot.LINKS -> {
-                tile(canvas, Glyphs.NOTE, -30f, 59f + 3f * wave(2f), 40f)
-                tile(canvas, Icons.SEND, 30f, 59f - 3f * wave(2f), 40f)
-            }
             else -> note(canvas, shot)
         }
         canvas.restore()

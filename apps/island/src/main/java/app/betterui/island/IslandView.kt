@@ -50,6 +50,12 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
      */
     var corner = 0
 
+    /** The cutout is a U that hangs from the top edge, not a round hole (see [CameraHole]). */
+    var uShape = false
+
+    /** The pill is drawn as part of the top edge: the notch style, or a U-shaped cutout in the middle. */
+    val hangs get() = pill.notch
+
     /** False where the screen has no camera hole to cover (most tablets); only the notch style asks. */
     var hasCamera = true
 
@@ -261,6 +267,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         lensSize = p.getInt(Prefs.LENS_SIZE, 100).coerceIn(50, 100) / 100f
         fillColor = p.getInt(Prefs.ISLAND_COLOR, Color.BLACK)
         accent = p.getInt(Prefs.ISLAND_ACCENT, Color.WHITE)
+        if (p.getBoolean(Prefs.ISLAND_ACCENT_AUTO, false)) AppTheme.fromWallpaper(context)?.let { accent = AppTheme.lighten(it, 0.25f) }
         artTheme = p.getBoolean(Prefs.ART_THEME, true)
         PanelStyle.apply(p)
         showArt = p.getBoolean(Prefs.SHOW_ART, true)
@@ -300,16 +307,36 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         pill.heightScale = p.getInt(Prefs.PILL_HEIGHT, 100) / 100f
         pill.offX = p.getInt(Prefs.PILL_X, 0) * dp
         pill.offY = p.getInt(Prefs.PILL_Y, 0) * dp
-        pill.notch = Prefs.notch(p)
-        pill.notchW = p.getInt(Prefs.NOTCH_WIDTH, Prefs.NOTCH_WIDTH_DEFAULT) * dp
-        pill.notchH = p.getInt(Prefs.NOTCH_HEIGHT, Prefs.NOTCH_HEIGHT_DEFAULT) * dp
-        pill.notchRound = p.getInt(Prefs.NOTCH_ROUND, 50) / 100f
+        notchStyle = Prefs.notch(p)
+        notchW = p.getInt(Prefs.NOTCH_WIDTH, Prefs.NOTCH_WIDTH_DEFAULT) * dp
+        notchH = p.getInt(Prefs.NOTCH_HEIGHT, Prefs.NOTCH_HEIGHT_DEFAULT) * dp
+        notchRound = p.getInt(Prefs.NOTCH_ROUND, 50) / 100f
+        hang()
         pill.splitOn = p.getBoolean(Prefs.ISLAND_SPLIT, true)
         pill.setSplit(p.getInt(Prefs.ISLAND_SPLIT_STRETCH, 65) / 100f, p.getInt(Prefs.ISLAND_SPLIT_GAP, 7) * dp, p.getInt(Prefs.ISLAND_SPLIT_PLAY, 70) / 100f, p.getInt(Prefs.ISLAND_DOT_SIZE, 100) / 100f)
         pill.dotsForAll = p.getBoolean(Prefs.ISLAND_DOT_ALL, true)
         pill.retarget()
         onGeometryChanged()
         invalidate()
+    }
+
+    private var notchStyle = false
+    private var notchW = 0f
+    private var notchH = 0f
+    private var notchRound = 0.5f
+
+    /**
+     * How the pill meets the top edge. A pill floating under a U-shaped cutout would hang on a stem,
+     * so there it grows out of the edge, the way the notch does, at the pill's own size.
+     */
+    private fun hang() {
+        val u = uShape && !notchStyle && corner == 0
+        val was = pill.notch
+        pill.notch = notchStyle || u
+        pill.notchW = if (u) pill.restW else notchW
+        pill.notchH = if (u) (punchY + visualR + 4.5f * dp) * pill.heightScale else notchH
+        pill.notchRound = if (u) 1f else notchRound
+        if (was != pill.notch) pill.retarget()
     }
 
     private fun accentColor(): Int {
@@ -335,7 +362,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     /** The punch as drawn, covering the real one's anti-aliased rim (and the bigger rings). */
     private val mainR get() = visualR * mainScale + 0.5f * dp
-    private fun placePunches() = punches.place(punchX, punchY, mainR, sideRadius, sideDistance, corner)
+    private fun placePunches() = punches.place(punchX, punchY, mainR, sideRadius, sideDistance, corner, uShape)
 
     /** Where the camera and its side punches can be, with room for their wobble. */
     fun around(out: RectF) {
@@ -351,6 +378,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
     /** Re-applies targets after the punch geometry changed. */
     fun onGeometryChanged() {
         placePunches()
+        hang()
         pill.follow(corner)
         if (phase == Phase.OPEN) discY.target = separatedY
         onTargetsChanged?.invoke()
@@ -498,7 +526,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
 
     private fun onFrame(now: Long) {
         throttled = false
-        // A crash here takes the whole accessibility service down (and Samsung may then switch
+        // A crash here takes the whole accessibility service down (and the phone may then switch
         // it off). One bad frame is logged and skipped instead.
         val next = try {
             frame(now)
@@ -568,7 +596,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         }
 
         // Perf (2026-12-06): these used to keep the loop at full display rate (120 Hz on the
-        // S23+) for as long as music played, redrawing a full-width overlay for three bars.
+        // test phone) for as long as music played, redrawing a full-width overlay for three bars.
         // Springs and the spinning record still get every frame; the meter, the recording dot
         // and the pill's clock/meter tick at ~40 fps, which reads the same and costs a third.
         val playing = media.isPlaying
@@ -661,7 +689,7 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         }
 
         // Punches stay pure flat black (user feedback 2026-11-30): no rim, no highlight. The
-        // liquid glass setting only dresses the pill.
+        // fluid glass setting only dresses the pill.
 
         drawFace(canvas, punches.left)
         drawFace(canvas, punches.right)
@@ -682,6 +710,10 @@ class IslandView(context: Context, private val media: MediaWatcher) : View(conte
         // The drawn punch (real size plus the bigger ring).
         stroke.color = 0xFF30D158.toInt()
         canvas.drawCircle(px, py, visualR + 0.5f * dp, stroke)
+        if (uShape) {
+            CameraHole.neck(bridge, px, py, visualR + 0.5f * dp)
+            canvas.drawPath(bridge, stroke)
+        }
         // The calibrated real punch, when the bigger ring is on.
         if (bigPunchPx > 0f) {
             stroke.color = 0xFFFF9F0A.toInt()

@@ -94,7 +94,7 @@ object UnlockEffect {
     private var homeAtSleep = false
     /**
      * When Home and when any other app last came to the front (uptime ms). The raw "foreground"
-     * package also changed for Samsung's own overlays (AOD, the fingerprint UI, the power menu),
+     * package also changed for the phone maker's own overlays (AOD, the fingerprint UI, the power menu),
      * which fire window events as the screen goes off: the phone then never counted as locked on
      * Home, so the vortex had no home screen to warp. Only Home and launchable apps count now.
      */
@@ -178,7 +178,7 @@ object UnlockEffect {
     private const val SNAP_MAX_AGE_MS = 4_000L
     private const val SNAP_REFRESH_MS = 2_500L
 
-    /** Where the fingerprint sensor sits, as a fraction of the screen height (S23+: about 83 %). */
+    /** Where the fingerprint sensor sits, as a fraction of the screen height (often about 83 %). */
     fun sensorY(context: Context) = Prefs.get(context).getInt(Prefs.UNLOCK_SENSOR_Y, 83).coerceIn(50, 98) / 100f
 
     private fun kind(context: Context): String {
@@ -278,7 +278,7 @@ object UnlockEffect {
      * see a finger on the fingerprint sensor, and the accessibility "observe touches" API is for
      * system apps only, so this window catches the finger-down itself. It eats that one touch, so
      * it removes itself on the first touch (the next one goes through) and stays away for a few
-     * seconds after anything else appears on the lock screen. The S23+'s ultrasonic sensor scans
+     * seconds after anything else appears on the lock screen. An ultrasonic sensor scans
      * in hardware and should not depend on the touch reaching the lock screen: test on the phone.
      */
     private fun addTouch(svc: AccessibilityService) {

@@ -143,6 +143,13 @@ class IslandAccessibilityService : AccessibilityService() {
             updateTouchWindow()
         }
     }
+    /** A new wallpaper: the island's accent follows it, if it is set to. */
+    private val wallpaperColors = android.app.WallpaperManager.OnColorsChangedListener { _, which ->
+        if (which and android.app.WallpaperManager.FLAG_SYSTEM != 0 && prefs.getBoolean(Prefs.ISLAND_ACCENT_AUTO, false)) {
+            CoreLog.guard(this, "wallpaper colours") { island?.applyConfig(prefs) }
+        }
+    }
+
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         changed += SettingsPart.of(key)
         if (key == null || key == Prefs.ISLAND_STYLE) styleChanged = true
@@ -163,7 +170,7 @@ class IslandAccessibilityService : AccessibilityService() {
         media = MediaWatcher(this) { updateIsland() }
         // Stability (2026-12-06): each part starts on its own. Before, one exception anywhere in
         // here (a window the system refused, a camera service that isn't there, an OEM receiver
-        // quirk) crashed the whole service, and after repeated crashes Android/One UI can turn
+        // quirk) crashed the whole service, and after repeated crashes Android can turn
         // the accessibility service off, so the island "just disappears". Now that part is
         // skipped, logged to the on-phone log, and the rest keeps working.
         CoreLog.guard(this, "island windows") { addIslandWindows() }
@@ -220,6 +227,7 @@ class IslandAccessibilityService : AccessibilityService() {
         val mediaOn = runCatching { media.start() }.getOrDefault(false)
         if (!mediaOn) Hub.onListenerConnected(listenerConnected)
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        runCatching { android.app.WallpaperManager.getInstance(this).addOnColorsChangedListener(wallpaperColors, handler) }
         updateIsland()
         CoreLog.guard(this, "screen receiver") {
             val screen = IntentFilter().apply {
@@ -373,6 +381,7 @@ class IslandAccessibilityService : AccessibilityService() {
         Hub.removePosted(recPosted)
         Hub.removeRemoved(recRemoved)
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        runCatching { android.app.WallpaperManager.getInstance(this).removeOnColorsChangedListener(wallpaperColors) }
         if (::media.isInitialized) runCatching { media.stop() }
         listOfNotNull(island, touchView).forEach { runCatching { wm.removeView(it) } }
         island = null
@@ -612,7 +621,7 @@ class IslandAccessibilityService : AccessibilityService() {
     /** An open notch can be taller than the window the other styles need. */
     private fun fitWindow(view: IslandView) {
         val lp = view.layoutParams as? WindowManager.LayoutParams ?: return
-        val want = ((if (Prefs.notch(prefs)) 360 else 230) * dp).toInt()
+        val want = ((if (view.hangs) 360 else 230) * dp).toInt()
         if (lp.height == want) return
         lp.height = want
         runCatching { wm.updateViewLayout(view, lp) }
@@ -620,13 +629,11 @@ class IslandAccessibilityService : AccessibilityService() {
 
     private fun updateGeometry() {
         val view = island ?: return
-        fitWindow(view)
         val metrics = wm.currentWindowMetrics
-        val cutout = metrics.windowInsets.displayCutout
         // A notch sits in the middle; a camera in a corner is no part of it.
         val notch = Prefs.notch(prefs)
-        val rect = cutout?.boundingRectTop?.takeIf { !it.isEmpty && !(notch && IslandView.cornerOf(it.exactCenterX(), metrics.bounds.width()) != 0) }
-        view.hasCamera = rect != null
+        val hole = CameraHole.of(metrics, prefs)?.takeIf { !(notch && IslandView.cornerOf(it.x, metrics.bounds.width()) != 0) }
+        view.hasCamera = hole != null
         val scale = prefs.getInt(Prefs.PUNCH_SCALE, 100) / 100f
         val offset = prefs.getInt(Prefs.PUNCH_OFFSET_Y, 0).toFloat()
         val sideways = prefs.getInt(Prefs.PUNCH_OFFSET_X, 0).toFloat()
@@ -635,12 +642,13 @@ class IslandAccessibilityService : AccessibilityService() {
         view.corner = if (notch || !prefs.getBoolean(Prefs.PUNCH_CORNER, false)) 0 else when (prefs.getString(Prefs.PUNCH_CORNER_SIDE, Prefs.CORNER_AUTO)) {
             Prefs.CORNER_LEFT -> -1
             Prefs.CORNER_RIGHT -> 1
-            else -> if (rect == null) 0 else IslandView.cornerOf(rect.exactCenterX(), width)
+            else -> if (hole == null) 0 else IslandView.cornerOf(hole.x, width)
         }
-        if (rect != null) {
-            view.punchX = rect.exactCenterX() + sideways
-            view.punchY = rect.exactCenterY() + offset
-            view.punchR = minOf(rect.width(), rect.height()) / 2f * scale
+        view.uShape = hole?.u ?: (!notch && prefs.getString(Prefs.PUNCH_SHAPE, Prefs.SHAPE_AUTO) == Prefs.SHAPE_U)
+        if (hole != null) {
+            view.punchX = hole.x + sideways
+            view.punchY = hole.y + offset
+            view.punchR = hole.r * scale
         } else {
             view.punchX = sideways + when (view.corner) {
                 -1 -> 30 * dp
@@ -650,6 +658,7 @@ class IslandAccessibilityService : AccessibilityService() {
             view.punchY = 14 * dp + offset
             view.punchR = 11 * dp * scale
         }
+        fitWindow(view)
         view.onGeometryChanged()
     }
 

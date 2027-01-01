@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BetterUI Core icon: the island, with music in it, and a second live thing breaking off as a
+     drop that is also a camera lens. The ring takes the icon's colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:translateY="2.2">
+        <path android:fillColor="#38000000" android:pathData="M36,41H57A13,13 0,0 1,65 43.8C67,45.4 68,45.4 70,44.3A11,11 0,1 1,70 63.7C68,62.6 67,62.6 65,64.2A13,13 0,0 1,57 67H36A13,13 0,0 1,36 41Z" />
+    </group>
+    <path android:pathData="M36,41H57A13,13 0,0 1,65 43.8C67,45.4 68,45.4 70,44.3A11,11 0,1 1,70 63.7C68,62.6 67,62.6 65,64.2A13,13 0,0 1,57 67H36A13,13 0,0 1,36 41Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="41" android:endX="54" android:endY="67">
+                <item android:offset="0" android:color="#FF2A2C36" />
+                <item android:offset="0.35" android:color="#FF0D0E13" />
+                <item android:offset="1" android:color="#FF050507" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M32.4,52.1a1.6,1.6 0,0 1,3.2 0v3.8a1.6,1.6 0,0 1,-3.2 0zM38.4,48.85a1.6,1.6 0,0 1,3.2 0v10.3a1.6,1.6 0,0 1,-3.2 0zM44.4,50.85a1.6,1.6 0,0 1,3.2 0v6.3a1.6,1.6 0,0 1,-3.2 0zM50.4,52.85a1.6,1.6 0,0 1,3.2 0v2.3a1.6,1.6 0,0 1,-3.2 0z" />
+    <path android:fillType="evenOdd" android:pathData="M68.5,54a7,7 0,1 1,14 0a7,7 0,1 1,-14 0zM70.9,54a4.6,4.6 0,1 1,9.2 0a4.6,4.6 0,1 1,-9.2 0z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="69" android:startY="47" android:endX="82" android:endY="61">
+                <item android:offset="0" android:color="#FFFFFFFF" />
+                <item android:offset="0.45" android:color="@color/icon_hi_rose" />
+                <item android:offset="1" android:color="@color/icon_bg_rose" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M73.6,54a1.9,1.9 0,1 1,3.8 0a1.9,1.9 0,1 1,-3.8 0z" />
+</vector>

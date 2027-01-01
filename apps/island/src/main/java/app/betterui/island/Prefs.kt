@@ -36,6 +36,7 @@ object Prefs {
     const val ISLAND_POUR_NO = "island_pour_no"
     const val ISLAND_COLOR = "island_color"
     const val ISLAND_ACCENT = "island_accent"
+    const val ISLAND_ACCENT_AUTO = "island_accent_auto"
     /** The player, meters and progress take the cover's colours. */
     const val ART_THEME = "art_theme"
     const val SHOW_ART = "show_art"
@@ -138,6 +139,11 @@ object Prefs {
     // The camera punch.
     /** Punch size calibration, percent of the cutout's reported size. */
     const val PUNCH_SCALE = "punch_scale"
+    /** The cutout's shape: found from its outline, or said by the user. */
+    const val PUNCH_SHAPE = "punch_shape"
+    const val SHAPE_AUTO = "auto"
+    const val SHAPE_ROUND = "round"
+    const val SHAPE_U = "u"
     /** Vertical nudge in px, for cutouts that report a slightly offset box. */
     const val PUNCH_OFFSET_Y = "punch_offset_y"
     /** The same sideways. */
@@ -229,6 +235,10 @@ object Prefs {
     const val PARALLAX_VERSION = "parallax_version"
     const val PARALLAX_STRENGTH = "parallax_strength"
     const val PARALLAX_FLIP = "parallax_flip"
+    /** Shadow and blur, 0-100, and whether swiping between home pages moves it. */
+    const val PARALLAX_SHADOW = "parallax_shadow"
+    const val PARALLAX_BLUR = "parallax_blur"
+    const val PARALLAX_PAGES = "parallax_pages"
     /** 4D: the picture drifts by itself, and something floats through it ([PARALLAX_DUST] and so on). */
     const val PARALLAX_LIFE = "parallax_life"
     const val PARALLAX_MOTES = "parallax_motes"
@@ -290,7 +300,7 @@ object Prefs {
     const val STANDBY_SHIFT = "standby_shift"
     const val STANDBY_SHIFT_RANGE = "standby_shift_range"
     const val STANDBY_BATTERY_MIN = "standby_battery_min"
-    /** The open island's liquid glass ([ISLAND_GLASS]): its blur, refraction, darkness. */
+    /** The open island's fluid glass ([ISLAND_GLASS]): its blur, refraction, darkness. */
     const val ISLAND_BLUR = "island_blur"
     const val ISLAND_REFRACT = "island_refract"
     const val ISLAND_DIM = "island_dim"
@@ -350,6 +360,8 @@ object Prefs {
     /** The language picked in the app; only used before Android 13, see [Lang]. */
     const val APP_LANGUAGE = "app_language"
     const val APP_ACCENT = "app_accent"
+    /** The accent comes from the wallpaper instead (the picked one is kept for later). */
+    const val APP_ACCENT_AUTO = "app_accent_auto"
     const val APP_BG = "app_bg"
     /** The one-time move to the Smoke background has happened. */
     const val APP_BG_SMOKED = "app_bg_smoked"

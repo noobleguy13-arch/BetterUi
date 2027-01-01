@@ -301,7 +301,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private val expandedW get() = (host.width.coerceAtLeast(1) - 22f * dp).let { if (notch) maxOf(minOf(it, 420f * dp), compactW) else it }
     /**
      * A system toggle (Wi-Fi, torch, DND...) is a "glance": a wide compact pill with the icon and
-     * name left of the camera and the state right of it, the way the iOS island and One UI 9's
+     * name left of the camera and the state right of it, the way a phone's own
      * Now Bar report a switch. No big card for a one-word message.
      */
     private val glanceW get() = if (notch) maxOf(minOf(host.width - 40f * dp, pr * 2f + 264f * dp), compactW + 20f * dp)
@@ -1033,13 +1033,13 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             d.split.draw(canvas, bg)
             drawDot(canvas, d, c)
         }
-        // Expanded, the island is live liquid glass (when screen capture runs): the screen
+        // Expanded, the island is live fluid glass (when screen capture runs): the screen
         // behind bends in at the rim and the camera area stays black. Compact, it stays pure
         // black, part of the camera.
         val c0 = shown
         val open = if (c0 != null) ((h.value - compactH) / (expandedH(c0) - compactH).coerceAtLeast(1f)).coerceIn(0f, 1f) else 0f
         if (open <= 0f && !expanded && !PanelStyle.islandGlassCompact) dropPlayerGlass()
-        // The same liquid glass as the control panel (PanelGlass body + GlassShader rim, with
+        // The same fluid glass as the control panel (PanelGlass body + GlassShader rim, with
         // the panel's Glass style), over one frame of the screen taken as the island opens.
         // The open island always; the small pill too when chosen.
         val glassAmt = if (PanelStyle.islandGlassCompact) 1f else open
@@ -1617,7 +1617,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private fun isLight(c: Int) = (0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)) > 170f
 
     /**
-     * The event's icon, One UI 9 quick-settings style: a filled colour chip with the glyph cut in
+     * The event's icon, in the style of quick settings: a filled colour chip with the glyph cut in
      * dark or light (whichever reads), a grey chip when something turned off. It pops in on a
      * spring and the colour runs from the old state to the new one, so a toggle visibly switches
      * instead of just appearing. App icons get the rounded-square app shape.

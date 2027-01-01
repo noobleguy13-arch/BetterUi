@@ -27,7 +27,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * BetterUI Core's own look: smoked liquid glass over slow colour light, the same language as the
+ * BetterUI Core's own look: smoked fluid glass over slow colour light, the same language as the
  * island's player card. Everything here is drawn at runtime; no outside artwork.
  */
 object CoreUi {
@@ -36,7 +36,7 @@ object CoreUi {
     /** The three lights drifting behind the glass. */
     val BLOBS = intArrayOf(0xFF2F5BFF.toInt(), 0xFF8A3BFF.toInt(), 0xFF00B3A4.toInt())
 
-    fun ease(t: Float): Float = OneUi.EASE.getInterpolation(t.coerceIn(0f, 1f))
+    fun ease(t: Float): Float = Kit.EASE.getInterpolation(t.coerceIn(0f, 1f))
 
     /** Overshooting ease, for things that pop in. */
     fun pop(t: Float): Float {
@@ -119,7 +119,7 @@ class GlassBackdrop(context: Context) : View(context) {
     private fun paintScene(canvas: Canvas, w: Float, h: Float) {
         val accent = AppTheme.accent.color
         when (AppTheme.background) {
-            AppTheme.BG_BLACK -> canvas.drawColor(OneUi.BG)
+            AppTheme.BG_BLACK -> canvas.drawColor(Kit.BG)
             AppTheme.BG_SMOKE -> {
                 dst.set(0f, 0f, w, h)
                 canvas.drawBitmap(SmokeScene.bitmap(), null, dst, bmpPaint)
@@ -127,7 +127,7 @@ class GlassBackdrop(context: Context) : View(context) {
             AppTheme.BG_SILK -> paintSilk(canvas, w, h)
             AppTheme.BG_BOKEH -> paintBokeh(canvas, w, h)
             AppTheme.BG_AURORA -> {
-                canvas.drawColor(OneUi.BG)
+                canvas.drawColor(Kit.BG)
                 val r = max(w, h) * 0.55f
                 val tints = intArrayOf(accent, AppTheme.lighten(accent, 0.35f), CoreUi.BLOBS[2])
                 for (i in tints.indices) {
@@ -142,7 +142,7 @@ class GlassBackdrop(context: Context) : View(context) {
             AppTheme.BG_PICTURE -> {
                 val p = picture
                 if (p == null) {
-                    canvas.drawColor(OneUi.BG)
+                    canvas.drawColor(Kit.BG)
                 } else {
                     // Centre-crop, then darken so text stays readable.
                     val s = max(w / p.width, h / p.height)
@@ -303,7 +303,7 @@ class GlassBackdrop(context: Context) : View(context) {
         // A fresh bitmap each time: the renderer may still be reading the last one.
         val bmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(OneUi.BG)
+        c.drawColor(Kit.BG)
         c.scale(scale, scale)
         c.translate(loc[0].toFloat(), loc[1].toFloat())
         paintScene(c, width.toFloat(), height.toFloat())
@@ -313,7 +313,7 @@ class GlassBackdrop(context: Context) : View(context) {
 }
 
 /**
- * A card of the app's liquid glass. With glass on (Customize), the body refracts and frosts the
+ * A card of the app's fluid glass. With glass on (Customize), the body refracts and frosts the
  * app background behind it, read from [AppGlass]: no screen capture, since the app knows what it
  * drew there. Otherwise, or before Android 13, it's a plain smoked card. A thin rim catches light
  * at the top edge.
@@ -405,6 +405,7 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
         super.onAttachedToWindow()
         running = true
         last = 0L
+        found = runCatching { CameraHole.of(context.getSystemService(android.view.WindowManager::class.java).currentWindowMetrics, prefs)?.u }.getOrNull() == true
         Choreographer.getInstance().postFrameCallback(this)
     }
 
@@ -414,13 +415,21 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
         super.onDetachedFromWindow()
     }
 
-    private val notch get() = Prefs.notch(prefs)
+    /** This phone's camera hangs from the edge; known once the view has insets. */
+    private val uShape: Boolean get() = prefs.getString(Prefs.PUNCH_SHAPE, Prefs.SHAPE_AUTO).let { s ->
+        s == Prefs.SHAPE_U || s != Prefs.SHAPE_ROUND && found
+    }
+    private var found = false
+
+    private val notchStyle get() = Prefs.notch(prefs)
+    /** Hangs from the edge: the notch, and a pill around a U-shaped camera. */
+    private val notch: Boolean get() = notchStyle || uShape && !punchStyle
     /** The notch as it is set, as far as it fits on this small screen. */
     private fun notchW() = min(prefs.getInt(Prefs.NOTCH_WIDTH, Prefs.NOTCH_WIDTH_DEFAULT).toFloat(), width / dp * 0.75f)
-    private fun restH() = if (notch) prefs.getInt(Prefs.NOTCH_HEIGHT, Prefs.NOTCH_HEIGHT_DEFAULT).toFloat() else 30f
-    private fun fullW() = if (notch) max(notchW() + 28f, 150f) else 196f
+    private fun restH(): Float = if (notch && !notchStyle) 38f else if (notch) prefs.getInt(Prefs.NOTCH_HEIGHT, Prefs.NOTCH_HEIGHT_DEFAULT).toFloat() else 30f
+    private fun fullW() = if (notchStyle) max(notchW() + 28f, 150f) else 196f
 
-    private fun restW() = if (notch) notchW() else if (prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) prefs.getInt(Prefs.PILL_WIDTH, 104).toFloat() else 30f
+    private fun restW() = if (notchStyle) notchW() else if (prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH) == Prefs.STYLE_PILL) prefs.getInt(Prefs.PILL_WIDTH, 104).toFloat() else 30f
 
     private fun target(s: Int) {
         val (tw, th) = when (s) {
@@ -500,7 +509,7 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
             return
         }
         rect.set(cx - pw / 2f, top, cx + pw / 2f, top + ph)
-        val round = restH() * 0.7f * prefs.getInt(Prefs.NOTCH_ROUND, 50) / 100f
+        val round = if (notchStyle) restH() * 0.7f * prefs.getInt(Prefs.NOTCH_ROUND, 50) / 100f else restH() / 2f
         val radius = if (notch) min(ph, (round + (30f - round) * open) * dp) else min(ph / 2f, 30f * dp + (1f - open) * 100f * dp)
         paint.color = color
         if (notch) {
@@ -510,7 +519,7 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
             rect.top -= radius + 2f * dp
         }
         canvas.drawRoundRect(rect, radius, radius, paint)
-        // Liquid glass rim, brighter as it opens.
+        // Fluid glass rim, brighter as it opens.
         rimPaint.strokeWidth = 1.1f * dp
         rimPaint.shader = LinearGradient(0f, rect.top, 0f, rect.bottom, Color.argb((70 + 60 * open).toInt(), 255, 255, 255), 0x10FFFFFF, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(rect, radius, radius, rimPaint)
@@ -604,6 +613,10 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
             canvas.drawCircle(px, dy, dr, black)
         }
         canvas.drawCircle(px, py, pr, black)
+        if (uShape) {
+            CameraHole.neck(bridge, px, py, pr, 7f * dp)
+            canvas.drawPath(bridge, black)
+        }
 
         // Side content: album art on the left, a level meter on the right.
         if (sr > pr * 0.4f) {
@@ -694,7 +707,7 @@ class SplashView(context: Context, private val onDone: () -> Unit) : View(contex
         if (finished) return
         finished = true
         anim.cancel()
-        animate().alpha(0f).setDuration(320).setInterpolator(OneUi.EASE).withEndAction { onDone() }.start()
+        animate().alpha(0f).setDuration(320).setInterpolator(Kit.EASE).withEndAction { onDone() }.start()
     }
 
     override fun onDraw(canvas: Canvas) {

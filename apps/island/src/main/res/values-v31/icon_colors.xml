@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon that follows the wallpaper takes the phone's own palette. -->
+<resources>
+    <color name="icon_hi_auto">@android:color/system_accent1_200</color>
+    <color name="icon_bg_auto">@android:color/system_accent1_500</color>
+    <color name="icon_lo_auto">@android:color/system_accent1_800</color>
+</resources>

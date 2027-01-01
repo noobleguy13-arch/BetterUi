@@ -18,7 +18,7 @@ import android.os.Build
 import kotlin.math.sqrt
 
 /**
- * Liquid glass lighting on a rounded shape, drawn on the GPU with AGSL: a rim lit from the top
+ * Fluid glass lighting on a rounded shape, drawn on the GPU with AGSL: a rim lit from the top
  * left, a curved reflection band just inside the edge and a soft shade on the far side. Draws
  * nothing and returns false below Android 13 or on a software canvas, so callers can fall back
  * to their own drawing.

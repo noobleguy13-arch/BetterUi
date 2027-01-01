@@ -122,7 +122,7 @@ class TrackpadService : AccessibilityService() {
         connected = true
         wm = getSystemService(WindowManager::class.java)
         prefs = Prefs.get(this)
-        AppTheme.load(prefs)
+        AppTheme.load(this)
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         registerReceiver(
             screenReceiver,

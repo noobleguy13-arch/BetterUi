@@ -78,7 +78,7 @@ class StandbyActivity : Activity() {
             screenBrightness = BRIGHTNESS
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
-        AppTheme.load(prefs)
+        AppTheme.load(this)
         root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             setOnClickListener { leave() }

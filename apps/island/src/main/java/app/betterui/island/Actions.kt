@@ -74,7 +74,7 @@ object Actions {
             CAMERA, SELFIE -> {
                 val i = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
                 if (id == SELFIE) {
-                    // Understood by many camera apps, including the stock one on Galaxy phones.
+                    // Understood by many camera apps, including the stock one on many phones.
                     i.putExtra("android.intent.extras.CAMERA_FACING", 1)
                     i.putExtra("android.intent.extras.LENS_FACING_FRONT", 1)
                     i.putExtra("android.intent.extra.USE_FRONT_CAMERA", true)

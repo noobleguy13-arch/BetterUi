@@ -2,7 +2,7 @@
  * Copyright 2026, BetterUi contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * See-through liquid glass body shared by the island, the pill and the flashlight card. The
+ * See-through fluid glass body shared by the island, the pill and the flashlight card. The
  * refraction (inward lens bend with chromatic dispersion and saturation) is GlassLayer's
  * (LiquidGlassShader.kt by DrDisagree / Mahmud0808, GPL-3.0). GlassLayer refracts a live root
  * screen capture; BetterUi refracts frames of Android's own screen capture, taken with consent.

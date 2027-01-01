@@ -2,8 +2,8 @@
 <!-- English, the base language. To add another, see docs/translating.md. -->
 <resources>
     <string name="app_name" translatable="false">BetterUI Core</string>
-    <string name="accessibility_description">Draws the BetterUI Core island next to the camera cutout. It takes pictures of the screen only for its unlock and app animations; they stay in memory and are never saved or sent.</string>
-    <string name="super_wallpaper_label">BetterUI Core Super wallpaper</string>
+    <string name="accessibility_description">Draws the BetterUI Core island next to the camera, and its animations, over other apps. It sees which app is in front to time them, and takes pictures of the screen only for its unlock and app animations; they stay in memory and are never saved or sent. It also does the quick actions you pick. It doesn\'t read the text on your screen or what you type.</string>
+    <string name="super_wallpaper_label">BetterUI video wallpaper</string>
     <string name="open_camera">Open camera</string>
     <string name="open_selfie_camera">Open selfie camera</string>
     <string name="torch_on_off">Torch on/off</string>
@@ -25,7 +25,7 @@
     <string name="amber">Amber</string>
     <string name="rose">Rose</string>
     <string name="graphite">Graphite</string>
-    <string name="liquid_glass">Liquid glass</string>
+    <string name="liquid_glass">Fluid glass</string>
     <string name="blob">Blob</string>
     <string name="cat">Cat</string>
     <string name="ghost">Ghost</string>
@@ -49,7 +49,6 @@
     <string name="companion_a_little_blob_cat_ghost">A little blob, cat, ghost or picture of yours, anywhere on your screen. It hops while charging and naps when the battery is low.</string>
     <string name="standby_a_dim_clock_with_a">A dim clock with a calendar or your own widget, that comes up by itself when you tilt the phone on its side, and covers the normal clock. It can also follow the charger. Choose the fonts, sizes, colours and text, and drag the parts where you want them. Pixel shift protects the screen.</string>
     <string name="the_player_takes_the_colours_of">The player takes the colours of the album cover. Turn it off in Look.</string>
-    <string name="join_telegram_suletechs_telegram_and_tiktok">SuleTech\'s Telegram and TikTok are at the bottom of the main page.</string>
     <string name="new_motion_for_the_island_it">New motion for the island: it follows the speed of your flick, and turns around smoothly if you change your mind.</string>
     <string name="opening_the_pill_melts_the_small">Opening the pill melts the small row into the card instead of cutting to it.</string>
     <string name="the_cover_and_the_meter_fly">The cover and the meter fly from the pill into the player, songs slide the way you skip, and buttons react.</string>
@@ -58,8 +57,8 @@
     <string name="a_cleaner_app_clearer_cards_and">A cleaner app: clearer cards and grouping, and two new backgrounds: Smoke, the new default, and Silk in your accent colour.</string>
     <string name="the_torch_now_fades_out_as">The torch now fades out as well as in.</string>
     <string name="the_battery_icon_picture_shows_up">The battery icon picture shows up now. It was invisible before.</string>
-    <string name="standby_starts_when_you_tilt_the">Standby starts when you tilt the phone on Always On Display, and its clock no longer freezes.</string>
-    <string name="the_liquid_glass_player_switch_works">The Liquid glass player switch works right away, and turning it off also ends the screen capture.</string>
+    <string name="standby_starts_when_you_tilt_the">Standby starts when you tilt the phone on the always-on display, and its clock no longer freezes.</string>
+    <string name="the_liquid_glass_player_switch_works">The Fluid glass player switch works right away, and turning it off also ends the screen capture.</string>
     <string name="changes_to_the_companion_and_to">Changes to the companion and to the Wi-Fi, data and other pictures show right away, not only after you move them.</string>
     <string name="the_long_vibration_of_a_shake">The long vibration of a shake is no longer cut off when the torch or an app comes on.</string>
     <string name="pressing_volume_down_three_times_no">Pressing volume down three times no longer turns Fullscreen AOD off. Use Stop in its notification or on its page.</string>
@@ -109,7 +108,7 @@
     <string name="status_icons">Status icons</string>
     <string name="companion">Companion</string>
     <string name="camera_punch">Camera punch</string>
-    <string name="super_wallpaper">Super wallpaper</string>
+    <string name="super_wallpaper">Video wallpaper</string>
     <string name="your_video_lock_to_home">Your video, lock to home</string>
     <string name="standby">Standby</string>
     <string name="unlock_animation">Unlock animation</string>
@@ -128,7 +127,6 @@
     <string name="fixed">Fixed</string>
     <string name="continue_label">Continue</string>
     <string name="follow_suletech">Follow SuleTech</string>
-    <string name="join_telegram">Join Telegram</string>
     <string name="fingerprint_vortex">Fingerprint vortex</string>
     <string name="fade_from_dark">Fade from dark</string>
     <string name="iris_from_the_fingerprint">Iris from the fingerprint</string>
@@ -185,8 +183,8 @@
     <string name="what_betterui_core_does">What BetterUI Core does</string>
     <string name="your_camera_hole_comes_alive_music">Your camera hole comes alive: music grows extra punches and a spinning record.</string>
     <string name="calls_timers_charging_and_screen_recording">Calls, timers, charging and screen recording show up around the camera.</string>
-    <string name="super_wallpaper_and_fullscreen_aod">Super wallpaper and Fullscreen AOD</string>
-    <string name="your_own_live_wallpaper_and_your">Your own live wallpaper, and your picture on Always On Display.</string>
+    <string name="super_wallpaper_and_fullscreen_aod">Video wallpaper and Fullscreen AOD</string>
+    <string name="your_own_live_wallpaper_and_your">Your own live wallpaper, and your picture on the always-on display.</string>
     <string name="no_root">No root</string>
     <string name="everything_works_with_normal_android_permissions">Everything works with normal Android permissions. Open source and never sold.</string>
     <string name="how_to_give_permissions">How to give permissions</string>
@@ -212,11 +210,10 @@
     <string name="when_something_runs_the_right_punch">When something runs, the right punch shows it. For the torch, use BetterUI\'s own button in the control panel: Torch (fade).</string>
     <string name="make_it_yours">Make it yours</string>
     <string name="look_motion_live_events_and_quick">Look, Motion, Live events and Quick actions are under Island. The big switch at the top turns everything off and back on.</string>
-    <string name="style_colour_and_liquid_glass_for">Style, colour and liquid glass for this app</string>
+    <string name="style_colour_and_liquid_glass_for">Style, colour and fluid glass for this app</string>
     <string name="who_made_this">Who made this</string>
-    <string name="the_whole_app_animations_and_system">The whole app, animations and system integrations, with the help of Claude. TikTok @s23plus_hype2323</string>
-    <string name="the_liquid_glass_framework_and_beta">The liquid glass framework, and beta tester. TikTok @s23_hype55</string>
-    <string name="built_on_lawnchair_and_aosp_launcher3">Built on Lawnchair and AOSP Launcher3. Open source under GPL-3.0.</string>
+    <string name="the_whole_app_animations_and_system">The whole app, animations and system integrations. TikTok @s23plus_hype2323</string>
+    <string name="the_liquid_glass_framework_and_beta">The fluid glass framework, and beta tester. TikTok @s23_hype55</string>
     <string name="lets_go">Let\'s go</string>
     <string name="background">Background</string>
     <string name="smoke">Smoke</string>
@@ -239,7 +236,7 @@
     <string name="app_icon">App icon</string>
     <string name="match_icon_to_colour">Match icon to colour</string>
     <string name="your_home_screen_icon_takes_the">Your home screen icon takes the colour you pick</string>
-    <string name="changing_the_icon_can_take_a">Changing the icon can take a few seconds. Some launchers, One UI Home among them, remove the home screen shortcut when the icon changes; add it again from the app drawer.</string>
+    <string name="changing_the_icon_can_take_a">Changing the icon can take a few seconds. Some home screens remove the shortcut when the icon changes; add it again from the app drawer.</string>
     <string name="change_picture">Change picture</string>
     <string name="brightness">Brightness</string>
     <string name="auto_from_the_light_sensor">Auto, from the light sensor</string>
@@ -269,7 +266,7 @@
     <string name="log_copied_paste_it_into_your">Log copied. Paste it into your bug report.</string>
     <string name="clear_log">Clear log</string>
     <string name="log_cleared">Log cleared</string>
-    <string name="if_the_picture_ever_stays_on">If the picture ever stays on top of your screen, tap Stop in its notification or Stop now on this page. The picture never takes your touches, and it goes away as soon as the screen turns on. Want motion? Use a super wallpaper: AOD shows its frame and the lock screen plays on from there. A still picture on AOD can burn into an OLED screen over time, so it moves by a few pixels every minute.</string>
+    <string name="if_the_picture_ever_stays_on">If the picture ever stays on top of your screen, tap Stop in its notification or Stop now on this page. The picture never takes your touches, and it goes away as soon as the screen turns on. Want motion? Use a video wallpaper: AOD shows its frame and the lock screen plays on from there. A still picture on AOD can burn into an OLED screen over time, so it moves by a few pixels every minute.</string>
     <string name="your_picture_over_one_icon">Your picture over one icon</string>
     <string name="your_picture_over">Your picture over %1$s</string>
     <string name="add_a_picture">Add a picture</string>
@@ -333,11 +330,11 @@
     <string name="bottom">Bottom</string>
     <string name="moves">Moves</string>
     <string name="blinks_looks_around_and_hops_now">Blinks, looks around and hops now and then. Off keeps it still</string>
-    <string name="touches_go_straight_through_your_companion">Touches go straight through your companion, so it never blocks a button. It hides in landscape, on Always On Display and in standby, but stays in upright full-screen apps.</string>
+    <string name="touches_go_straight_through_your_companion">Touches go straight through your companion, so it never blocks a button. It hides in landscape, on the always-on display and in standby, but stays in upright full-screen apps.</string>
     <string name="when_tilted_on_its_side">When tilted on its side</string>
     <string name="when_tilted_and_charging">When tilted and charging</string>
     <string name="whenever_it_charges">Whenever it charges</string>
-    <string name="a_dim_clock_takes_over_from">A dim clock takes over from Always On Display and covers the normal clock. Tap it to close</string>
+    <string name="a_dim_clock_takes_over_from">A dim clock takes over from the always-on display and covers the normal clock. Tap it to close</string>
     <string name="show_it">Show it</string>
     <string name="on_battery_turn_off_after">On battery, turn off after</string>
     <string name="drag_the_parts_to_move_them">Drag the parts to move them</string>
@@ -388,7 +385,7 @@
     <string name="set_as_wallpaper">Set as wallpaper</string>
     <string name="installed_live_wallpapers_and_ports">Installed live wallpapers and ports</string>
     <string name="none_found">None found</string>
-    <string name="install_a_super_wallpaper_port_and">Install a super wallpaper port and it shows up here</string>
+    <string name="install_a_super_wallpaper_port_and">Install a video wallpaper port and it shows up here</string>
     <string name="aod_set_from_this_wallpaper">AOD set from this wallpaper</string>
     <string name="this_port_has_no_aod_picture">This port has no AOD picture of its own; choose one under Fullscreen AOD</string>
     <string name="aod_shows_one_frame_of_the">AOD shows one frame of the video (the AOD frame slider picks it). Turn the screen on and the lock screen carries on from that frame to the unlock point. Unlock and it plays on into the home screen, so AOD, lock and home are one motion. The unlock effect plays on top of the system\'s own unlock animation. When you set it, choose Home and lock screens. The video stays on your phone; nothing is uploaded. Ports are their own apps: BetterUi lists and applies them, it doesn\'t ship any.</string>
@@ -402,7 +399,7 @@
     <string name="on_the_side_punch_the_record">On the side punch, the record and the pill</string>
     <string name="record_size">Record size</string>
     <string name="open_island_design">Open island design</string>
-    <string name="liquid_glass_player">Liquid glass player</string>
+    <string name="liquid_glass_player">Fluid glass player</string>
     <string name="the_open_island_shows_the_screen">The open island shows the screen behind it, frosted and bent at the edges</string>
     <string name="glass_on">Glass on</string>
     <string name="the_open_island">The open island</string>
@@ -413,7 +410,7 @@
     <string name="n120_fps_needs_the_screen_at">120 fps (needs the screen at 120 Hz)</string>
     <string name="glass_style">Glass style</string>
     <string name="blur_refraction_reflection_rim_and_shadow">Blur, refraction, reflection, rim and shadow</string>
-    <string name="liquid_glass_needs_androids_screen_capture">Liquid glass needs Android\'s screen capture to see what\'s behind the island, so turning it on opens Android\'s prompt. Android asks each time it starts, shows its recording icon, and stops it when the phone locks; until it runs, the open island is solid black. Nothing is saved or sent. The punches and the small pill always stay pure black, so they read as part of the camera.</string>
+    <string name="liquid_glass_needs_androids_screen_capture">Fluid glass needs Android\'s screen capture to see what\'s behind the island, so turning it on opens Android\'s prompt. Android asks each time it starts, shows its recording icon, and stops it when the phone locks; until it runs, the open island is solid black. Nothing is saved or sent. The punches and the small pill always stay pure black, so they read as part of the camera.</string>
     <string name="speed">Speed</string>
     <string name="fast">Fast</string>
     <string name="bounciness">Bounciness</string>
@@ -458,7 +455,7 @@
     <string name="volume">Volume</string>
     <string name="a_level_bar_while_media_plays">A level bar while media plays and you change the volume</string>
     <string name="live_updates_and_progress">Live updates and progress</string>
-    <string name="downloads_uploads_and_other_progress_from">Downloads, uploads and other progress from apps like Play Store or Telegram</string>
+    <string name="downloads_uploads_and_other_progress_from">Downloads, uploads and other progress that apps show</string>
     <string name="system_events">System events</string>
     <string name="unlock_battery_wi_fi_bluetooth_sound">Unlock, battery, Wi-Fi, Bluetooth, sound, display, USB and more</string>
     <string name="keep_notifications_open_for">Keep notifications open for</string>
@@ -553,7 +550,7 @@
     <string name="apps_not_from_the_play_store">Apps not from the Play Store: first try turning on Accessibility (it says Restricted, tap OK). Then App info, ⋮, Allow restricted settings appears</string>
     <string name="music_notifications_calls_and_timers">%1$s · music, notifications, calls and timers</string>
     <string name="accessibility">Accessibility</string>
-    <string name="lets_the_island_draw_over_the">%1$s · lets the island draw over the status bar. It doesn\'t read your screen.</string>
+    <string name="lets_the_island_draw_over_the">%1$s · draws the island over the status bar, times its animations and does your quick actions. It doesn\'t read your text.</string>
     <string name="allowed">Allowed</string>
     <string name="not_allowed">Not allowed</string>
     <string name="turn_on_accessibility_to_start">Turn on Accessibility to start</string>
@@ -562,25 +559,25 @@
     <string name="same_as_the_phone">Same as the phone</string>
     <string name="language">Language</string>
     <string name="choose_an_app">Choose an app</string>
-    <string name="show_on_always_on_display">Show on Always On Display</string>
+    <string name="show_on_always_on_display">Show on the always-on display</string>
     <string name="only_while_the_screen_is_in">Only while the screen is in AOD, never while you use the phone</string>
-    <string name="stop_liquid_glass">Stop liquid glass</string>
-    <string name="start_liquid_glass">Start liquid glass</string>
+    <string name="stop_liquid_glass">Stop fluid glass</string>
+    <string name="start_liquid_glass">Start fluid glass</string>
     <string name="developers">Developers</string>
-    <string name="the_whole_app_animations_and_system_2">The whole app, animations and system integrations, with the help of Claude · TikTok @s23plus_hype2323</string>
-    <string name="the_liquid_glass_framework_and_beta_2">The liquid glass framework, and beta tester · TikTok @s23_hype55</string>
+    <string name="the_whole_app_animations_and_system_2">The whole app, animations and system integrations · TikTok @s23plus_hype2323</string>
+    <string name="the_liquid_glass_framework_and_beta_2">The fluid glass framework, and beta tester · TikTok @s23_hype55</string>
     <string name="built_on">Built on</string>
     <string name="lawnchair_and_aosp_launcher3">Lawnchair and AOSP Launcher3</string>
     <string name="the_launcher_engine_apache_2_0">The launcher engine (Apache-2.0 / GPL-3.0)</string>
     <string name="glasslayer_by_drdisagree_mahmud0808">GlassLayer by DrDisagree (Mahmud0808)</string>
-    <string name="liquid_glass_shader_the_framework_adapts">Liquid glass shader the framework adapts (GPL-3.0)</string>
+    <string name="liquid_glass_shader_the_framework_adapts">Fluid glass shader the framework adapts (GPL-3.0)</string>
     <string name="androidliquidglass_by_kyant">AndroidLiquidGlass by Kyant</string>
-    <string name="liquid_glass_groundwork_apache_2_0">Liquid glass groundwork (Apache-2.0)</string>
+    <string name="liquid_glass_groundwork_apache_2_0">Fluid glass groundwork (Apache-2.0)</string>
     <string name="open_source_under_gpl_3_0">%1$s · Open source under GPL-3.0 · No root · Never sold. Everything you see is drawn by the app; no artwork from any phone maker is included.</string>
     <string name="screen_burn_in">Screen burn-in</string>
     <string name="aod_keeps_your_picture_on_the">AOD keeps your picture on the screen for hours. On an OLED panel a bright still image can leave a permanent ghost. Use Low or Medium brightness, keep Pixel shift on, and set a timeout if you leave the phone face up overnight.</string>
     <string name="beta_feature">Beta feature</string>
-    <string name="the_picture_is_drawn_over_always">The picture is drawn over Always On Display by an accessibility window. If it ever stays on top of your screen, tap Stop in its notification. It never takes your touches.</string>
+    <string name="the_picture_is_drawn_over_always">The picture is drawn over the always-on display by an accessibility window. If it ever stays on top of your screen, tap Stop in its notification. It never takes your touches.</string>
     <string name="of">"%1$s of %2$s  ·  %3$s"</string>
     <string name="i_understand">I understand (%1$s)</string>
     <string name="turn_on_fullscreen_aod">Turn on Fullscreen AOD</string>
@@ -780,15 +777,15 @@
 
     <!-- in_…: what is on a page, shown in small text under its title. Keep them in step with it. -->
     <string name="in_pill">Always show, length, height, position</string>
-    <string name="in_look">Island colour, accent colour, album art, record size, liquid glass</string>
+    <string name="in_look">Island colour, accent colour, album art, record size, fluid glass</string>
     <string name="in_motion">Speed, bounciness, when the record closes</string>
-    <string name="in_camera_punch">Camera in a corner, three cameras, lens look, bigger punch, lining it up</string>
+    <string name="in_camera_punch">Camera shape, camera in a corner, three cameras, lens look, bigger punch, lining it up</string>
     <string name="in_live_events">Music, volume, notifications, calls, timers, navigation, progress, charging, system events</string>
     <string name="in_apps_into_the_island">On or off, which apps</string>
     <string name="in_dots">What gets a dot, size, personality, stretch, gap</string>
     <string name="in_quick_actions">Tap, double tap, long press, swipe down</string>
     <string name="in_super_wallpaper">Your own video, AOD frame, unlock point, installed live wallpapers</string>
-    <string name="in_parallax">Your picture in depth, foreground and background, strength, direction, 4D motion</string>
+    <string name="in_parallax">Your picture in depth, foreground and background, strength, shadows, blur, 4D motion</string>
     <string name="in_unlock">Effect, duration, easing, and the look of the vortex</string>
     <string name="in_charge">Style, colour, battery level, your own video</string>
     <string name="in_aod">Your picture, brightness, size, fade, burn-in care, emergency stop</string>
@@ -797,8 +794,8 @@
     <string name="in_companion">Who it is, colour, position, size, moves</string>
     <string name="in_torch">BetterUI\'s own torch button, torch card, fade in and out</string>
     <string name="in_shake">Chop twice, flick twice, what each does, sensitivity, vibration</string>
-    <string name="in_customize">Style, colour, background, liquid glass, app icon</string>
-    <string name="in_permissions">Restricted settings, notification access, accessibility</string>
+    <string name="in_customize">Style, colour, wallpaper colours, background, fluid glass, app icon</string>
+    <string name="in_permissions">Accessibility, notification access, privacy policy</string>
     <string name="in_whats_new">New, better and fixed in this version</string>
     <string name="in_diagnostic_log">Copy it for a bug report, or clear it</string>
 
@@ -1024,4 +1021,102 @@
     <string name="notch_size_tip">Changes show on the real notch right away. It grows a little when something is on. If your screen has a camera at the top, the notch always stays tall enough to cover it.</string>
     <string name="t_notch">A notch, for tablets</string>
     <string name="cl_notch">The island as a notch at the top edge of the screen, recommended for tablets. The animations are the island\'s: it grows for music, calls and notifications, opens into the player, and sheds dots. Pick it under Style, then set its width, height and corners under Notch size. On tablets it also stays when the screen is sideways. Your style stays as it is until you pick it.</string>
+
+    <!-- Camera shape (U-shaped cutouts) -->
+    <string name="camera_shape">Camera shape</string>
+    <string name="shape_round">Round hole</string>
+    <string name="shape_u">U-shaped, hanging from the edge</string>
+    <string name="shape_found_u">Yours was found to be U-shaped</string>
+    <string name="shape_found_round">Yours was found to be a round hole</string>
+    <string name="shape_about">A U-shaped cutout stays joined to the top edge: the punches bud from its round end, and the pill grows out of the edge. If Find it picks the wrong one, set it here.</string>
+    <!-- Colour from the wallpaper -->
+    <string name="auto_colour">Match my wallpaper</string>
+    <string name="auto_colour_about">The app takes its colour from your wallpaper, and changes with it</string>
+    <string name="auto_colour_icon">With Match my wallpaper on, the icon uses your phone\'s own colour palette (Android 12 and up). It also has a one-colour version for themed icons.</string>
+    <string name="auto_accent">Match my wallpaper</string>
+    <string name="auto_accent_about">Meters and progress in the island take your wallpaper\'s colour when there is no album art</string>
+    <string name="from_wallpaper">From wallpaper</string>
+    <!-- Parallax -->
+    <string name="parallax_shadow">Shadows</string>
+    <string name="parallax_blur">Background blur</string>
+    <string name="parallax_none">None</string>
+    <string name="parallax_strong">Strong</string>
+    <string name="parallax_pages">Move when I swipe pages</string>
+    <string name="parallax_pages_about">Swiping between home screen pages pushes the picture along too. Some home screens don\'t report it</string>
+    <!-- Before the accessibility and notification settings -->
+    <string name="acc_allow">Allow accessibility</string>
+    <string name="acc_consent">BetterUI Core uses Android\'s Accessibility service to:\n\n• draw the island and its animations over other apps, the status bar and the lock screen\n• see which app is in front, so the unlock and app animations start at the right time\n• take a picture of the screen for those animations. It stays in memory for a moment and is never saved\n• do the quick action you picked, such as a screenshot, locking the phone or going back\n\nIt doesn\'t read the text on your screen or what you type. Nothing is shared: this app has no internet permission.\n\nOn the next screen, open Installed apps (or Downloaded apps) and turn on BetterUI Core.</string>
+    <string name="notif_allow">Allow notification access</string>
+    <string name="notif_consent">BetterUI Core uses notification access to show your music, calls, timers, navigation, downloads and messages in the island, and to press their buttons when you tap them there.\n\nThey are shown while they are active. The app doesn\'t keep or share what is in them: it has no internet permission.\n\nOn the next screen, find BetterUI Core and turn it on.</string>
+    <string name="agree_continue">Agree and continue</string>
+    <string name="not_now">Not now</string>
+    <string name="two_steps">Two steps, about a minute</string>
+    <!-- Open-source licences and privacy -->
+    <string name="licences">Open-source licences</string>
+    <string name="in_licences">The free software this app is built with</string>
+    <string name="licences_about">These projects let anyone use their work if their name and licence stay with it, so this page does.</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="in_privacy">What the app can access, and why</string>
+    <!-- What\'s new, build 44 -->
+    <string name="t_u_shape">U-shaped cameras</string>
+    <string name="cl_u_shape">Phones whose camera hangs from the top edge in a U are supported. The punches bud from its round end, the record drops out of it, and the pill grows out of the edge. It is found by itself; you can also set it under Camera punch, Camera shape.</string>
+    <string name="t_auto_colour">Colours from your wallpaper</string>
+    <string name="cl_auto_colour">Turn on Match my wallpaper and the app changes colour with your wallpaper, and so can the icon. The island\'s accent colour has the same switch under Look.</string>
+    <string name="t_deeper">A deeper parallax</string>
+    <string name="cl_deeper">The parallax wallpaper has a new engine: smoother edges and slopes, soft shadows that slide as you tilt, a little blur far away, and a calmer motion. It follows your home screen pages, and 4D motion now moves the camera in and out. Pick your picture again for the finer depth.</string>
+    <string name="t_icon">A new icon</string>
+    <string name="cl_icon">The island with a drop breaking off it, in every colour of the app. It also has a one-colour version for themed icons.</string>
+    <string name="t_privacy">Privacy, in plain words</string>
+    <string name="cl_privacy">A page lists every permission the app has and what it does with it. The app also tells you before it sends you to the accessibility or notification settings, and you can say no.</string>
+    <string name="t_names">Plainer names</string>
+    <string name="cl_names">Some things are called something else now: Fluid glass, Video wallpaper, and the Classic and Tonal styles. They work as before, and your settings stay.</string>
+    <!-- The privacy policy. PRIVACY.md is made from these; keep the two in step. -->
+    <string name="pp_date">Last updated: 1 January 2027</string>
+    <string name="pp_intro">BetterUI Core (app.betterui.island) is made by SuleTech. This policy says what the app can access on your phone, why, and what happens to it.</string>
+    <string name="pp_short_t">In short</string>
+    <string name="pp_short">The app has no internet permission, so it can\'t send anything from your phone by itself. It has no ads, no analytics, no accounts and no trackers. What it works with stays on your phone, and is not collected, sold or shared with anyone.</string>
+    <string name="pp_accessibility_t">Accessibility service (BetterUI Core)</string>
+    <string name="pp_accessibility">You turn this on yourself in Android\'s settings, after the app has told you what it is for. It is used to:\n• draw the island, the fullscreen AOD picture, status icon pictures, the companion and the unlock, charging and app animations over other apps\n• learn when a window opens and which app it belongs to, so animations start at the right time and hide where they should\n• take a picture of the screen for the unlock and app animations. It is kept in memory only while the animation needs it, and is never saved or sent\n• do the action you chose for a tap, swipe or shake: a screenshot, locking the phone, opening notifications or quick settings, back, home, or ending a call\nThe app has not asked Android for the content of windows, so it can\'t read the text on your screen, what you type or your passwords through this service. BetterUI Core is not an accessibility tool made for people with disabilities.</string>
+    <string name="pp_trackpad_t">Accessibility service (BetterUI Trackpad)</string>
+    <string name="pp_trackpad">A separate service that you only need for the one-handed trackpad. It taps, holds, drags and scrolls where you point, goes back when you swipe from its edge, and shows the pad over other apps. It acts only when you use it, gets no events from other apps and can\'t read your screen.</string>
+    <string name="pp_notifications_t">Notification access</string>
+    <string name="pp_notifications">You turn this on yourself in Android\'s settings. The app reads active notifications and media sessions to show music, calls, timers, navigation, downloads and messages in the island: the app\'s name and icon, the title and text, the picture, the progress and the buttons. Tapping a button in the island presses the one in the notification. This is held in memory while it is shown. It is not stored as a history and never leaves the phone.</string>
+    <string name="pp_wifi_t">Wi-Fi state (ACCESS_WIFI_STATE)</string>
+    <string name="pp_wifi">Used to notice when your phone\'s hotspot is turned on or off, so the island can show it. The app doesn\'t scan for networks, doesn\'t turn Wi-Fi on or off, and doesn\'t read network names, passwords or your location from Wi-Fi.</string>
+    <string name="pp_network_t">Network state (ACCESS_NETWORK_STATE)</string>
+    <string name="pp_network">Used to see whether Wi-Fi, mobile data or a VPN is connected, so the island and the status icon pictures can show it. It doesn\'t tell the app what you do online, and it doesn\'t give the app access to the internet.</string>
+    <string name="pp_audio_t">Audio settings (MODIFY_AUDIO_SETTINGS)</string>
+    <string name="pp_audio">Used for the mute and volume controls. The app has no microphone permission and can\'t record sound.</string>
+    <string name="pp_vibrate_t">Vibration (VIBRATE)</string>
+    <string name="pp_vibrate">Used for touch feedback, shake actions and Music vibration.</string>
+    <string name="pp_wake_t">Keeping awake (WAKE_LOCK)</string>
+    <string name="pp_wake">Used for short moments so that fullscreen AOD, standby and shake actions work while the screen is off.</string>
+    <string name="pp_capture_t">Screen capture (FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PROJECTION)</string>
+    <string name="pp_capture">Only for see-through fluid glass in the open island, and only if you turn it on. Android asks for your permission each time it starts and shows its own sign while it runs. The app uses the picture of the screen behind the island to draw the glass, in memory. It is never saved or sent. You can stop it at any time from the notification or in the app.</string>
+    <string name="pp_post_t">Showing notifications (POST_NOTIFICATIONS)</string>
+    <string name="pp_post">Used for the app\'s own notifications, such as the one with the Stop button while the fullscreen AOD picture or the glass is running.</string>
+    <string name="pp_apps_t">Which apps you have</string>
+    <string name="pp_apps">The app can see the apps that have an icon in your app drawer, your home screen app, live wallpapers and apps with device controls. It uses this to show their names and icons, to let you pick an app for a quick action, and to open it. The list isn\'t sent anywhere. Only the apps you pick, and those that have been in the island, are remembered on your phone.</string>
+    <string name="pp_sensors_t">Sensors and phone state</string>
+    <string name="pp_sensors">These need no permission. The motion sensors are used for the parallax wallpaper, shake actions and standby; the proximity and light sensors to notice a pocket and to set the brightness of the AOD picture. The app also reads the state of things it shows, such as the battery, signal strength, ringer, Bluetooth, hotspot, location switch (on or off, never where you are), the name of connected headphones or USB devices, and the time of your next alarm. The torch is switched without the camera permission, so the app can\'t take photos. None of this is stored as a history or sent.</string>
+    <string name="pp_files_t">Pictures, videos and songs you pick</string>
+    <string name="pp_files">The app only gets the files you choose in Android\'s picker. It keeps its own copy in its private storage, for your wallpaper, AOD picture, status icons, companion, background or charging animation. The depth of a parallax picture is worked out on the phone.</string>
+    <string name="pp_log_t">Diagnostic log</string>
+    <string name="pp_log">To help with bugs, the app keeps the last 400 lines about what its own features did, with times and sometimes the names of apps and buttons involved. The log stays on the phone. You can read, copy or clear it under Help and about. It reaches us only if you paste it into a bug report yourself.</string>
+    <string name="pp_links_t">Links</string>
+    <string name="pp_links">Some buttons open a website, such as GitHub or TikTok, in your browser. Those sites have privacy policies of their own. A bug report on GitHub is public, so leave out anything private.</string>
+    <string name="pp_keep_t">Keeping, protecting and deleting data</string>
+    <string name="pp_keep">Settings and the files you picked are in the app\'s private storage, which Android protects from other apps, and are left out of cloud backups. They stay until you change them, clear the app\'s storage or uninstall it; then they are gone. As we never receive your data, there is nothing for us to delete. You can take back any permission in Android\'s settings at any time.</string>
+    <string name="pp_children_t">Children</string>
+    <string name="pp_children">The app is not directed at children, and it doesn\'t collect data from anyone, including children.</string>
+    <string name="pp_changes_t">Changes</string>
+    <string name="pp_changes">If the app starts to use something new, such as ads or the internet, this policy and the page in the app will say so before that version comes out.</string>
+    <string name="pp_contact_t">Contact</string>
+    <string name="pp_contact">Questions about privacy: open an issue at github.com/noobleguy13-arch/BetterUi/issues. Issues are public; say there if you would like to talk in private.</string>
+    <string name="style_classic">Classic</string>
+    <string name="style_tonal">Tonal</string>
+    <string name="material_symbols">Material Symbols</string>
+    <string name="material_symbols_about">Icons (Apache-2.0)</string>
+    <string name="litert">LiteRT</string>
+    <string name="litert_about">Runs the depth models on the phone (Apache-2.0)</string>
 </resources>

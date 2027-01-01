@@ -48,7 +48,7 @@ object PictureDepth {
         val w = WIDTH
         val h = height(picture)
         val small = pixels(picture, w, h)
-        val m = split(small, scale(infer(context, pixels(picture, IN, IN)), IN, IN, w, h), w, h, marks)
+        val m = split(small, scale(estimate(context, pixels(picture, IN, IN)), IN, IN, w, h), w, h, marks)
         return repaint(m, pixels(picture, w * FINER, h * FINER))
     }
 
@@ -81,8 +81,60 @@ object PictureDepth {
         val start = Bitmap.createScaledBitmap(m.backBitmap(), w, h, true)
         val back = IntArray(w * h).also { start.getPixels(it, 0, w, 0, 0, w, h) }
         val painted = PictureFill.paint(px, w, h, BooleanArray(w * h) { m.hole[at(it)] }, BooleanArray(w * h) { cover[at(it)] }, FloatArray(w * h) { behind[at(it)] }, back) ?: return m
-        return Maps(m.w, m.h, m.depth, m.backDepth, m.hole, painted, w)
+        return between(m, px, painted)
     }
+
+    /**
+     * Behind a tree can be a hill, and only behind that the sky. The back is one picture, so far it
+     * has the farthest of them; here the strip along each outline gets what is next behind it
+     * instead. Otherwise sky would show between the tree and the hill as they move apart.
+     */
+    private fun between(m: Maps, px: IntArray, painted: IntArray): Maps {
+        val w = m.w
+        val h = m.h
+        val n = w * h
+        val high = spread(m.depth, w, h, 2, true)
+        val low = spread(m.depth, w, h, 2, false)
+        val flat = BooleanArray(n) { high[it] - low[it] < 0.05f }
+        val rim = spread(m.depth, w, h, 3, true)
+        // Only something of some size is a layer; specks left along an outline aren't.
+        val wide = spread(m.depth, w, h, WIDE, true).let { a -> spread(m.depth, w, h, WIDE, false).let { b -> FloatArray(n) { if (a[it] - b[it] < 0.05f) 1f else 0f } } }
+        val layer = spread(wide, w, h, WIDE, true).let { a -> BooleanArray(n) { a[it] > 0f && flat[it] } }
+        // From every outline into what is in front: which point lies next to it, a layer farther back.
+        var from = IntArray(n) { -1 }
+        repeat((w * 0.1f).toInt()) {
+            val to = from.copyOf()
+            for (y in 0 until h) for (x in 0 until w) {
+                val i = y * w + x
+                if (from[i] >= 0 || !m.hole[i]) continue
+                val own = (if (flat[i]) m.depth[i] else rim[i]) - LAYER
+                fun look(j: Int) {
+                    val q = if (layer[j] && m.depth[j] < own) j else from[j]
+                    if (q >= 0 && m.depth[q] < own && (to[i] < 0 || m.depth[q] > m.depth[to[i]])) to[i] = q
+                }
+                if (x > 0) look(i - 1)
+                if (x < w - 1) look(i + 1)
+                if (y > 0) look(i - w)
+                if (y < h - 1) look(i + w)
+            }
+            from = to
+        }
+        val set = BooleanArray(n) { from[it] >= 0 && m.depth[from[it]] > m.backDepth[it] + LAYER }
+        if (set.none { it }) return Maps(w, h, m.depth, m.backDepth, m.hole, painted, w * FINER)
+        val z = FloatArray(n) { if (set[it]) m.depth[from[it]] else m.depth[it] }
+        val fw = w * FINER
+        val fh = h * FINER
+        fun at(i: Int) = i / fw / FINER * w + i % fw / FINER
+        val guess = IntArray(fw * fh) { i -> if (set[at(i)]) from[at(i)].let { q -> px[q / w * FINER * fw + q % w * FINER] } else px[i] }
+        val next = PictureFill.paint(px, fw, fh, BooleanArray(fw * fh) { set[at(it)] }, BooleanArray(fw * fh) { set[at(it)] || !flat[at(it)] }, FloatArray(fw * fh) { z[at(it)] }, guess) ?: guess
+        for (i in painted.indices) if (set[at(i)]) painted[i] = next[i]
+        return Maps(w, h, m.depth, FloatArray(n) { if (set[it]) z[it] else m.backDepth[it] }, m.hole, painted, fw)
+    }
+
+    /** Parts further apart than this count as one behind the other. */
+    private const val LAYER = 0.06f
+    /** Half of how wide a part has to be to count as a layer. */
+    private const val WIDE = 6
 
     /** How much finer the painted background is than the depth. */
     private const val FINER = 2
@@ -100,8 +152,22 @@ object PictureDepth {
         return IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }
     }
 
-    private fun infer(context: Context, px: IntArray): FloatArray {
+    /**
+     * The model looks twice, the second time in a mirror, and the two are averaged: its mistakes
+     * differ from one to the other, what is really there doesn't.
+     */
+    private fun estimate(context: Context, px: IntArray): FloatArray {
         val model = asset(context, MODEL)
+        return Interpreter(model, Interpreter.Options().setNumThreads(4)).use { net ->
+            val a = infer(net, px)
+            val b = infer(net, mirror(px))
+            FloatArray(a.size) { 0.5f * (a[it] + b[it / IN * IN + IN - 1 - it % IN]) }
+        }
+    }
+
+    private fun mirror(px: IntArray) = IntArray(px.size) { px[it / IN * IN + IN - 1 - it % IN] }
+
+    private fun infer(net: Interpreter, px: IntArray): FloatArray {
         val input = ByteBuffer.allocateDirect(IN * IN * 3 * 4).order(ByteOrder.nativeOrder())
         for (p in px) {
             input.putFloat(((p shr 16 and 255) / 255f - 0.485f) / 0.229f)
@@ -110,7 +176,7 @@ object PictureDepth {
         }
         input.rewind()
         val output = ByteBuffer.allocateDirect(IN * IN * 4).order(ByteOrder.nativeOrder())
-        Interpreter(model, Interpreter.Options().setNumThreads(4)).use { it.run(input, output) }
+        net.run(input, output)
         output.rewind()
         return FloatArray(IN * IN).also { output.asFloatBuffer().get(it) }
     }
@@ -123,20 +189,12 @@ object PictureDepth {
         val span = max(sorted[(n * 0.98f).toInt()] - lo, 1e-6f)
         var d = FloatArray(n) { ((raw[it] - lo) / span).coerceIn(0f, 1f) }
 
-        // The estimate is blurry: pull its edges onto the picture's own (a guided filter).
-        val g = FloatArray(n) { val p = px[it]; (0.30f * (p shr 16 and 255) + 0.59f * (p shr 8 and 255) + 0.11f * (p and 255)) / 255f }
-        val mg = box(g, w, h, 6)
-        val md = box(d, w, h, 6)
-        val gd = box(FloatArray(n) { g[it] * d[it] }, w, h, 6)
-        val gg = box(FloatArray(n) { g[it] * g[it] }, w, h, 6)
-        val a = FloatArray(n) { (gd[it] - mg[it] * md[it]) / (gg[it] - mg[it] * mg[it] + 1e-3f) }
-        val b = FloatArray(n) { md[it] - a[it] * mg[it] }
-        val ma = box(a, w, h, 6)
-        val mb = box(b, w, h, 6)
+        // The estimate is blurry: pull its edges onto the picture's own.
+        val guided = follow(px, d, w, h, 6)
         // Never beyond what was estimated around it, or bright and dark rims get a depth of their own.
         val least = spread(d, w, h, 6, false)
         val most = spread(d, w, h, 6, true)
-        d = FloatArray(n) { (ma[it] * g[it] + mb[it]).coerceIn(least[it], most[it]) }
+        d = FloatArray(n) { guided[it].coerceIn(least[it], most[it]) }
 
         // Slopes at an outline become steps: each point joins the side it is closer to.
         repeat(5) {
@@ -169,6 +227,53 @@ object PictureDepth {
             IntArray(n) { (0xFF shl 24) or (v(f[0][it]) shl 16) or (v(f[1][it]) shl 8) or v(f[2][it]) },
         )
     }
+
+    /**
+     * A guided filter (He, Sun and Tang) with the picture's three colours as the guide: around each
+     * point, [d] is redrawn as a mix of the colours there. Brightness alone, which did this before,
+     * can't tell a red thing from an equally bright blue sky.
+     */
+    private fun follow(px: IntArray, d: FloatArray, w: Int, h: Int, r: Int): FloatArray {
+        val n = w * h
+        val c = Array(3) { k -> FloatArray(n) { (px[it] shr (16 - 8 * k) and 255) / 255f } }
+        val mc = Array(3) { box(c[it], w, h, r) }
+        val md = box(d, w, h, r)
+        val cd = Array(3) { k -> box(FloatArray(n) { c[k][it] * d[it] }, w, h, r) }
+        // rr, rg, rb, gg, gb, bb
+        val cc = arrayOf(0 to 0, 0 to 1, 0 to 2, 1 to 1, 1 to 2, 2 to 2).map { (i, j) -> box(FloatArray(n) { c[i][it] * c[j][it] }, w, h, r) }
+        val a = Array(3) { FloatArray(n) }
+        val b = FloatArray(n)
+        for (i in 0 until n) {
+            val m0 = mc[0][i]; val m1 = mc[1][i]; val m2 = mc[2][i]
+            val rr = cc[0][i] - m0 * m0 + EVEN
+            val rg = cc[1][i] - m0 * m1
+            val rb = cc[2][i] - m0 * m2
+            val gg = cc[3][i] - m1 * m1 + EVEN
+            val gb = cc[4][i] - m1 * m2
+            val bb = cc[5][i] - m2 * m2 + EVEN
+            // The inverse of that 3 x 3 table, which is its own mirror image.
+            val i00 = gg * bb - gb * gb
+            val i01 = gb * rb - rg * bb
+            val i02 = rg * gb - gg * rb
+            val i11 = rr * bb - rb * rb
+            val i12 = rb * rg - rr * gb
+            val i22 = rr * gg - rg * rg
+            val det = rr * i00 + rg * i01 + rb * i02
+            val v0 = cd[0][i] - m0 * md[i]
+            val v1 = cd[1][i] - m1 * md[i]
+            val v2 = cd[2][i] - m2 * md[i]
+            a[0][i] = (i00 * v0 + i01 * v1 + i02 * v2) / det
+            a[1][i] = (i01 * v0 + i11 * v1 + i12 * v2) / det
+            a[2][i] = (i02 * v0 + i12 * v1 + i22 * v2) / det
+            b[i] = md[i] - a[0][i] * m0 - a[1][i] * m1 - a[2][i] * m2
+        }
+        val ma = Array(3) { box(a[it], w, h, r) }
+        val mb = box(b, w, h, r)
+        return FloatArray(n) { ma[0][it] * c[0][it] + ma[1][it] * c[1][it] + ma[2][it] * c[2][it] + mb[it] }
+    }
+
+    /** Colour differences smaller than about this, squared, are not followed. */
+    private const val EVEN = 1e-3f
 
     fun scale(s: FloatArray, sw: Int, sh: Int, w: Int, h: Int): FloatArray {
         val out = FloatArray(w * h)
