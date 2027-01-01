@@ -434,7 +434,7 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
     private fun target(s: Int) {
         val (tw, th) = when (s) {
             1, 3 -> fullW() to (if (notch) restH() else 34f)
-            2 -> min(width / dp - 24f, 340f) to 132f
+            2 -> min(width / dp - 24f, 340f) to 146f
             else -> restW() to restH()
         }
         w.target = tw
@@ -499,7 +499,7 @@ class IslandPreview(context: Context) : View(context), Choreographer.FrameCallba
         val ph = h.value * dp
         val color = prefs.getInt(Prefs.ISLAND_COLOR, Color.BLACK)
         val style = prefs.getString(Prefs.ISLAND_STYLE, Prefs.STYLE_PUNCH)
-        val open = ((h.value - restH()) / (132f - restH())).coerceIn(0f, 1f)
+        val open = ((h.value - restH()) / (146f - restH())).coerceIn(0f, 1f)
         val compact = ((w.value - restW()) / (fullW() - restW())).coerceIn(0f, 1f)
 
         if (style != Prefs.STYLE_PILL && !notch && compact < 0.02f) {
