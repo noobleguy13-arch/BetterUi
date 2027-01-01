@@ -19,8 +19,10 @@ enum class SettingsPart(private vararg val prefixes: String) {
     EVENTS("ev_"),
     /** Read by the island itself, which is refreshed on every change, or only when they are used. */
     NONE(
-        "island_", "glass_", "art_", "show_", "record_", "auto_close", "punch_", "big_", "calibrating", "always_", "lens_", "pill_",
+        "island_", "glass_", "art_", "show_", "record_", "auto_close", "punch_", "big_", "calibrating", "always_", "lens_", "pill_", "notch_",
         "action_", "flash_", "unlock_", "app_", "welcome_", "changelog_", "parallax_", "music_",
+        // The trackpad runs in a service of its own and listens for these itself.
+        "pad_",
     );
 
     companion object {

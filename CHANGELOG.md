@@ -2,6 +2,18 @@
 
 The app shows the newest update once after installing it, and the older ones under Earlier updates (`apps/island/.../Changelog.kt`). Keep the two in step. Each update lists only what it brought. Test builds 7 to 28 came between 1.1.0 and 1.2.0, and those from 31 on after it; the number is the build's `versionCode`.
 
+## Test build 44
+
+**New**
+- U-shaped cameras: Phones whose camera hangs from the top edge in a U are supported. The punches bud from its round end, the record drops out of it, and the pill grows out of the edge. It is found by itself; you can also set it under Camera punch, Camera shape.
+- Colours from your wallpaper: Turn on Match my wallpaper and the app changes colour with your wallpaper, and so can the icon. The island's accent colour has the same switch under Look.
+- Privacy, in plain words: A page lists every permission the app has and what it does with it. The app also tells you before it sends you to the accessibility or notification settings, and you can say no.
+
+**Better**
+- A deeper parallax: The parallax wallpaper has a new engine: smoother edges and slopes, soft shadows that slide as you tilt, a little blur far away, and a calmer motion. It follows your home screen pages, and 4D motion now moves the camera in and out. Pick your picture again for the finer depth.
+- A new icon: The island with a drop breaking off it, in every colour of the app. It also has a one-colour version for themed icons.
+- Plainer names: Some things are called something else now: Fluid glass, Video wallpaper, and the Classic and Tonal styles. They work as before, and your settings stay.
+
 ## Test build 43
 
 **New**
@@ -47,6 +59,16 @@ The app shows the newest update once after installing it, and the older ones und
 
 **New**
 - Music vibration: It follows a song's melody and plays it on the vibration motor, low enough for the motor to move at each note's speed, with the beat under it. Pick a song or try the test tune, in Music vibration. The page also shows what your phone's motor can do. No root.
+
+## Test build 31
+
+**New**
+- A notch, for tablets: The island as a notch at the top edge of the screen, recommended for tablets. The animations are the island's: it grows for music, calls and notifications, opens into the player, and sheds dots. Pick it under Style, then set its width, height and corners under Notch size. On tablets it also stays when the screen is sideways. Your style stays as it is until you pick it.
+
+## Test build 30 (trackpad)
+
+**New**
+- One-handed trackpad: Swipe in from the side of the screen twice and a small pad opens under your thumb, with a pointer that reaches the whole screen. Tap, hold, drag and scroll with it, and pull its corner to resize it. It starts small on phones and bigger on tablets. Off unless you turn it on; it has a permission of its own.
 
 ## 1.2.0 Beta
 
@@ -159,7 +181,6 @@ The app shows the newest update once after installing it, and the older ones und
 - Companion: A little blob, cat, ghost or picture of yours, anywhere on your screen. It hops while charging and naps when the battery is low.
 - Standby: A dim clock with a calendar or your own widget, that comes up by itself when you tilt the phone on its side, and covers the normal clock. It can also follow the charger. Choose the fonts, sizes, colours and text, and drag the parts where you want them. Pixel shift protects the screen.
 - Album art colours: The player takes the colours of the album cover. Turn it off in Look.
-- Join Telegram: SuleTech's Telegram and TikTok are at the bottom of the main page.
 
 **Better**
 - New island motion: New motion for the island: it follows the speed of your flick, and turns around smoothly if you change your mind.

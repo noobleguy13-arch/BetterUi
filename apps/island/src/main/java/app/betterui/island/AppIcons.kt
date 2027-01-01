@@ -28,6 +28,8 @@ object Icons {
     /** A pill with a dot beside it. */
     const val SPLIT = "M6,8h6a4,4 0,0 1,0 8H6a4,4 0,0 1,0 -8zM20,9.5a2.5,2.5 0,1 0,0 5a2.5,2.5 0,1 0,0 -5z"
     const val TOUCH = "M12,8a4,4 0,1 0,0 8a4,4 0,1 0,0 -8zM12,2a10,10 0,1 0,0 20a10,10 0,1 0,0 -20zM12,20a8,8 0,1 1,0 -16a8,8 0,1 1,0 16z"
+    /** A pad with a strip across its foot. */
+    const val TRACKPAD = "M5,4h14a2,2 0,0 1,2 2v8H3V6a2,2 0,0 1,2 -2zM3,16h8v4H5a2,2 0,0 1,-2 -2zM13,16h8v2a2,2 0,0 1,-2 2h-6z"
     const val PUNCHES = "M12,9a3,3 0,1 0,0 6a3,3 0,1 0,0 -6zM5,10a2,2 0,1 0,0 4a2,2 0,1 0,0 -4zM19,10a2,2 0,1 0,0 4a2,2 0,1 0,0 -4z"
     const val BRUSH = "M7,14c-1.66,0 -3,1.34 -3,3 0,1.31 -1.16,2 -2,2 0.92,1.22 2.49,2 4,2 2.21,0 4,-1.79 4,-4 0,-1.66 -1.34,-3 -3,-3zM20.71,4.63l-1.34,-1.34c-0.39,-0.39 -1.02,-0.39 -1.41,0L9,12.25 11.75,15l8.96,-8.96c0.39,-0.39 0.39,-1.02 0,-1.41z"
     /** A phone with a wave on each side. */
@@ -39,7 +41,7 @@ object Icons {
 
 /**
  * A settings-row icon: one glyph on a soft tile in the accent colour. The tile's shape follows the
- * app style (circle for Material and glass, rounded square for One UI and BetterUI).
+ * app style (circle for Material and glass, rounded square for Classic and BetterUI).
  */
 @SuppressLint("ViewConstructor")
 class IconTile(context: Context, private val glyph: String) : View(context) {
@@ -53,7 +55,7 @@ class IconTile(context: Context, private val glyph: String) : View(context) {
         paint.color = accent
         rect.set(0f, 0f, w, h)
         val r = when (AppTheme.style) {
-            AppTheme.STYLE_MATERIAL -> w / 2f
+            AppTheme.STYLE_TONAL -> w / 2f
             else -> w * 0.34f
         }
         canvas.drawRoundRect(rect, r, r, paint)

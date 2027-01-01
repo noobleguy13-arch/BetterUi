@@ -28,6 +28,12 @@ private const val GREY = 0xFF5B6272.toInt()
 
 internal fun FeatureShot.note(c: Canvas, shot: Shot) {
     when (shot) {
+        Shot.U_SHAPE -> uShape(c)
+        Shot.AUTO_COLOUR -> autoColour(c)
+        Shot.DEEPER -> deeper(c)
+        Shot.ICON -> icon(c)
+        Shot.PRIVACY -> privacy(c)
+        Shot.NAMES -> names(c)
         Shot.HEAVEN -> heaven(c)
         Shot.THUMBS -> thumbs(c)
         Shot.SMEARS -> smears(c)
@@ -1080,5 +1086,141 @@ private fun FeatureShot.musicVolume(c: Canvas) {
         box(c, 34f, y - 3f, 102f, y + 3f, 3f, ink(Color.WHITE, 0.2f))
         box(c, 34f, y - 3f, 34f + 68f * k, y + 3f, 3f, ink(if (row == 0) Color.WHITE else accent))
         glyph(c, if (row == 0) Glyphs.VOLUME else Glyphs.VIBRATE, 20f, y, 14f)
+    }
+}
+
+// ---- build 44 -----------------------------------------------------------------------------------
+
+/** A hole that hangs from the edge; two punches bud from it, then the record drops out. */
+private fun FeatureShot.uShape(c: Canvas) {
+    phone(c)
+    val out = stay(0.5f, 3.4f)
+    val drop = go(1.5f, 2f) - go(2.9f, 3.3f)
+    val p = ink(Color.BLACK)
+    CameraHole.neck(path, 0f, 31f, 9.5f, 15.5f)
+    onScreen(c) { c.drawPath(path, p) }
+    c.drawCircle(0f, 31f, 9.5f, p)
+    for (s in intArrayOf(-1, 1)) {
+        neck(c, 0f, 9.5f, s * 27f * out, 9f * out.coerceAtMost(1f), 26f, 31f)
+        if (out > 0.02f) c.drawCircle(s * 27f * out, 31f, 9f * out.coerceAtMost(1.1f), ink(Color.BLACK))
+    }
+    if (out > 0.7f) {
+        glyph(c, Glyphs.NOTE, -27f, 31f, 9f, accent, go(0.9f, 1.1f) * (1f - go(3.3f, 3.5f)))
+        bars(c, 21f, 31f, go(0.9f, 1.1f) * (1f - go(3.3f, 3.5f)))
+    }
+    if (drop > 0f) {
+        val y = mix(31f, 79f, drop)
+        c.drawCircle(0f, y, 9f + 19f * drop, ink(Color.BLACK))
+        c.drawCircle(0f, y, 12f * drop, ink(accent))
+        c.drawCircle(0f, y, 3f * drop, ink(Color.BLACK))
+    }
+}
+
+/** The wallpaper changes, and the app's rows and icon follow. */
+private fun FeatureShot.autoColour(c: Canvas) {
+    val looks = intArrayOf(0xFF3E7BF6.toInt(), 0xFFE0892B.toInt(), 0xFF14A394.toInt())
+    val at = clock / 4.2f * 3f
+    val i = at.toInt().coerceIn(0, 2)
+    val k = go(0.72f, 1f, at - i)
+    val now = AppTheme.mix(looks[i], looks[(i + 1) % 3], k)
+    box(c, -98f, 12f, -34f, 150f, 14f, ink(0xFF08090B.toInt()))
+    c.save()
+    clip.rewind()
+    clip.addRoundRect(-94f, 16f, -38f, 150f, 11f, 11f, Path.Direction.CW)
+    c.clipPath(clip)
+    c.drawRect(-94f, 16f, -38f, 150f, ink(AppTheme.mix(now, Color.BLACK, 0.45f)))
+    c.drawCircle(-54f, 40f, 13f, ink(AppTheme.lighten(now, 0.55f)))
+    hills(c, 78f, 0f, 9f, now)
+    hills(c, 98f, 40f, 8f, AppTheme.mix(now, Color.BLACK, 0.6f))
+    c.restore()
+    // The colour runs over.
+    for (n in 0..2) c.drawCircle(-20f + n * 9f, 59f, 2.2f, ink(now, 0.35f + 0.5f * (((clock * 2.4f + 2 - n) % 3f) / 3f)))
+    for (n in 0..2) {
+        val y = 18f + n * 30f
+        box(c, 14f, y, 104f, y + 24f, 9f, ink(AppTheme.mix(0xFF16181E.toInt(), now, 0.22f)))
+        c.drawCircle(27f, y + 12f, 6f, ink(now))
+        line(c, 39f, y + 10f, 28f - n * 4f, 0.8f)
+        box(c, 78f, y + 7f, 97f, y + 17f, 5f, ink(now))
+        c.drawCircle(92f, y + 12f, 4f, ink(Color.WHITE))
+    }
+}
+
+/** Someone in front of hills: the shadow slides under them as it tilts, and far away is soft. */
+private fun FeatureShot.deeper(c: Canvas) {
+    val x = wave(1f)
+    val near = 1f + 0.05f * wave(2f)
+    for (i in 4 downTo 0) c.drawCircle(62f - 6f * x, 32f, 13f + i * 3f, ink(0xFFFFE2B0.toInt(), if (i == 0) 1f else 0.12f))
+    for (i in 3 downTo 0) hills(c, 62f - i * 1.5f, -8f * x, 9f, AppTheme.withAlpha(AppTheme.mix(0xFF2A3042.toInt(), accent, 0.5f), if (i == 0) 255 else 70))
+    hills(c, 84f, 12f * x + 50f, 8f, AppTheme.mix(0xFF1C2130.toInt(), accent, 0.30f))
+    c.save()
+    c.translate(-26f + 22f * x, 0f)
+    c.scale(near, near, 0f, 118f)
+    for (i in 4 downTo 1) person(c, 11f - 5f * x, ink(Color.BLACK, 0.10f), i * 1.8f)
+    person(c, 0f, ink(AppTheme.mix(0xFF0A0B10.toInt(), accent, 0.10f)))
+    c.restore()
+}
+
+/** The new icon: a drop breaks off the pill, in one colour of the app after another. */
+private fun FeatureShot.icon(c: Canvas) {
+    val colors = AppTheme.ACCENTS
+    val at = clock / 4.2f * colors.size
+    val i = at.toInt() % colors.size
+    val now = AppTheme.mix(colors[i].color, colors[(i + 1) % colors.size].color, go(0.6f, 1f, at - at.toInt()))
+    box(c, -43f, 16f, 43f, 102f, 26f, ink(now))
+    val k = 0.86f + 0.14f * wave(2f)
+    c.save()
+    c.translate(0f, 59f)
+    c.scale(1.24f, 1.24f)
+    val body = 0xFF0B0B0E.toInt()
+    val x = 11f + 6f * k
+    box(c, -26f, -10f, 6f, 10f, 10f, ink(body))
+    if (Metaball.bridge(path, -4f, 0f, 10f, x, 0f, 8.5f, 26f)) c.drawPath(path, ink(body))
+    c.drawCircle(x, 0f, 8.5f, ink(body))
+    c.drawCircle(x, 0f, 5.2f, ink(AppTheme.lighten(now, 0.35f)))
+    c.drawCircle(x, 0f, 3.2f, ink(body))
+    for (n in 0..3) {
+        val h = 2f + 3f * abs(sin(clock * 5f + n * 1.3f))
+        box(c, -19f + n * 4.6f, -h, -16.6f + n * 4.6f, h, 1.2f, ink(Color.WHITE))
+    }
+    c.restore()
+    for (n in colors.indices) {
+        val s = if (n < colors.size / 2) -1 else 1
+        c.drawCircle(s * (70f + (n % 3) * 20f), 59f, if (n == i) 7f else 5f, ink(colors[n].color, if (n == i) 1f else 0.55f))
+    }
+}
+
+/** A list of permissions gets its ticks, one by one, behind a shield. */
+private fun FeatureShot.privacy(c: Canvas) {
+    box(c, -100f, 12f, 100f, 150f, 16f, ink(0xFF0E0F13.toInt()))
+    tile(c, Icons.SHIELD, -66f, 50f + 2f * wave(1f), 42f)
+    for (i in 0..3) {
+        val y = 26f + i * 24f
+        line(c, -28f, y, 64f - i * 9f, 0.85f)
+        line(c, -28f, y + 8f, 86f - (i * 23) % 31, 0.3f, 3f)
+        val k = (pop(0.5f + i * 0.35f, 0.9f + i * 0.35f) * (1f - go(3.6f, 4f))).coerceAtLeast(0f)
+        if (k > 0f) {
+            c.drawCircle(80f, y + 5f, 8f * k, ink(GREEN))
+            path.rewind()
+            path.moveTo(76.4f, y + 5f)
+            path.lineTo(79f, y + 7.8f)
+            path.lineTo(83.8f, y + 2.4f)
+            c.drawPath(path, outline(Color.WHITE, k, 1.8f))
+        }
+    }
+}
+
+/** Labels turn over, one after another. */
+private fun FeatureShot.names(c: Canvas) {
+    val icons = arrayOf(Icons.PALETTE, Icons.IMAGE, Icons.BRUSH)
+    for (i in 0..2) {
+        val y = 18f + i * 30f
+        val k = go(0.7f + i * 0.4f, 1.2f + i * 0.4f) - go(3.3f + i * 0.15f, 3.7f + i * 0.15f)
+        box(c, -86f, y, 86f, y + 24f, 9f, ink(AppTheme.mix(0xFF16181E.toInt(), accent, 0.14f)))
+        glyph(c, icons[i], -70f, y + 12f, 12f, accent)
+        c.save()
+        c.clipRect(-54f, y + 2f, 80f, y + 22f)
+        line(c, -54f, y + 10f - 16f * k, 52f + i * 9f, 0.35f * (1f - k))
+        line(c, -54f, y + 26f - 16f * k, 84f - i * 14f, 0.95f * k)
+        c.restore()
     }
 }

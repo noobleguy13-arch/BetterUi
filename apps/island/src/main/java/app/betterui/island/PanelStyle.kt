@@ -4,7 +4,7 @@
  */
 package app.betterui.island
 
-/** Shared liquid glass look for the island, the pill and the flashlight card. */
+/** Shared fluid glass look for the island, the pill and the flashlight card. */
 object PanelStyle {
     /** Tint over the glass body where the see-through glass isn't drawn (black at 15%). */
     const val surface = 0x26000000
@@ -16,7 +16,7 @@ object PanelStyle {
     var reflect = 1f
     var rim = 1f
     var shadow = 1f
-    // The open island (music player and events): liquid glass on/off and its own strength.
+    // The open island (music player and events): fluid glass on/off and its own strength.
     var islandGlass = true
     var islandRefract = 1f
     var islandBlur = 0.6f

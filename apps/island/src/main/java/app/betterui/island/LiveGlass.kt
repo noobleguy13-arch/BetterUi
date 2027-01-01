@@ -19,7 +19,7 @@ import android.os.Build
 import android.view.View
 
 /**
- * Live liquid glass for the expanded island, drawn from the running screen capture every frame.
+ * Live fluid glass for the expanded island, drawn from the running screen capture every frame.
  *
  * The capture also records our own window, so the glass can't look straight down through itself
  * (each frame would show the last one, darker and more bent). Instead the rim bends in the live

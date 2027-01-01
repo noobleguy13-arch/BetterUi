@@ -27,11 +27,12 @@ import kotlin.math.sin
 /** What a [FeatureShot] shows. [pose] is the moment, in seconds, that tells the most when it stands still. */
 enum class Shot(val pose: Float) {
     GROUPS(0.5f), NOTES(1f), PLACE(1f), LOG(3f),
-    EVENTS(0.8f), NOTICE(2f), CALL(1.6f), POUR(1.3f), DOTS(2f), PUNCHES(2f), CORNER(2f), PLAYER(2f), TOUCH(1.9f),
+    EVENTS(0.8f), NOTICE(2f), CALL(1.6f), POUR(1.3f), DOTS(2f), NOTCH(1.2f), PUNCHES(2f), CORNER(2f), PLAYER(2f), TOUCH(1.9f),
     PARALLAX(1f), SUPER(1.4f), CHARGE(2f), UNLOCK(1.5f), AOD(2f), STANDBY(1f),
-    TORCH(2f), SHAKE(2.2f), MUSIC(2f), STATUS(2.4f), BUDDY(0.2f), LINKS(0f),
+    TORCH(2f), SHAKE(2.2f), TRACKPAD(2.1f), MUSIC(2f), STATUS(2.4f), BUDDY(0.2f),
 
     // For single notes of What's new, see NoteShots.kt.
+    U_SHAPE(2f), AUTO_COLOUR(1.9f), DEEPER(1f), ICON(1.9f), PRIVACY(2f), NAMES(2f),
     HEAVEN(2f), THUMBS(0.8f), SMEARS(0.6f), TORCH_CARD(2.4f), AREAS(2f), PICTURES(1.8f), OWN_PAGES(2f),
     OBJECTS(1.7f), EDGES(2.8f), FOUR_D(1f),
     POUR_APPS(1f), POUR_PICTURE(1.35f), FLOW(1.2f), LIGHT(2.6f), SHARP(1.4f), RELIABLE(2.4f), STEADY(1.6f),
@@ -221,6 +222,7 @@ class FeatureShot(context: Context, private val shots: List<Shot>, private val t
             Shot.CALL -> call(canvas)
             Shot.POUR -> pour(canvas)
             Shot.DOTS -> dots(canvas)
+            Shot.NOTCH -> notch(canvas)
             Shot.PUNCHES -> punches(canvas)
             Shot.CORNER -> corner(canvas)
             Shot.PLAYER -> player(canvas)
@@ -235,12 +237,9 @@ class FeatureShot(context: Context, private val shots: List<Shot>, private val t
             Shot.TORCH -> torch(canvas)
             Shot.SHAKE -> shake(canvas)
             Shot.MUSIC -> music(canvas)
+            Shot.TRACKPAD -> trackpad(canvas)
             Shot.STATUS -> status(canvas)
             Shot.BUDDY -> buddy(canvas)
-            Shot.LINKS -> {
-                tile(canvas, Glyphs.NOTE, -30f, 59f + 3f * wave(2f), 40f)
-                tile(canvas, Icons.SEND, 30f, 59f - 3f * wave(2f), 40f)
-            }
             else -> note(canvas, shot)
         }
         canvas.restore()
@@ -441,6 +440,43 @@ class FeatureShot(context: Context, private val shots: List<Shot>, private val t
             glyph(c, if (i == 0) Glyphs.TIMER else Glyphs.DOWNLOAD, x, 34f, 12f * k.coerceIn(0f, 1f), if (i == 0) 0xFFFFB340.toInt() else 0xFF4CD07D.toInt(), go(0.6f, 1f, k))
         }
         c.restore()
+    }
+
+    /** A tablet's top edge: the notch opens into a player and goes back up. */
+    private fun notch(c: Canvas) {
+        box(c, -132f, 12f, 132f, 170f, 14f, ink(0xFF08090B.toInt()))
+        paint.shader = screen
+        box(c, -126f, 18f, 126f, 170f, 9f, paint)
+        val k = stay(0.7f, 3f)
+        val w = mix(42f, 74f, k)
+        val low = mix(40f, 88f, k)
+        val round = mix(8f, 16f, k.coerceIn(0f, 1f))
+        c.save()
+        c.clipRect(-126f, 18f, 126f, UNITS)
+        black(c, -w, 18f - round, w, low, round)
+        c.restore()
+        // The inward curves where it meets the edge.
+        for (s in intArrayOf(-1, 1)) {
+            path.rewind()
+            path.moveTo(s * (w + 6f), 18f)
+            path.quadTo(s * w, 18f, s * w, 24f)
+            path.lineTo(s * (w - 1f), 24f)
+            path.lineTo(s * (w - 1f), 18f)
+            path.close()
+            c.drawPath(path, ink(Color.BLACK))
+        }
+        val o = k.coerceIn(0f, 1f)
+        val art = mix(15f, 28f, o)
+        val x = -w + mix(5f, 12f, o)
+        val y = mix(21.5f, 28f, o)
+        box(c, x, y, x + art, y + art, mix(4f, 7f, o), ink(accent))
+        glyph(c, Glyphs.NOTE, x + art / 2, y + art / 2, art * 0.6f)
+        bars(c, w - mix(20f, 28f, o), y + art / 2, 1f)
+        val a = go(0.6f, 1f, k)
+        line(c, x + art + 9f, 34f, 46f, 0.9f * a)
+        line(c, x + art + 9f, 44f, 30f, 0.45f * a)
+        line(c, -w + 12f, 70f, 2 * w - 24f, 0.25f * a)
+        line(c, -w + 12f, 70f, (2 * w - 24f) * 0.4f, 0.9f * a)
     }
 
     internal fun punches(c: Canvas) {
@@ -676,6 +712,33 @@ class FeatureShot(context: Context, private val shots: List<Shot>, private val t
             c.drawPath(path, p)
             p.style = Paint.Style.FILL
         }
+    }
+
+    /** Two swipes from the edge, the pad opens, and its pointer goes to tap something far away. */
+    private fun trackpad(c: Canvas) {
+        box(c, -112f, 10f, 112f, 170f, 14f, ink(0xFF08090B.toInt()))
+        paint.shader = screen
+        box(c, -107f, 15f, 107f, 170f, 10f, paint)
+        for (i in 0..2) box(c, -96f + i * 34f, 26f, -68f + i * 34f, 54f, 8f, ink(Color.WHITE, 0.16f))
+        val hit = go(2.55f, 2.65f) - go(3.3f, 3.6f)
+        box(c, -96f, 26f, -68f, 54f, 8f, ink(accent, hit))
+        for (at in floatArrayOf(0.15f, 0.6f)) finger(c, 108f - 38f * go(at, at + 0.3f), 78f, go(at, at + 0.08f) - go(at + 0.24f, at + 0.36f))
+        val k = go(0.95f, 1.2f) - go(3.7f, 4f)
+        val way = go(1.4f, 2.3f)
+        box(c, 32f, 54f, 98f, 108f, 11f, ink(0xFF1B1B1F.toInt(), k))
+        box(c, 35f, 63f, 86f, 105f, 8f, ink(Color.WHITE, 0.12f * k))
+        box(c, 58f, 57.5f, 72f, 59.5f, 1f, ink(Color.WHITE, 0.5f * k))
+        box(c, 91.2f, 70f, 92.8f, 98f, 0.8f, ink(Color.WHITE, 0.5f * k))
+        finger(c, mix(74f, 50f, way), mix(92f, 78f, way), (go(1.25f, 1.4f) - go(2.3f, 2.4f) + go(2.45f, 2.55f) - go(2.65f, 2.75f)) * k)
+        val x = mix(10f, -82f, way)
+        val y = mix(72f, 40f, way)
+        path.rewind()
+        path.moveTo(x, y)
+        path.lineTo(x, y + 13f)
+        path.lineTo(x + 3.4f, y + 10f)
+        path.lineTo(x + 9.5f, y + 9.3f)
+        path.close()
+        c.drawPath(path, ink(Color.WHITE, k))
     }
 
     /** A picture lands on the battery, and empties with it. */

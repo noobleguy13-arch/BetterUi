@@ -9,7 +9,7 @@ package app.betterui.island
 
 /**
  * Current-generation island icons: Material Symbols Rounded, filled. Rounder, heavier and closer
- * to what One UI 8/9 and recent Android quick settings use than the 2014 Material icons in
+ * to what recent Android quick settings use than the 2014 Material icons in
  * [Glyphs]. Each has a dedicated "off" variant, so no slash is painted over the icon.
  * Draw with [Glyphs.draw]; the "S:" prefix tells it the path is on the 960 grid.
  */

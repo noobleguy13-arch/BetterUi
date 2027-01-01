@@ -20,7 +20,7 @@ import android.view.animation.PathInterpolator
 import androidx.annotation.StringRes
 
 /**
- * A live sample of the liquid glass settings: a colourful made-up screen with one glass surface
+ * A live sample of the fluid glass settings: a colourful made-up screen with one glass surface
  * on it (the small pill, the open island, the flashlight card). It uses the same
  * glass shader and rim as the real overlays, refracting this drawn screen instead of a capture, so
  * it works without screen capture and follows every slider as it moves.

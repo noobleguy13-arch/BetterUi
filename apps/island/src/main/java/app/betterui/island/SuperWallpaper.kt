@@ -193,7 +193,7 @@ class SuperWallpaperService : WallpaperService() {
             val p = player ?: return
             if (!prepared) return
             if (!visibleNow) {
-                // Samsung shows the wallpaper only once the unlock animation lands.
+                // Some phones show the wallpaper only once the unlock animation lands.
                 pendingUnlock = true
                 return
             }
@@ -244,7 +244,7 @@ class SuperWallpaperService : WallpaperService() {
 
         /**
          * A port's AOD part: if its APK carries an AOD picture or video (a file with "aod" in its
-         * path), that becomes the AOD media. Ports drawn by Xiaomi's own engine have none; then
+         * path), that becomes the AOD media. Ports drawn by a phone maker's own engine have none; then
          * this returns false and the user picks an AOD picture or video instead.
          */
         fun linkPortAod(context: Context, packageName: String): Boolean = runCatching {

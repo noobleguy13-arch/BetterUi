@@ -90,7 +90,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         this.play = play
         for (d in dots) d.split.let {
             it.play = play
-            it.size = size
+            // Beside a notch a dot as tall as the notch would touch the screen's edge.
+            it.size = if (notch) size * 0.8f else size
             // The pill recoils from the snap, both ends, and jiggles back.
             it.onSnap = { w.velocity -= 170f * dp * play }
             it.tune(::tune)
@@ -100,7 +101,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     }
     /** As many as fit before the status icons (or the clock, about the last quarter of the screen). */
     private val dotRoom: Int
-        get() = ((host.width * 0.77f - (if (cam == 0) host.punchX + pr + 5f * dp else mx(host.punchX) + kept)) / dots[0].split.pitch(compactH)).toInt().coerceIn(1, MAX_DOTS)
+        get() = if (roomy) ((host.width * 0.8f - host.punchX - compactW / 2f) / dots[0].split.pitch(compactH)).toInt().coerceIn(1, MAX_DOTS)
+        else ((host.width * 0.77f - (if (cam == 0) host.punchX + pr + 5f * dp else mx(host.punchX) + kept)) / dots[0].split.pitch(compactH)).toInt().coerceIn(1, MAX_DOTS)
     private val ends = RectF()
     private val anyOut get() = row.isNotEmpty()
     /** What belongs in the dots now. */
@@ -185,10 +187,28 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
 
     // ---- geometry ----------------------------------------------------------------------------
 
-    private val pr get() = host.visualR
-    private val compactH get() = (pr * 2f + 9f * dp) * heightScale
-    private val restWidth get() = maxOf(restW, compactH)
-    private val compactW get() = if (cam == 0) pr * 2f + 2f * maxOf(compactH + 14f * dp, 64f * dp) else compactH / 2f + kept + 48f * dp
+    /**
+     * Notch style: the same body and motion, hung from the screen's top edge. Its size is its own
+     * ([notchW], [notchH]) instead of the camera's; put away, it slides up into the edge.
+     */
+    var notch = false
+    var notchW = 0f
+    var notchH = 0f
+    /** How round its lower corners are, 0..1. */
+    var notchRound = 0.5f
+    /** A wide screen: the dots hang beside the notch, which keeps its shape. */
+    private val roomy get() = notch && host.width >= 600f * dp
+    /** The middle of the small island's row. */
+    private val midY get() = if (notch) compactH / 2f else host.punchY
+    /** The size it goes to with nothing to show. */
+    private val homeW get() = if (notch) restWidth * 0.7f else pr * 2f
+    private val homeH get() = if (notch) 0f else pr * 2f
+
+    private val pr get() = if (notch && !host.hasCamera) 4f * dp else host.visualR
+    private val compactH get() = if (notch) maxOf(notchH, if (host.hasCamera) host.punchY + pr + 3f * dp else 0f) else (pr * 2f + 9f * dp) * heightScale
+    private val restWidth get() = if (notch) notchW.coerceIn(compactH, maxOf(compactH, host.width - 90f * dp)) else maxOf(restW, compactH)
+    private val compactW get() = if (notch) maxOf(restWidth + 28f * dp, pr * 2f + 2f * maxOf(compactH + 14f * dp, 64f * dp))
+    else if (cam == 0) pr * 2f + 2f * maxOf(compactH + 14f * dp, 64f * dp) else compactH / 2f + kept + 48f * dp
 
     // A camera in a corner: it sits in the pill's round end, and the pill grows from there into
     // the screen. Everything beside it goes on that one side.
@@ -198,8 +218,48 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     /** From the camera's centre to past the cover or icon beside it, which stays when the pill parts. */
     private val kept get() = pr + CAM_ROOM * dp + compactH
     /** What the camera takes off the pill's left and right end, for what is on show in it. */
-    private val inL get() = if (cam < 0) host.punchX + pr + CAM_ROOM * dp - rect.left else 0f
-    private val inR get() = if (cam > 0) rect.right - (host.punchX - pr - CAM_ROOM * dp) else 0f
+    private val inL get() = if (notch) notchIn else if (cam < 0) host.punchX + pr + CAM_ROOM * dp - rect.left else 0f
+    private val inR get() = if (notch) notchIn else if (cam > 0) rect.right - (host.punchX - pr - CAM_ROOM * dp) else 0f
+
+    /** Keeps what is at the ends of a small notch out of its round corners. */
+    private val notchIn get() = 2f * dp + compactH * 0.25f * notchRound
+
+    /** The body's corners now; a notch's are only its lower two. */
+    private fun roundOf(body: RectF): Float {
+        if (!notch) return minOf(body.height() / 2f, cornerR(body))
+        val open = ((body.height() - compactH) / (60f * dp)).coerceIn(0f, 1f)
+        return lerp(compactH * 0.7f * notchRound, 34f * dp, open).coerceIn(0f, body.height())
+    }
+
+    /** What is painted for [body]: a notch's upper corners and rim are above the screen. */
+    private fun skinOf(body: RectF, radius: Float): RectF {
+        if (!notch) return body
+        skin.set(body)
+        skin.top -= radius + 2f * dp
+        return skin
+    }
+    private val skin = RectF()
+
+    /** The two inward curves between a notch and the screen's edge, [k] of their full size. */
+    private fun shoulders(out: Path, body: RectF, k: Float) {
+        val e = minOf(9f * dp, compactH * 0.3f, body.height() / 2f) * k
+        if (e < 0.5f) return
+        val t = body.top
+        // A pixel into the body, so no seam shows between the two.
+        out.moveTo(body.left - e, t)
+        tmp.set(body.left - 2f * e, t, body.left, t + 2f * e)
+        out.arcTo(tmp, -90f, 90f, false)
+        out.lineTo(body.left + 1f, t + e)
+        out.lineTo(body.left + 1f, t)
+        out.close()
+        out.moveTo(body.right + e, t)
+        tmp.set(body.right, t, body.right + 2f * e, t + 2f * e)
+        out.arcTo(tmp, -90f, -90f, false)
+        out.lineTo(body.right - 1f, t + e)
+        out.lineTo(body.right - 1f, t)
+        out.close()
+    }
+    private val shoulderPath = Path()
 
     /** The camera moved to another corner (setting). */
     fun follow(corner: Int) {
@@ -238,13 +298,14 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         val q = s * s - (a * a + b * b - c * c)
         return (s + sqrt(q.coerceAtLeast(0f))).coerceIn(minOf(compactH / 2f, most), most)
     }
-    private val expandedW get() = host.width.coerceAtLeast(1) - 22f * dp
+    private val expandedW get() = (host.width.coerceAtLeast(1) - 22f * dp).let { if (notch) maxOf(minOf(it, 420f * dp), compactW) else it }
     /**
      * A system toggle (Wi-Fi, torch, DND...) is a "glance": a wide compact pill with the icon and
-     * name left of the camera and the state right of it, the way the iOS island and One UI 9's
+     * name left of the camera and the state right of it, the way a phone's own
      * Now Bar report a switch. No big card for a one-word message.
      */
-    private val glanceW get() = if (cam != 0) minOf(host.width.coerceAtLeast(1) - 40f * dp, compactH / 2f + pr + 210f * dp) else minOf(host.width.coerceAtLeast(1) - 40f * dp, pr * 2f + 2f * 132f * dp)
+    private val glanceW get() = if (notch) maxOf(minOf(host.width - 40f * dp, pr * 2f + 264f * dp), compactW + 20f * dp)
+    else if (cam != 0) minOf(host.width.coerceAtLeast(1) - 40f * dp, compactH / 2f + pr + 210f * dp) else minOf(host.width.coerceAtLeast(1) - 40f * dp, pr * 2f + 2f * 132f * dp)
     private val glanceH get() = maxOf(compactH, 38f * dp)
     private fun isGlance(c: Content?) = !expanded && c is Content.Event && c.e === flash && c.e.kind == IslandEvent.Kind.SYSTEM
     private fun expandedH(c: Content) = if (cam != 0 && c is Content.Event) {
@@ -253,7 +314,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     } else when (c) {
         // Camera row, art, scrubber, times, controls (the "DynamicI design" reference).
         Content.Music -> compactH + 186f * dp
-        is Content.Event -> if (c.e.actions.isNotEmpty() && c.e.kind != IslandEvent.Kind.CHARGING) 128f * dp else 86f * dp
+        is Content.Event -> if (c.e.actions.isNotEmpty() && c.e.kind != IslandEvent.Kind.CHARGING) (if (notch) compactH + 112f * dp else 128f * dp)
+        else (if (notch) compactH + 60f * dp else 86f * dp)
     }
 
     /** True while a live event or a flash is in the pill (music not counted). */
@@ -265,7 +327,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     /** Told whenever what the pill shows changes. */
     var onContentChanged: (() -> Unit)? = null
 
-    val isVisible get() = shown != null || w.value > pr * 2f + 1f
+    val isVisible get() = shown != null || if (notch) h.value > 0.5f else w.value > pr * 2f + 1f
 
     // ---- state -------------------------------------------------------------------------------
 
@@ -416,8 +478,9 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     /** The island's silhouette now, in screen coordinates. */
     fun outline(out: Path) {
         bounds(tmpSelf)
-        val r = minOf(tmpSelf.height() / 2f, cornerR(tmpSelf))
-        out.addRoundRect(tmpSelf, r, r, Path.Direction.CW)
+        val r = roundOf(tmpSelf)
+        out.addRoundRect(skinOf(tmpSelf, r), r, r, Path.Direction.CW)
+        if (notch) shoulders(out, tmpSelf, if (PanelStyle.islandGlassCompact) 0f else 1f)
         for (d in dots) if (d.content != null) d.split.outline(out)
     }
 
@@ -612,8 +675,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         }
         if (c == null) {
             expanded = false
-            w.target = if (resting) restWidth else pr * 2f
-            h.target = if (resting) compactH else pr * 2f
+            w.target = if (resting) restWidth else homeW
+            h.target = if (resting) compactH else homeH
             fade.target = 0f
         } else {
             w.target = if (expanded) expandedW else if (isGlance(c)) glanceW else compactW
@@ -627,10 +690,10 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             tuneSprings()
         }
         if (w.value == 0f) {
-            w.snapTo(pr * 2f)
-            h.snapTo(pr * 2f)
-            w.target = if (c == null) (if (resting) restWidth else pr * 2f) else if (expanded) expandedW else if (isGlance(c)) glanceW else compactW
-            h.target = if (c == null) (if (resting) compactH else pr * 2f) else if (expanded) expandedH(c) else if (isGlance(c)) glanceH else compactH
+            w.snapTo(homeW)
+            h.snapTo(homeH)
+            w.target = if (c == null) (if (resting) restWidth else homeW) else if (expanded) expandedW else if (isGlance(c)) glanceW else compactW
+            h.target = if (c == null) (if (resting) compactH else homeH) else if (expanded) expandedH(c) else if (isGlance(c)) glanceH else compactH
         }
         host.onTargetsChanged?.invoke()
         host.kick()
@@ -659,7 +722,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         get() {
             val c = shown ?: return false
             // Split, the pill has no room for the meter or the clock.
-            if (anyOut && h.target <= compactH) return spinning
+            if (anyOut && h.target <= compactH && !roomy) return spinning
             // The meter, and the expanded player's scrubber and times, only move while it plays.
             return (c is Content.Music && media.isPlaying) || ((c as? Content.Event)?.e?.chronoBase ?: 0L) != 0L
         }
@@ -679,6 +742,14 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             val k = 1f + rp / (compactH * 3f)
             ww *= k.coerceAtLeast(0.7f)
             hh *= k.coerceAtLeast(0.7f)
+        }
+        if (notch) {
+            // Flat against the edge whatever the springs do.
+            out.set(host.punchX - ww / 2f, 0f, host.punchX + ww / 2f, hh.coerceAtLeast(0f))
+            if (roomy) return
+            for (d in dots) d.split.trim(out, minOf(hh, compactH))
+            out.right = maxOf(out.right, host.punchX + pr + 5f * dp)
+            return
         }
         // Position nudge only while small: the open island stays centred under the camera.
         val small = ((compactH * 1.6f - hh) / (compactH * 0.6f)).coerceIn(0f, 1f)
@@ -710,7 +781,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         // Cover where the pill is heading, so a tap mid-animation still lands.
         val ww = maxOf(w.value, w.target)
         val hh = maxOf(h.value, h.target)
-        val top = host.punchY - compactH / 2f
+        val top = midY - compactH / 2f
         if (cam != 0) {
             span(tmp, w.value, 0f)
             val l = tmp.left
@@ -727,7 +798,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         var right = host.punchX + ww / 2f
         if (anyOut) {
             val room = row.size * row[0].split.pitch(compactH)
-            right = maxOf(right, host.punchX + pr + 5f * dp + room) + 10f * dp
+            right = (if (roomy) right + room else maxOf(right, host.punchX + pr + 5f * dp + room)) + 10f * dp
         }
         out.set((host.punchX - ww / 2f).toInt(), top.toInt().coerceAtLeast(0), right.toInt(), (top + hh).toInt())
     }
@@ -942,40 +1013,44 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     // ---- drawing -----------------------------------------------------------------------------
 
     fun draw(canvas: Canvas) {
-        if (w.value <= pr * 2f + 0.5f && shown == null) {
+        if (shown == null && if (notch) h.value <= 0.5f else w.value <= pr * 2f + 0.5f) {
             setLive(false)
             return
         }
         bounds(rect)
-        val radius = minOf(rect.height() / 2f, cornerR(rect))
+        val radius = roundOf(rect)
+        val skin = skinOf(rect, radius)
         if (h.value < compactH * 1.3f && !PanelStyle.islandGlassCompact) {
             bg.color = fill
             for (d in dots) d.split.drawBody(canvas, rect, bg)
         }
         for (d in dots) {
             val c = d.content ?: continue
-            d.split.layout(rect, radius, minOf(rect.height(), compactH))
+            // From the middle of a notch's straight side.
+            d.split.layout(rect, if (notch) minOf(rect.height(), compactH) / 2f else radius, minOf(rect.height(), compactH))
             // Always the punch's flat colour, like the camera it came out of; the pill goes on top.
             bg.color = fill
             d.split.draw(canvas, bg)
             drawDot(canvas, d, c)
         }
-        // Expanded, the island is live liquid glass (when screen capture runs): the screen
+        // Expanded, the island is live fluid glass (when screen capture runs): the screen
         // behind bends in at the rim and the camera area stays black. Compact, it stays pure
         // black, part of the camera.
         val c0 = shown
         val open = if (c0 != null) ((h.value - compactH) / (expandedH(c0) - compactH).coerceAtLeast(1f)).coerceIn(0f, 1f) else 0f
         if (open <= 0f && !expanded && !PanelStyle.islandGlassCompact) dropPlayerGlass()
-        // The same liquid glass as the control panel (PanelGlass body + GlassShader rim, with
+        // The same fluid glass as the control panel (PanelGlass body + GlassShader rim, with
         // the panel's Glass style), over one frame of the screen taken as the island opens.
         // The open island always; the small pill too when chosen.
         val glassAmt = if (PanelStyle.islandGlassCompact) 1f else open
         val wantGlass = glassAmt > 0f && PanelStyle.islandGlass && CaptureHub.running
         if (wantGlass && playerSnap == null && playerWaiting == null) grabPlayerGlass()
         var glassDrawn = false
+        // A notch on a screen without a camera has nothing to keep black.
+        val bare = notch && !host.hasCamera
         if (!wantGlass) setLive(false)
         if (wantGlass) {
-            canvas.saveLayerAlpha(rect, (255 * glassAmt).toInt())
+            canvas.saveLayerAlpha(skin, (255 * glassAmt).toInt())
             // Live: the rim (and the whole small pill) bends in the screen around the island,
             // fresh every capture frame; only the open island's middle uses the frame taken as
             // it opened. Nothing is sampled where our own island is in the capture, so it never
@@ -990,15 +1065,15 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             val liveFrame = CaptureHub.frame
             trackSelf(rect)
             glassDrawn = liveGlassShader.draw(
-                canvas, host, rect, radius, liveFrame, liveFrame ?: playerSnap, host.punchX, host.punchY, pr,
+                canvas, host, skin, radius, liveFrame, liveFrame ?: playerSnap, host.punchX, if (bare) -1000f * dp else host.punchY, pr,
                 PanelStyle.refract * 0.5f, PanelStyle.glassDim,
                 fullRim = 1f - open, stillSelf = selfTrail, stillSelfRadius = minOf(radius, selfTrail.height() / 2f),
             )
             setLive(glassDrawn)
             if (!glassDrawn) {
-                glassDrawn = PanelGlass.drawBody(canvas, host, rect, radius, PanelStyle.refract * 0.5f, PanelStyle.glassDim, from = playerSnap)
+                glassDrawn = PanelGlass.drawBody(canvas, host, skin, radius, PanelStyle.refract * 0.5f, PanelStyle.glassDim, from = playerSnap)
             }
-            if (glassDrawn) {
+            if (glassDrawn && !bare) {
                 // Black over the camera: a hard core that fades out into the glass sideways.
                 val core = pr + 9f * dp
                 val reach = core + (if (PanelStyle.islandGlassCompact) 46f else 30f) * dp * (1f - 0.3f * open)
@@ -1009,34 +1084,41 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
                         floatArrayOf(0f, core / reach, 1f), android.graphics.Shader.TileMode.CLAMP,
                     )
                 }
-                canvas.drawRoundRect(rect, radius, radius, camPaint)
+                canvas.drawRoundRect(skin, radius, radius, camPaint)
             }
             canvas.restore()
         }
         bg.color = if (glassDrawn) alphaOf(fill, 1f - glassAmt) else fill
-        canvas.drawRoundRect(rect, radius, radius, bg)
+        canvas.drawRoundRect(skin, radius, radius, bg)
+        if (notch) {
+            // They sink into the edge as the glass and its rim take over.
+            shoulderPath.reset()
+            shoulders(shoulderPath, rect, 1f - if (glassDrawn) glassAmt else open)
+            bg.color = fill
+            canvas.drawPath(shoulderPath, bg)
+        }
         // The open player wears the cover's colours; the small pill stays black, part of the camera.
         val music = if (shown is Content.Music) fade.value else if (leaving is Content.Music) leave.value else 0f
-        if (motion.colors !== ArtPalette.NONE) backdrop.draw(canvas, rect, radius, motion.colors, music.coerceIn(0f, 1f) * open, glassDrawn)
+        if (motion.colors !== ArtPalette.NONE) backdrop.draw(canvas, skin, radius, motion.colors, music.coerceIn(0f, 1f) * open, glassDrawn)
         val rimAmt = if (glassDrawn) glassAmt else open
         if (rimAmt > 0f) {
-            canvas.saveLayerAlpha(rect, (255 * rimAmt).toInt())
-            if (!glassShader.draw(canvas, rect, radius, dp, PanelStyle.rim, PanelStyle.reflect, PanelStyle.shadow, PanelStyle.refract)) {
+            canvas.saveLayerAlpha(skin, (255 * rimAmt).toInt())
+            if (!glassShader.draw(canvas, skin, radius, dp, PanelStyle.rim, PanelStyle.reflect, PanelStyle.shadow, PanelStyle.refract)) {
                 rim.strokeWidth = 1f * dp
                 rim.color = 0x33FFFFFF
-                tmp.set(rect.left + 0.5f * dp, rect.top + 0.5f * dp, rect.right - 0.5f * dp, rect.bottom - 0.5f * dp)
+                tmp.set(skin.left + 0.5f * dp, skin.top + 0.5f * dp, skin.right - 0.5f * dp, skin.bottom - 0.5f * dp)
                 canvas.drawRoundRect(tmp, radius, radius, rim)
             }
             canvas.restore()
         }
         // Pure OLED black around the camera, on top of the glass and its rim at full strength, so
         // the real camera hole disappears into it (user screenshot 2026-12-02).
-        if (glassDrawn) {
+        if (glassDrawn && !bare) {
             camPaint.shader = null
             camPaint.color = Color.BLACK
             canvas.save()
             clip.reset()
-            clip.addRoundRect(rect, radius, radius, Path.Direction.CW)
+            clip.addRoundRect(skin, radius, radius, Path.Direction.CW)
             canvas.clipPath(clip)
             // Solid over the camera itself, then a long soft fade into the glass, so it reads as
             // the camera's dark housing rather than a cut-out disc.
@@ -1058,7 +1140,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         targets.clear()
         canvas.save()
         clip.reset()
-        clip.addRoundRect(rect, radius, radius, Path.Direction.CW)
+        clip.addRoundRect(skin, radius, radius, Path.Direction.CW)
         canvas.clipPath(clip)
         val compact = h.value < compactH * 1.4f
         blurUsed = 0
@@ -1078,7 +1160,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         val c = shown
         if (c != null) {
             // Content fades in once the pill is close to its size, so it never spills.
-            val grown = ((w.value - pr * 2f) / (w.target - pr * 2f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+            val grown = (if (notch) h.value / compactH else (w.value - pr * 2f) / (w.target - pr * 2f).coerceAtLeast(1f)).coerceIn(0f, 1f)
             val alpha = (fade.value * grown * grown * veil.value).coerceIn(0f, 1f)
             // Opening and closing the same content morphs too: the compact row melts away as the
             // card's content comes in, tied to the pill's height so a drag or a reversal scrubs it.
@@ -1136,7 +1218,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             node.setPosition(0, 0, host.width.coerceAtLeast(1), host.height.coerceAtLeast(1))
             node.setClipToBounds(false)
             val rc = node.beginRecording()
-            rc.scale(scale, scale, rect.centerX(), host.punchY)
+            rc.scale(scale, scale, rect.centerX(), midY)
             draw(rc, 1f)
             node.endRecording()
             node.setRenderEffect(RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.DECAL))
@@ -1144,7 +1226,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
             canvas.drawRenderNode(node)
         } else {
             canvas.save()
-            canvas.scale(scale, scale, rect.centerX(), host.punchY)
+            canvas.scale(scale, scale, rect.centerX(), midY)
             draw(canvas, a)
             canvas.restore()
         }
@@ -1327,10 +1409,10 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         val ir = (compactH - 10f * dp) / 2f
         val pad = 20f * dp
         val big = 66f * dp
-        val top = host.punchY + compactH / 2f + 6f * dp
+        val top = midY + compactH / 2f + 6f * dp
         val size = lerp(ir * 2f, big, t)
         val left = rect.left + lerp(inL + 5f * dp, pad, t)
-        val y = lerp(host.punchY - ir, top, t)
+        val y = lerp(midY - ir, top, t)
         // Paused, the cover sits back a little; it comes forward again when the music does.
         val k = lerp(1f, 0.88f + 0.12f * motion.playing, t)
         val corner = lerp(ir * 0.45f, 14f * dp, t)
@@ -1342,7 +1424,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         }
         cover(canvas, motion.art, left + shift * (1f - c), y, size, k * (0.8f + 0.2f * c), corner, a * c.coerceIn(0f, 1f))
         bars(
-            canvas, rect.right - lerp(inR + 7f * dp + ir, pad + 12f * dp, t), lerp(host.punchY, top + big / 2f, t),
+            canvas, rect.right - lerp(inR + 7f * dp + ir, pad + 12f * dp, t), lerp(midY, top + big / 2f, t),
             lerp(ir * 1.7f, 24f * dp, t), alphaOf(playerColor(), a * lerp(besideRoom, 1f, t)), motion.playing,
         )
     }
@@ -1411,7 +1493,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private fun drawMusicExpanded(canvas: Canvas, a: Float) {
         val pad = 20f * dp
         val artSize = 66f * dp
-        val top = host.punchY + compactH / 2f + 6f * dp
+        val top = midY + compactH / 2f + 6f * dp
         val tx = rect.left + pad + artSize + 14f * dp
         val avail = rect.right - pad - 40f * dp - tx
         val mid = top + artSize / 2f
@@ -1535,7 +1617,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private fun isLight(c: Int) = (0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)) > 170f
 
     /**
-     * The event's icon, One UI 9 quick-settings style: a filled colour chip with the glyph cut in
+     * The event's icon, in the style of quick settings: a filled colour chip with the glyph cut in
      * dark or light (whichever reads), a grey chip when something turned off. It pops in on a
      * spring and the colour runs from the old state to the new one, so a toggle visibly switches
      * instead of just appearing. App icons get the rounded-square app shape.
@@ -1606,7 +1688,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private fun trailing(e: IslandEvent): String? = LiveEvents.clock(e) ?: e.shortText?.toString()
 
     /** The room right of the camera, 1 whole to 0 split: what sat there fades as the pill parts. */
-    private val besideRoom get() = 1f - CoreUi.seg(dots.maxOf { it.split.cutAmount }, 0f, 0.45f)
+    private val besideRoom get() = if (roomy) 1f else 1f - CoreUi.seg(dots.maxOf { it.split.cutAmount }, 0f, 0.45f)
 
     /** An event as one round badge, its progress a ring around it ([ringed] 0..1). */
     private fun drawBadge(canvas: Canvas, e: IslandEvent, cx: Float, cy: Float, r: Float, ringed: Float, a: Float) {
@@ -1668,7 +1750,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     }
 
     private fun drawEventCompact(canvas: Canvas, e: IslandEvent, alpha: Float) {
-        val cy = host.punchY
+        val cy = midY
         val ir = (compactH - 10f * dp) / 2f
         drawBadge(canvas, e, rect.left + inL + 5f * dp + ir, cy, ir, 1f - besideRoom, alpha)
         val a = alpha * besideRoom
@@ -1676,7 +1758,7 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
         val t = trailing(e)
         if (t != null) {
             small.color = alphaOf(e.tint, a)
-            val room = if (cam == 0) rect.right - host.punchX - pr - 14f * dp else rect.width() - inL - inR - 2f * ir - 19f * dp
+            val room = if (cam == 0) rect.right - inR - host.punchX - pr - 14f * dp else rect.width() - inL - inR - 2f * ir - 19f * dp
             val text = ellipsize(t, small, room)
             canvas.drawText(text, rect.right - inR - 10f * dp - small.measureText(text), cy - (small.ascent() + small.descent()) / 2f, small)
         } else if (e.progress >= 0f) {
@@ -1702,8 +1784,8 @@ class PillLayer(private val host: IslandView, private val media: MediaWatcher) {
     private fun drawEventExpanded(canvas: Canvas, e: IslandEvent, a: Float) {
         val pad = 16f * dp
         val ir = 22f * dp
-        val textTop = host.punchY + compactH / 2f
-        val iconCy = if (cam != 0) textTop + 26f * dp else if (e.actions.isEmpty()) rect.centerY() + 4f * dp else textTop + 18f * dp
+        val textTop = midY + compactH / 2f
+        val iconCy = if (cam != 0 || notch) textTop + 26f * dp else if (e.actions.isEmpty()) rect.centerY() + 4f * dp else textTop + 18f * dp
         drawEventIcon(canvas, e, rect.left + pad + ir, iconCy, ir, a)
         val tx = rect.left + pad + ir * 2f + 12f * dp
         val t = trailing(e)

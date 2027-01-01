@@ -20,11 +20,11 @@ object Changelog {
     /** Where a note leads. SetupActivity knows how to open each. */
     enum class Dest(@param:StringRes val title: Int) {
         HOME(R.string.home_page), EARLIER(R.string.earlier_updates), LOG(R.string.diagnostic_log),
-        LOOK(R.string.look), MOTION(R.string.motion), PUNCH(R.string.camera_punch), EVENTS(R.string.live_events),
+        ISLAND(R.string.island), LOOK(R.string.look), MOTION(R.string.motion), PUNCH(R.string.camera_punch), EVENTS(R.string.live_events),
         POUR(R.string.apps_into_the_island), POUR_APPS(R.string.which_apps), DOTS(R.string.dots),
         PARALLAX(R.string.parallax_wallpaper), CHARGE(R.string.charge_animation), AOD(R.string.aod_title),
         STANDBY(R.string.standby), STATUS(R.string.status_icons), BUDDY(R.string.companion),
-        TORCH(R.string.torch), SHAKE(R.string.shake_actions), MUSIC(R.string.mh_title), CUSTOMIZE(R.string.customize_app), CREDITS(R.string.credits),
+        TORCH(R.string.torch), SHAKE(R.string.shake_actions), MUSIC(R.string.mh_title), TRACKPAD(R.string.trackpad), CUSTOMIZE(R.string.customize_app), CREDITS(R.string.credits), PRIVACY(R.string.privacy_policy),
     }
 
     class Note(val kind: Kind, @param:StringRes val title: Int, @param:StringRes val text: Int, val shot: Shot, val dest: Dest)
@@ -39,6 +39,17 @@ object Changelog {
 
     /** Newest first. Numbers that are missing were builds with nothing left to tell. */
     val ALL = listOf(
+        Update(
+            44, null,
+            listOf(
+                new(R.string.t_u_shape, R.string.cl_u_shape, Shot.U_SHAPE, Dest.PUNCH),
+                new(R.string.t_auto_colour, R.string.cl_auto_colour, Shot.AUTO_COLOUR, Dest.CUSTOMIZE),
+                better(R.string.t_deeper, R.string.cl_deeper, Shot.DEEPER, Dest.PARALLAX),
+                better(R.string.t_icon, R.string.cl_icon, Shot.ICON, Dest.CUSTOMIZE),
+                new(R.string.t_privacy, R.string.cl_privacy, Shot.PRIVACY, Dest.PRIVACY),
+                better(R.string.t_names, R.string.cl_names, Shot.NAMES, Dest.CUSTOMIZE),
+            ),
+        ),
         Update(43, null, listOf(new(R.string.t_heaven, R.string.cl_heaven, Shot.HEAVEN, Dest.CHARGE))),
         Update(41, null, listOf(better(R.string.t_thumbs, R.string.cl_thumbs, Shot.THUMBS, Dest.EARLIER))),
         Update(38, null, listOf(fixed(R.string.t_smears, R.string.cl_parallax_smears, Shot.SMEARS, Dest.PARALLAX))),
@@ -54,9 +65,11 @@ object Changelog {
         ),
         Update(33, null, listOf(better(R.string.t_areas, R.string.cl_areas, Shot.AREAS, Dest.HOME))),
         Update(32, null, listOf(new(R.string.t_music, R.string.cl_music, Shot.MUSIC, Dest.MUSIC))),
+        Update(31, null, listOf(new(R.string.t_notch, R.string.cl_notch, Shot.NOTCH, Dest.ISLAND))),
         Update(
             30, R.string.v1_2_0_beta,
             listOf(
+                new(R.string.t_trackpad, R.string.cl_trackpad, Shot.TRACKPAD, Dest.TRACKPAD),
                 new(R.string.t_groups, R.string.cl_sorted, Shot.GROUPS, Dest.HOME),
                 new(R.string.t_notes, R.string.cl_notes, Shot.NOTES, Dest.EARLIER),
                 new(R.string.t_shots, R.string.cl_shots, Shot.PICTURES, Dest.EVENTS),
@@ -149,7 +162,6 @@ object Changelog {
                 new(R.string.companion, R.string.companion_a_little_blob_cat_ghost, Shot.BUDDY, Dest.BUDDY),
                 new(R.string.standby, R.string.standby_a_dim_clock_with_a, Shot.STANDBY, Dest.STANDBY),
                 new(R.string.album_art_colours, R.string.the_player_takes_the_colours_of, Shot.ALBUM, Dest.LOOK),
-                new(R.string.join_telegram, R.string.join_telegram_suletechs_telegram_and_tiktok, Shot.LINKS, Dest.CREDITS),
                 better(R.string.t_island_motion, R.string.new_motion_for_the_island_it, Shot.FLICK, Dest.MOTION),
                 better(R.string.t_melt, R.string.opening_the_pill_melts_the_small, Shot.MELT, Dest.MOTION),
                 better(R.string.t_cover_flies, R.string.the_cover_and_the_meter_fly, Shot.PLAYER, Dest.MOTION),

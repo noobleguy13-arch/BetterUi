@@ -137,6 +137,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <activity-alias
+            android:name=".LauncherAuto"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_auto"
+            android:roundIcon="@mipmap/ic_launcher_auto"
+            android:label="@string/app_name"
+            android:targetActivity=".SetupActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- See-through glass: system screen capture consent, then a foreground capture service. -->
         <activity
@@ -225,6 +238,20 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/island_accessibility" />
+        </service>
+
+        <!-- The one-handed trackpad. Separate, so only people who want it allow an app to tap. -->
+        <service
+            android:name=".TrackpadService"
+            android:exported="true"
+            android:label="@string/trackpad_service"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/trackpad_accessibility" />
         </service>
     </application>
 </manifest>

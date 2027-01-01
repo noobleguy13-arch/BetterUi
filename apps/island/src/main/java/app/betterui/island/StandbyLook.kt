@@ -26,14 +26,14 @@ class StandbyLook(p: SharedPreferences) {
     val clockSize = p.getInt(Prefs.STANDBY_CLOCK_SIZE, 100) / 100f
     val clockColor = p.getInt(Prefs.STANDBY_CLOCK_COLOR, CLOCK_COLOR)
     val textSize = p.getInt(Prefs.STANDBY_TEXT_SIZE, 100) / 100f
-    val textColor = p.getInt(Prefs.STANDBY_TEXT_COLOR, OneUi.SUMMARY)
+    val textColor = p.getInt(Prefs.STANDBY_TEXT_COLOR, Kit.SUMMARY)
     val date = p.getBoolean(Prefs.STANDBY_DATE, true)
     val battery = p.getBoolean(Prefs.STANDBY_BATTERY, true)
     val alarm = p.getBoolean(Prefs.STANDBY_ALARM, true)
     val note = p.getString(Prefs.STANDBY_NOTE, "").orEmpty()
     val monthSize = p.getInt(Prefs.STANDBY_MONTH_SIZE, 100) / 100f
     val monthColor = p.getInt(Prefs.STANDBY_MONTH_COLOR, Color.WHITE)
-    val todayColor = p.getInt(Prefs.STANDBY_TODAY_COLOR, OneUi.BLUE)
+    val todayColor = p.getInt(Prefs.STANDBY_TODAY_COLOR, Kit.BLUE)
     val clockRight = p.getBoolean(Prefs.STANDBY_SWAP, false)
     val clockX = p.getInt(Prefs.STANDBY_CLOCK_X, 0)
     val clockY = p.getInt(Prefs.STANDBY_CLOCK_Y, 0)
@@ -132,7 +132,7 @@ class StandbyPreview(context: Context, private val prefs: SharedPreferences) : F
             text = tr(R.string.your_widget)
             textSize = 24f
             gravity = Gravity.CENTER
-            setTextColor(OneUi.SECONDARY)
+            setTextColor(Kit.SECONDARY)
             background = GradientDrawable().apply {
                 setColor(0x1FFFFFFF)
                 cornerRadius = 28 * dp

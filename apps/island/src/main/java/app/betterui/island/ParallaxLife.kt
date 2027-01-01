@@ -36,11 +36,29 @@ class ParallaxLife {
     val x get() = if (on) (0.30 * sin(clock * 0.55)).toFloat() else 0f
     val y get() = if (on) (0.22 * sin(clock * 0.38)).toFloat() else 0f
 
+    /**
+     * The camera moves in and out a little, slower than it drifts, and comes in from farther away
+     * when the wallpaper shows up. Above 0 is nearer.
+     */
+    val zoom get() = if (on) (0.028 * sin(clock * 0.31)).toFloat() - ARRIVAL * entry * entry * (3f - 2f * entry) else 0f
+    /** 1 as the wallpaper comes up, 0 once the camera is in place. */
+    private var entry = 0f
+    val arriving get() = entry > 0f
+
+    /** The wallpaper came into view. */
+    fun arrive() {
+        wake()
+        if (on) entry = 1f
+    }
+
     /** Reads the settings; [allowed] is false in battery saver or with the phone's animations off. */
     fun set(p: SharedPreferences, allowed: Boolean) {
         on = allowed && p.getBoolean(Prefs.PARALLAX_LIFE, false)
         kind = p.getString(Prefs.PARALLAX_MOTES, Prefs.PARALLAX_DUST) ?: Prefs.PARALLAX_DUST
-        if (!on) pace = 0f
+        if (!on) {
+            pace = 0f
+            entry = 0f
+        }
     }
 
     /** Someone is looking: a tilt, a touch, or the wallpaper came up. */
@@ -54,6 +72,7 @@ class ParallaxLife {
         left = (left - dt).coerceAtLeast(0f)
         pace = (pace + (if (left > 0f) dt else -dt) / EASE).coerceIn(0f, 1f)
         clock += dt * pace
+        entry = (entry - dt / ARRIVE_S).coerceAtLeast(0f)
         return pace > 0f || left > 0f
     }
 
@@ -66,7 +85,7 @@ class ParallaxLife {
      * Draws what floats on a [w] x [h] screen whose layers have moved by ([tx], [ty]). [clear] says
      * how much of a point of the screen is free of things nearer than a depth, 0..1.
      */
-    fun draw(canvas: Canvas, w: Float, h: Float, tx: Float, ty: Float, clear: (Float, Float, Float) -> Float) {
+    fun draw(canvas: Canvas, w: Float, h: Float, tx: Float, ty: Float, zoom: Float = 0f, clear: (Float, Float, Float) -> Float) {
         if (!on || kind == Prefs.PARALLAX_NOTHING) return
         val dot = sprite.takeIf { spriteOf == kind } ?: paintDot().also {
             sprite = it
@@ -98,8 +117,12 @@ class ParallaxLife {
                 }
             }
             // A little past each edge, so nothing pops in or out in view.
-            val px = (fx * 1.2f - 0.1f) * w + (z - Parallax.FOCUS) * tx
-            val py = (fy * 1.2f - 0.1f) * h + (z - Parallax.FOCUS) * ty
+            val x0 = (fx * 1.2f - 0.1f) * w
+            val y0 = (fy * 1.2f - 0.1f) * h
+            val k = z - Parallax.FOCUS
+            // Small things between the layers also come closer with the camera.
+            val px = x0 + k * (tx + 2f * zoom * (x0 - w / 2f))
+            val py = y0 + k * (ty + 2f * zoom * (y0 - h / 2f))
             val r = unit * when (kind) {
                 Prefs.PARALLAX_SNOW -> 2.6f + 9f * z * z
                 Prefs.PARALLAX_SPARKS -> 6f + 11f * z * z
@@ -138,6 +161,9 @@ class ParallaxLife {
         /** Seconds it keeps going after the last tilt or touch, and takes to start and stop. */
         const val AWAKE = 8f
         const val EASE = 1.5f
+        /** How far back the camera starts, and how long it takes to come in. */
+        const val ARRIVAL = 0.07f
+        const val ARRIVE_S = 1.1f
 
         /** Milliseconds between frames while nothing but this moves: 30 a second. */
         const val PAUSE_MS = 30L

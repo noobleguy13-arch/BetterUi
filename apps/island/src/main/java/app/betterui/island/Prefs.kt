@@ -12,10 +12,11 @@ import kotlin.math.pow
 object Prefs {
     // Island.
     const val ISLAND_ENABLED = "island_enabled"
-    /** [STYLE_PUNCH] (camera punches) or [STYLE_PILL] (a pill). */
+    /** [STYLE_PUNCH] (camera punches), [STYLE_PILL] (a pill) or [STYLE_NOTCH] (a notch at the top edge). */
     const val ISLAND_STYLE = "island_style"
     const val STYLE_PUNCH = "punch"
     const val STYLE_PILL = "pill"
+    const val STYLE_NOTCH = "notch"
     const val ISLAND_SPEED = "island_speed"
     const val ISLAND_BOUNCE = "island_bounce"
     /** Pill style: a second live thing breaks off as a bubble; neck stretch (0-100) and gap (dp). */
@@ -35,6 +36,7 @@ object Prefs {
     const val ISLAND_POUR_NO = "island_pour_no"
     const val ISLAND_COLOR = "island_color"
     const val ISLAND_ACCENT = "island_accent"
+    const val ISLAND_ACCENT_AUTO = "island_accent_auto"
     /** The player, meters and progress take the cover's colours. */
     const val ART_THEME = "art_theme"
     const val SHOW_ART = "show_art"
@@ -137,6 +139,11 @@ object Prefs {
     // The camera punch.
     /** Punch size calibration, percent of the cutout's reported size. */
     const val PUNCH_SCALE = "punch_scale"
+    /** The cutout's shape: found from its outline, or said by the user. */
+    const val PUNCH_SHAPE = "punch_shape"
+    const val SHAPE_AUTO = "auto"
+    const val SHAPE_ROUND = "round"
+    const val SHAPE_U = "u"
     /** Vertical nudge in px, for cutouts that report a slightly offset box. */
     const val PUNCH_OFFSET_Y = "punch_offset_y"
     /** The same sideways. */
@@ -228,6 +235,10 @@ object Prefs {
     const val PARALLAX_VERSION = "parallax_version"
     const val PARALLAX_STRENGTH = "parallax_strength"
     const val PARALLAX_FLIP = "parallax_flip"
+    /** Shadow and blur, 0-100, and whether swiping between home pages moves it. */
+    const val PARALLAX_SHADOW = "parallax_shadow"
+    const val PARALLAX_BLUR = "parallax_blur"
+    const val PARALLAX_PAGES = "parallax_pages"
     /** 4D: the picture drifts by itself, and something floats through it ([PARALLAX_DUST] and so on). */
     const val PARALLAX_LIFE = "parallax_life"
     const val PARALLAX_MOTES = "parallax_motes"
@@ -245,6 +256,15 @@ object Prefs {
     const val BUDDY_TURN = "buddy_turn"
     const val BUDDY_COLOR = "buddy_color"
     const val BUDDY_MOVES = "buddy_moves"
+    /** The one-handed trackpad (see [Trackpad]): size in dp, the edge it is called from, where it was left. */
+    const val PAD_ON = "pad_on"
+    const val PAD_WIDTH = "pad_width"
+    const val PAD_HEIGHT = "pad_height"
+    const val PAD_SPEED = "pad_speed"
+    const val PAD_SIDE = "pad_side"
+    const val PAD_ZONE = "pad_zone"
+    const val PAD_INSET = "pad_inset"
+    const val PAD_Y = "pad_y"
     /** The standby screen: when it shows, what sits beside the clock, brightness %, minutes on battery. */
     const val STANDBY_ON = "standby_on"
     const val STANDBY_WHEN = "standby_when"
@@ -280,7 +300,7 @@ object Prefs {
     const val STANDBY_SHIFT = "standby_shift"
     const val STANDBY_SHIFT_RANGE = "standby_shift_range"
     const val STANDBY_BATTERY_MIN = "standby_battery_min"
-    /** The open island's liquid glass ([ISLAND_GLASS]): its blur, refraction, darkness. */
+    /** The open island's fluid glass ([ISLAND_GLASS]): its blur, refraction, darkness. */
     const val ISLAND_BLUR = "island_blur"
     const val ISLAND_REFRACT = "island_refract"
     const val ISLAND_DIM = "island_dim"
@@ -328,10 +348,20 @@ object Prefs {
     const val PILL_HEIGHT = "pill_height"
     const val PILL_X = "pill_x"
     const val PILL_Y = "pill_y"
+    // Notch style: always there, its size (dp), how round its corners are (%), and sideways tablets.
+    const val NOTCH_ALWAYS = "notch_always"
+    const val NOTCH_WIDTH = "notch_width"
+    const val NOTCH_WIDTH_DEFAULT = 180
+    const val NOTCH_HEIGHT = "notch_height"
+    const val NOTCH_HEIGHT_DEFAULT = 32
+    const val NOTCH_ROUND = "notch_round"
+    const val NOTCH_LANDSCAPE = "notch_landscape"
     // The app's own look (Customize).
     /** The language picked in the app; only used before Android 13, see [Lang]. */
     const val APP_LANGUAGE = "app_language"
     const val APP_ACCENT = "app_accent"
+    /** The accent comes from the wallpaper instead (the picked one is kept for later). */
+    const val APP_ACCENT_AUTO = "app_accent_auto"
     const val APP_BG = "app_bg"
     /** The one-time move to the Smoke background has happened. */
     const val APP_BG_SMOKED = "app_bg_smoked"
@@ -340,6 +370,9 @@ object Prefs {
     const val APP_REFRACT = "app_refract"
     const val APP_FROST = "app_frost"
     const val APP_ICON_MATCH = "app_icon_match"
+    fun notch(p: SharedPreferences) = p.getString(ISLAND_STYLE, STYLE_PUNCH) == STYLE_NOTCH
+    /** Everything lives in one body, the pill or the notch, instead of in the camera punches. */
+    fun oneBody(p: SharedPreferences) = notch(p) || p.getString(ISLAND_STYLE, STYLE_PUNCH) == STYLE_PILL
     fun master(p: SharedPreferences) = p.getBoolean(MASTER, true)
 
     fun get(context: Context): SharedPreferences =

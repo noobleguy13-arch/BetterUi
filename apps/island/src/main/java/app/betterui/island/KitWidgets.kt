@@ -17,10 +17,9 @@ import android.view.View
 import android.view.animation.PathInterpolator
 
 /*
- * One UI settings controls, drawn to the measurements of the SETTINGS_UI and
- * HOMESCREEN_SETTINGS_MENU captures (no Samsung assets; the font is the device's own).
+ * The settings controls, all drawn by the app; the font is the device's own.
  */
-object OneUi {
+object Kit {
     const val BG = 0xFF010101.toInt()
     const val CARD = 0xFF171719.toInt()
     const val DIVIDER = 0xFF3A3A3C.toInt()
@@ -31,12 +30,12 @@ object OneUi {
     const val SWITCH_OFF = 0xFF646469.toInt()
     const val TRACK = 0xFF3B3B3D.toInt()
 
-    /** One UI's standard ease. */
+    /** The standard ease. */
     val EASE = PathInterpolator(0.22f, 0.25f, 0f, 1f)
 }
 
-/** The One UI switch: 30 x 17.5dp pill, white 15dp thumb, grey off, blue on. */
-class OneUiSwitch(context: Context) : View(context) {
+/** The switch: 30 x 17.5dp pill, white 15dp thumb, grey off, blue on. */
+class KitSwitch(context: Context) : View(context) {
     private val dp = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
@@ -104,7 +103,7 @@ class OneUiSwitch(context: Context) : View(context) {
         val left = width - w - 2f * dp
         val top = (height - h) / 2f
         rect.set(left, top, left + w, top + h)
-        paint.color = blend(OneUi.SWITCH_OFF, OneUi.BLUE, pos)
+        paint.color = blend(Kit.SWITCH_OFF, Kit.BLUE, pos)
         if (!isEnabled) paint.alpha = 100
         canvas.drawRoundRect(rect, h / 2f, h / 2f, paint)
         val r = 7.5f * dp
@@ -121,9 +120,9 @@ class OneUiSwitch(context: Context) : View(context) {
     )
 }
 
-/** The One UI slider: a 12dp dark track with a blue fill and a dark thumb ringed in blue. */
+/** The slider: a 12dp dark track with a blue fill and a dark thumb ringed in blue. */
 @SuppressLint("ViewConstructor")
-class OneUiSlider(context: Context, val min: Int, val max: Int) : View(context) {
+class KitSlider(context: Context, val min: Int, val max: Int) : View(context) {
     private val dp = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
@@ -176,18 +175,18 @@ class OneUiSlider(context: Context, val min: Int, val max: Int) : View(context) 
         val cy = height / 2f
         val th = 12f * dp
         rect.set(trackLeft - th / 2f, cy - th / 2f, trackRight + th / 2f, cy + th / 2f)
-        paint.color = OneUi.TRACK
+        paint.color = Kit.TRACK
         canvas.drawRoundRect(rect, th / 2f, th / 2f, paint)
         val t = if (max == min) 0f else (value - min) / (max - min).toFloat()
         val x = trackLeft + (trackRight - trackLeft) * t
         rect.right = x + th / 2f
-        paint.color = if (isEnabled) OneUi.BLUE else OneUi.SWITCH_OFF
+        paint.color = if (isEnabled) Kit.BLUE else Kit.SWITCH_OFF
         canvas.drawRoundRect(rect, th / 2f, th / 2f, paint)
         paint.color = 0xFF0B0B0C.toInt()
         canvas.drawCircle(x, cy, thumbR, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2.5f * dp
-        paint.color = if (isEnabled) OneUi.BLUE else OneUi.SWITCH_OFF
+        paint.color = if (isEnabled) Kit.BLUE else Kit.SWITCH_OFF
         canvas.drawCircle(x, cy, thumbR - 1.25f * dp, paint)
         paint.style = Paint.Style.FILL
     }
@@ -201,7 +200,7 @@ class MovePad(context: Context, private val hint: String, private val speed: Flo
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = 14f * resources.displayMetrics.scaledDensity
         textAlign = Paint.Align.CENTER
-        color = OneUi.SUMMARY
+        color = Kit.SUMMARY
     }
     private val rect = RectF()
     private var down = false
@@ -252,7 +251,7 @@ class MovePad(context: Context, private val hint: String, private val speed: Flo
             y += gap
         }
         if (down) {
-            paint.color = OneUi.BLUE
+            paint.color = Kit.BLUE
             canvas.drawCircle(tx.coerceIn(0f, rect.right), ty.coerceIn(0f, rect.bottom), 14f * dp, paint)
         } else {
             canvas.drawText(hint, width / 2f, height / 2f - (label.ascent() + label.descent()) / 2f, label)
@@ -298,7 +297,7 @@ class ColorDots(context: Context, private val colors: IntArray, selected: Int, p
             canvas.drawCircle(cx(i), cy, r, paint)
             if (c == selected) {
                 paint.strokeWidth = 2.5f * dp
-                paint.color = OneUi.BLUE
+                paint.color = Kit.BLUE
                 canvas.drawCircle(cx(i), cy, r + 4f * dp, paint)
             }
         }

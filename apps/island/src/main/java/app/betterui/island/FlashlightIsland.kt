@@ -283,7 +283,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
     }
 
     // ---- fade in / fade out -----------------------------------------------------------------
-    // The torch has only the strength steps the phone reports (5 on a Galaxy S23+), so a fade
+    // The torch has only the strength steps the phone reports (5 on the test phone), so a fade
     // walks through them quickly; the card's beam fades smoothly on top of that.
     @Volatile private var ramping = false
     private var rampStep = 0
@@ -367,7 +367,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
         private var downY = 0f
         private var downLevel = 0f
 
-        // Liquid glass, the same as the control panel and the open pill: one frame of the screen
+        // Fluid glass, the same as the control panel and the open pill: one frame of the screen
         // behind the card (screen capture glass), refracted by the panel glass shader.
         private var snap: android.graphics.Bitmap? = null
         private var waiting: (() -> Unit)? = null
@@ -668,7 +668,7 @@ class FlashlightIsland(private val service: IslandAccessibilityService) {
                 canvas.drawCircle(flashX, flashY, fr, stroke)
             }
             canvas.restore()
-            // Liquid glass rim on the card.
+            // Fluid glass rim on the card.
             canvas.save()
             canvas.scale(s, s, originX, originY)
             rect.set(0f, top, w, top + h)

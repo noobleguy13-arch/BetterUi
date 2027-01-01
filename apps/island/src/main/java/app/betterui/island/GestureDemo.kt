@@ -118,7 +118,7 @@ class GestureDemo(context: Context, private val gesture: ShakeSense.Gesture) : V
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2.5f * dp
             paint.strokeCap = Paint.Cap.ROUND
-            paint.color = OneUi.BLUE
+            paint.color = Kit.BLUE
             paint.alpha = (60 + 160 * swing).toInt().coerceAtMost(255)
             rect.set(cx - 62 * dp, cy + 44 * dp, cx + 62 * dp, cy + 84 * dp)
             canvas.drawArc(rect, 25f, 130f, false, paint)
@@ -128,7 +128,7 @@ class GestureDemo(context: Context, private val gesture: ShakeSense.Gesture) : V
             phone(canvas, cx + 8f * dp * sin(turn), cy, cos(turn).coerceAtLeast(0.08f), 1f)
             canvas.restore()
         }
-        label.color = if (justHit) OneUi.BLUE else OneUi.SECONDARY
+        label.color = if (justHit) Kit.BLUE else Kit.SECONDARY
         canvas.drawText(if (justHit) tr(R.string.got_it) else tr(R.string.try_it_now_with_your_phone), cx, height - 14f * dp, label)
     }
 

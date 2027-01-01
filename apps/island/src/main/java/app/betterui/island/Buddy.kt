@@ -563,7 +563,7 @@ class BuddyPicker(context: Context, private val prefs: SharedPreferences, privat
                 canvas.drawRoundRect(rect, 24f * dp, 24f * dp, ring)
                 ring.style = Paint.Style.STROKE
                 ring.strokeWidth = 2f * dp
-                ring.color = OneUi.BLUE
+                ring.color = Kit.BLUE
                 canvas.drawRoundRect(rect, 24f * dp, 24f * dp, ring)
             }
             v.look(id, color, null, 0f)
@@ -572,7 +572,7 @@ class BuddyPicker(context: Context, private val prefs: SharedPreferences, privat
             canvas.translate(cx - side / 2f, rect.centerY() - side / 2f)
             v.draw(canvas)
             canvas.restore()
-            name.color = if (id == who) Color.WHITE else OneUi.SUMMARY
+            name.color = if (id == who) Color.WHITE else Kit.SUMMARY
             canvas.drawText(label, cx, 113f * dp, name)
         }
     }

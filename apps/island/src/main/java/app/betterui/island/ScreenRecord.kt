@@ -12,7 +12,7 @@ package app.betterui.island
 object ScreenRecord {
     /**
      * Best guess at "this is a screen recording": an ongoing notification from a screen recorder
-     * (Samsung's, AOSP's or one that says so). There is no public rootless API for other apps'
+     * (a maker's own, AOSP's or one that says so). There is no public rootless API for other apps'
      * recordings, so this reads the notification.
      */
     fun matches(sbn: android.service.notification.StatusBarNotification): Boolean {

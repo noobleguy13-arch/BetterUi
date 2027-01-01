@@ -7,6 +7,7 @@ package app.betterui.island
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
@@ -50,6 +51,9 @@ class Punches(private val dp: Float) {
     private var main = 0f
     private var radius = 1f
     private val hole = RectF()
+    /** A U-shaped cutout: the hole stays tied to the top edge of the screen. */
+    private var hanging = false
+    private val neck = Path()
 
     val isGone get() = !out && sides.all { it.wait < 0f && it.split.amount <= 0.01f }
 
@@ -68,7 +72,8 @@ class Punches(private val dp: Float) {
     }
 
     /** The camera hole at ([x], [y]) drawn [main] big, and side punches of [radius] at [distance]. */
-    fun place(x: Float, y: Float, main: Float, radius: Float, distance: Float, corner: Int = 0) {
+    fun place(x: Float, y: Float, main: Float, radius: Float, distance: Float, corner: Int = 0, hanging: Boolean = false) {
+        this.hanging = hanging
         this.corner = corner
         left.way = if (corner < 0) 1f else -1f
         right.way = if (corner > 0) -1f else 1f
@@ -147,6 +152,10 @@ class Punches(private val dp: Float) {
         val b = body.value.coerceIn(0f, 1f)
         hole.inset(-main * 0.16f * b, -main * 0.09f * b)
         canvas.drawOval(hole, fill)
+        if (hanging) {
+            CameraHole.neck(neck, x, y, hole.width() / 2f)
+            canvas.drawPath(neck, fill)
+        }
     }
 
     private companion object {

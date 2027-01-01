@@ -31,4 +31,3 @@ Recents, the gesture-nav home animation, the app close animation, unlock and rot
 ## Follow
 
 - TikTok: [@s23plus_hype2323](https://www.tiktok.com/@s23plus_hype2323)
-- Telegram: [Join SuleTech on Telegram](https://t.me/SuleTech23)
